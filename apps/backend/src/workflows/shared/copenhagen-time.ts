@@ -107,3 +107,39 @@ export function copenhagenDayStart(date: string) {
   const [year, month, day] = date.split("-").map(Number)
   return copenhagenMidnight(year, month, day)
 }
+
+/** The ISO weekday of a `YYYY-MM-DD` date: 1 for Monday to 7 for Sunday. */
+export function isoWeekday(date: string) {
+  const [year, month, day] = date.split("-").map(Number)
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7
+}
+
+/** The Monday starting the ISO week a `YYYY-MM-DD` date falls in. */
+export function isoWeekStart(date: string) {
+  return addCopenhagenDays(date, 1 - isoWeekday(date))
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The ISO week a `YYYY-MM-DD` date falls in, as `YYYY-Www`. The week
+ * belongs to the year of its Thursday, so 28 December 2026 to 3 January
+ * 2027 is `2026-W53`.
+ */
+export function isoWeekOf(date: string) {
+  const thursday = addCopenhagenDays(isoWeekStart(date), 3)
+  const year = Number(thursday.slice(0, 4))
+  const [, month, day] = thursday.split("-").map(Number)
+  const dayOfYear =
+    (Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 1)) / DAY_MS
+  const week = Math.floor(dayOfYear / 7) + 1
+  return `${year}-W${String(week).padStart(2, "0")}`
+}
+
+/** The first day of the calendar month `months` after a `YYYY-MM-DD` date's. */
+export function addCopenhagenMonths(date: string, months: number) {
+  const [year, month] = date.split("-").map(Number)
+  return new Date(Date.UTC(year, month - 1 + months, 1))
+    .toISOString()
+    .slice(0, 10)
+}

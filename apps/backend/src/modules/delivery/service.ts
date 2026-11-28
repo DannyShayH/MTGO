@@ -473,17 +473,17 @@ class DeliveryModuleService extends MedusaService({
   }
 
   /**
-   * Averages Delivery transit time per Copenhagen calendar date of the
-   * handover (#262), as `YYYY-MM-DD`, for the seven-day trend. A date
-   * without handovers is absent; exclusions are counted once for the whole
-   * period by `averageTransitTime`.
+   * Averages Delivery transit time per Copenhagen day, ISO week (from
+   * Monday) or month of the handover (#262, #267), each as its first date,
+   * `YYYY-MM-DD`. A period without handovers is absent; exclusions are
+   * counted once for the whole range by `averageTransitTime`.
    */
   @InjectManager()
-  async averageTransitTimeByCopenhagenDate(
-    input: HandoverPeriod,
+  async averageTransitTimeByCopenhagenPeriod(
+    input: HandoverPeriod & { unit: "day" | "week" | "month" },
     @MedusaContext() context: Context = {},
   ): Promise<
-    { date: string; included: number; average_seconds: number | null }[]
+    { starts_on: string; included: number; average_seconds: number | null }[]
   > {
     const manager = context.manager as EntityManager
     const rows = (await this.handedOverIn(manager, input)
@@ -491,16 +491,17 @@ class DeliveryModuleService extends MedusaService({
         manager
           .getKnex()
           .raw(
-            "to_char(terminal_at at time zone 'Europe/Copenhagen', 'YYYY-MM-DD') as date",
+            "to_char(date_trunc(?, terminal_at at time zone 'Europe/Copenhagen'), 'YYYY-MM-DD') as starts_on",
+            [input.unit],
           ),
       )
-      .groupBy("date")) as {
-      date: string
+      .groupBy("starts_on")) as {
+      starts_on: string
       included: string
       average_seconds: string | null
     }[]
     return rows.map((row) => ({
-      date: row.date,
+      starts_on: row.starts_on,
       included: Number(row.included),
       average_seconds: averageOrNull(row.average_seconds),
     }))

@@ -69,22 +69,28 @@ export type RestaurantOperations = {
       count: number
     }[]
   }
+  /** Always the previous seven days for staff; the Admin chooses others (#267). */
   placements_per_day: {
+    range: "7_days"
+    unit: "day"
     period: Period
     total: number
-    days: { date: string; count: number }[]
+    periods: { starts_on: string; count: number }[]
     /** The total divided by seven, to one decimal (ADR-0015). */
-    average_per_day: number
+    average_per_period: number
   }
   processing_time: ProcessingTime & {
     /** Whole percent; negative is faster. Null without both averages. */
     change_from_previous_7_days_percent: number | null
+    previous_7_days_average_seconds: number | null
   }
   times_per_day: {
+    range: "7_days"
+    unit: "day"
     period: Period
     processing_time: ProcessingTime
-    days: {
-      date: string
+    periods: {
+      starts_on: string
       processing_time: { included: number; average_seconds: number | null }
     }[]
   }

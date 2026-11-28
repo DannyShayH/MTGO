@@ -35,10 +35,15 @@ import { sdk, type Restaurant } from "../../lib/restaurant-api"
 import {
   formatCalculatedAt,
   scopeWording,
-  formatDay,
   formatPeriodEdge,
   openOrderStageLabels,
+  DEFAULT_RANGE,
+  OPERATIONS_RANGES,
+  rangeFromAddress,
+  rangeSpan,
+  rangeWording,
   type Operations,
+  type OperationsRange,
 } from "../../lib/operations-api"
 import { operationsDefinitions } from "../../lib/operations-definitions"
 import { useFeatureFlag } from "../../lib/use-feature-flag"
@@ -151,6 +156,51 @@ function RestaurantChoice({
 }
 
 /**
+ * The range of complete periods the per-period charts look back over
+ * (#267): 7 days by default, or 30 days, 12 ISO weeks or 12 months. It sits
+ * in the heading of the section it changes; the cards for the last 24 hours
+ * keep comparing with the previous seven days.
+ */
+function RangeChoice({
+  value,
+  onChange,
+}: Readonly<{
+  value: OperationsRange
+  onChange: (range: OperationsRange) => void
+}>) {
+  const labelId = useId()
+  return (
+    <div className="flex items-center gap-x-2">
+      <Text
+        size="small"
+        leading="compact"
+        weight="plus"
+        id={labelId}
+        className="sr-only"
+      >
+        Range
+      </Text>
+      <Select
+        size="small"
+        value={value}
+        onValueChange={(next) => onChange(rangeFromAddress(next))}
+      >
+        <Select.Trigger aria-labelledby={labelId} className="w-32">
+          <Select.Value />
+        </Select.Trigger>
+        <Select.Content>
+          {OPERATIONS_RANGES.map((range) => (
+            <Select.Item key={range} value={range}>
+              {rangeWording(range).label}
+            </Select.Item>
+          ))}
+        </Select.Content>
+      </Select>
+    </div>
+  )
+}
+
+/**
  * A group of figures that share one period, named once above them so each
  * card only says what it counts. The period is Copenhagen time.
  */
@@ -159,6 +209,7 @@ function PeriodSection({
   title,
   period,
   info,
+  action,
   children,
 }: Readonly<{
   id: string
@@ -166,42 +217,66 @@ function PeriodSection({
   period: ReactNode
   /** An info button for the section's definitions, after the period. */
   info?: ReactNode
+  /** A control for the whole section, at the end of its heading row. */
+  action?: ReactNode
   children: ReactNode
 }>) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-y-3">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1 pt-2">
-        <Heading level="h2" id={id}>
-          {title}
-        </Heading>
-        <Text
-          size="small"
-          leading="compact"
-          className="text-ui-fg-muted tabular-nums"
-        >
-          {period}
-        </Text>
-        {info}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 pt-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <Heading level="h2" id={id}>
+            {title}
+          </Heading>
+          <Text
+            size="small"
+            leading="compact"
+            className="text-ui-fg-muted tabular-nums"
+          >
+            {period}
+          </Text>
+          {info}
+        </div>
+        {action}
       </div>
       {children}
     </section>
   )
 }
 
-/** The Restaurant choice kept in the address as `?restaurant=`, or none. */
-function useRestaurantChoice() {
+/**
+ * A choice kept in the address as `?<name>=`, so a refresh or a shared link
+ * keeps it; null removes it.
+ */
+function useAddressChoice(name: string) {
   const [params, setParams] = useSearchParams()
   const choose = (next: string | null) =>
     setParams(
       (current) => {
         const updated = new URLSearchParams(current)
-        if (next) updated.set("restaurant", next)
-        else updated.delete("restaurant")
+        if (next) updated.set(name, next)
+        else updated.delete(name)
         return updated
       },
       { replace: true },
     )
-  return [params.get("restaurant") || null, choose] as const
+  return [params.get(name) || null, choose] as const
+}
+
+/** The Restaurant choice kept in the address as `?restaurant=`, or none. */
+const useRestaurantChoice = () => useAddressChoice("restaurant")
+
+/**
+ * The range kept in the address as `?range=` (#267). The default, 7 days,
+ * leaves the address clean, and an unknown value reads as the default.
+ */
+function useRangeChoice() {
+  const [value, choose] = useAddressChoice("range")
+  const range = rangeFromAddress(value)
+  return [
+    range,
+    (next: OperationsRange) => choose(next === DEFAULT_RANGE ? null : next),
+  ] as const
 }
 
 const scopeOf = (restaurantId: string | null): Operations["scope"] =>
@@ -222,6 +297,48 @@ const nameOf = (scope: Operations["scope"], restaurants?: Restaurant[]) => {
   )
 }
 
+/** The range the figures were calculated for, or the chosen one before any. */
+const shownRangeOf = (
+  figures: Operations | undefined,
+  range: OperationsRange,
+) => (figures ? figures.placements_per_day.range : range)
+
+/** The read's query: the chosen Restaurant and range, each left out by default. */
+const operationsQuery = (
+  restaurantId: string | null,
+  range: OperationsRange,
+) => ({
+  ...(restaurantId && { restaurant_id: restaurantId }),
+  ...(range !== DEFAULT_RANGE && { range }),
+})
+
+type Dimmed = "page" | "range" | null
+
+/** The fade of a part of the page while it recalculates. */
+const fadeOf = (dimmed: Dimmed, part: Exclude<Dimmed, null>) =>
+  clx(
+    "transition-opacity duration-150 ease-out",
+    dimmed === part && "opacity-60",
+  )
+
+/**
+ * What dims while another choice calculates: only the two charts per period
+ * when the choice differs from the figures shown in its range alone (#267),
+ * else the whole page.
+ */
+const recalculatingPart = (
+  isRecalculating: boolean,
+  figures: Operations | undefined,
+  range: OperationsRange,
+  restaurantId: string | null,
+): Dimmed => {
+  if (!isRecalculating) return null
+  if (!figures || figures.placements_per_day.range === range) return "page"
+  const shownRestaurant =
+    figures.scope.type === "restaurant" ? figures.scope.restaurant_id : null
+  return shownRestaurant === restaurantId ? "range" : "page"
+}
+
 /**
  * How the platform is doing right now (#54), for MTOGO operators. Every
  * figure is calculated for the one moment shown at the top; the page reads
@@ -235,12 +352,15 @@ const nameOf = (scope: Operations["scope"], restaurants?: Restaurant[]) => {
  * previous seven days, and their averages per day over those seven days;
  * #263 adds the Unfulfilled Order rate by cause and the average Customer
  * rating; #264 adds the Restaurant choice, all Restaurants by default, with
- * the same figures the chosen Restaurant's staff see. Shown only while the
- * backend releases the Feature.
+ * the same figures the chosen Restaurant's staff see; #267 adds the range
+ * the placements and times per period look back over, 7 days by default or
+ * 30 days, 12 weeks or 12 months, chosen in the Previous 7 days heading.
+ * Shown only while the backend releases the Feature.
  */
 const OperationsPage = () => {
   const flags = useFeatureFlag("operations_monitoring")
   const [restaurantId, chooseRestaurant] = useRestaurantChoice()
+  const [range, chooseRange] = useRangeChoice()
   const restaurants = useQuery({
     queryKey: ["operations-restaurant-choice"],
     queryFn: () =>
@@ -253,10 +373,10 @@ const OperationsPage = () => {
       [...restaurants].sort((a, b) => a.name.localeCompare(b.name, "da")),
   })
   const operations = useQuery({
-    queryKey: ["admin-operations", restaurantId ?? ALL_RESTAURANTS],
+    queryKey: ["admin-operations", restaurantId ?? ALL_RESTAURANTS, range],
     queryFn: () =>
       sdk.client.fetch<Operations>("/admin/operations", {
-        query: restaurantId ? { restaurant_id: restaurantId } : {},
+        query: operationsQuery(restaurantId, range),
       }),
     enabled: flags.isReleased,
     // The previous figures stay, dimmed, while another choice calculates.
@@ -289,10 +409,18 @@ const OperationsPage = () => {
   const figures = operations.data
   const calculatedAt = figures ? formatCalculatedAt(figures.as_of) : null
   const isRecalculating = operations.isFetching && !operations.isLoading
+  const dimmed = recalculatingPart(
+    isRecalculating,
+    figures,
+    range,
+    restaurantId,
+  )
   const pendingStatus = operations.error ? "Not calculated yet" : "Calculating…"
   const shownScope = figures?.scope ?? scopeOf(restaurantId)
   const scope = scopeWording(nameOf(shownScope, restaurants.data))
-  const definitions = operationsDefinitions(scope.across)
+  // The figures name the range they were calculated for, as for the scope.
+  const shownRange = rangeWording(shownRangeOf(figures, range))
+  const definitions = operationsDefinitions(scope.across, shownRange)
   const isUnknownRestaurant =
     !!restaurantId &&
     operations.error instanceof FetchError &&
@@ -395,11 +523,8 @@ const OperationsPage = () => {
       {figures && calculatedAt && (
         <OperationsScopeProvider value={scope}>
           <div
-            aria-busy={isRecalculating}
-            className={clx(
-              "flex flex-col gap-y-6 transition-opacity duration-150 ease-out",
-              isRecalculating && "opacity-60",
-            )}
+            aria-busy={dimmed === "page"}
+            className={clx("flex flex-col gap-y-6", fadeOf(dimmed, "page"))}
           >
             <PeriodSection
               id="operations-now"
@@ -429,11 +554,15 @@ const OperationsPage = () => {
 
             <PeriodSection
               id="operations-previous-7-days"
-              title="Previous 7 days"
-              period={`${formatDay(figures.placements_per_day.days[0].date)} – ${formatDay(figures.placements_per_day.days.at(-1)!.date)}, complete days`}
-              info={<SectionDefinitions {...definitions.previous7Days} />}
+              title={shownRange.title}
+              period={`${rangeSpan(figures.placements_per_day.periods, figures.placements_per_day.unit)}, ${shownRange.complete}`}
+              info={<SectionDefinitions {...definitions.previousRange} />}
+              action={<RangeChoice value={range} onChange={chooseRange} />}
             >
-              <PlacementsPerDayChart figures={figures} />
+              <PlacementsPerDayChart
+                figures={figures}
+                className={fadeOf(dimmed, "range")}
+              />
             </PeriodSection>
 
             <PeriodSection
@@ -443,7 +572,11 @@ const OperationsPage = () => {
               info={<SectionDefinitions {...definitions.speed} />}
             >
               <SpeedFigures figures={figures} />
-              <TimesPerDayChart figures={figures} />
+              {/* Follows the range chosen above (#267). */}
+              <TimesPerDayChart
+                figures={figures}
+                className={fadeOf(dimmed, "range")}
+              />
             </PeriodSection>
 
             <PeriodSection

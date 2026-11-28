@@ -393,8 +393,8 @@ export function OrdersPerHourCard({
 export function PlacementsPerDayCard({ figures, locale }: Props) {
   const text = RESTAURANT_OPERATIONS_TEXT[locale]
   const { placements_per_day: perDay } = figures
-  const average = formatOperationsAverage(perDay.average_per_day, locale)
-  const bars = perDay.days.map(({ date, count }) => {
+  const average = formatOperationsAverage(perDay.average_per_period, locale)
+  const bars = perDay.periods.map(({ starts_on: date, count }) => {
     // The weekday, and under it the day of the month alone: the section's
     // period names the months, and a phone has no room for more.
     const [weekday, dayOfMonth] = formatOperationsDay(date, locale).split(" ")
@@ -413,7 +413,7 @@ export function PlacementsPerDayCard({ figures, locale }: Props) {
         tickSpacing={44}
         narrowCounts="none"
         bars={bars}
-        average={perDay.average_per_day}
+        average={perDay.average_per_period}
         legend={
           <>
             <LegendKey mark="bar">{text.day_key}</LegendKey>
@@ -425,12 +425,12 @@ export function PlacementsPerDayCard({ figures, locale }: Props) {
       />
       <ChartNumbers
         caption={formatText(text.placements_per_day_caption, {
-          first: formatOperationsDay(perDay.days[0].date, locale),
-          last: formatOperationsDay(perDay.days.at(-1)!.date, locale),
+          first: formatOperationsDay(perDay.periods[0].starts_on, locale),
+          last: formatOperationsDay(perDay.periods.at(-1)!.starts_on, locale),
         })}
         categoryHeader={text.day}
         valueHeader={[text.orders]}
-        rows={perDay.days.map(({ date, count }) => ({
+        rows={perDay.periods.map(({ starts_on: date, count }) => ({
           key: date,
           label: formatOperationsDay(date, locale),
           values: [String(count)],
@@ -484,19 +484,19 @@ export function ProcessingTimeCard({
         <ChangeBadge change={change}>
           {operationsChangeText(
             change,
-            week.processing_time.average_seconds,
+            measure.previous_7_days_average_seconds,
             locale,
           )}
         </ChangeBadge>
       </div>
       <ChartNumbers
         caption={formatText(text.processing_per_day_caption, {
-          first: formatOperationsDay(week.days[0].date, locale),
-          last: formatOperationsDay(week.days.at(-1)!.date, locale),
+          first: formatOperationsDay(week.periods[0].starts_on, locale),
+          last: formatOperationsDay(week.periods.at(-1)!.starts_on, locale),
         })}
         categoryHeader={text.day}
         valueHeader={[text.processing_time, text.orders]}
-        rows={week.days.map(({ date, processing_time }) => ({
+        rows={week.periods.map(({ starts_on: date, processing_time }) => ({
           key: date,
           label: formatOperationsDay(date, locale),
           values: [

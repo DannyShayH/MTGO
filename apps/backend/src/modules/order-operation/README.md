@@ -361,11 +361,11 @@ one grouped query in the database; a record without `placed_at` (a legacy
 Order) is never in a period. `readOperationsWorkflow` derives every period
 from its one `now` and is the only caller.
 
-| Method                                                        | Groups by                                                                                                                                                                                                    |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `countPlacementsByCancellation(period, { restaurant_id? })`   | The `cancellation_category` of records now `cancelled`, `null` for the rest, so the volume and its cancellations come from one query                                                                         |
-| `countPlacementsByHour(period, { restaurant_id? })`           | The UTC hour of `placed_at`, returned as each hour's start. Copenhagen's offset is whole hours, so each UTC hour is one Copenhagen clock hour, and the repeated hour when the clocks go back stays two hours |
-| `countPlacementsByCopenhagenDate(period, { restaurant_id? })` | The Copenhagen calendar date of `placed_at` as `YYYY-MM-DD`, computed with `at time zone 'Europe/Copenhagen'`, whatever the session's time zone                                                              |
+| Method                                                                | Groups by                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `countPlacementsByCancellation(period, { restaurant_id? })`           | The `cancellation_category` of records now `cancelled`, `null` for the rest, so the volume and its cancellations come from one query                                                                                                                                           |
+| `countPlacementsByHour(period, { restaurant_id? })`                   | The UTC hour of `placed_at`, returned as each hour's start. Copenhagen's offset is whole hours, so each UTC hour is one Copenhagen clock hour, and the repeated hour when the clocks go back stays two hours                                                                   |
+| `countPlacementsByCopenhagenPeriod(period, unit, { restaurant_id? })` | The Copenhagen day, ISO week (from Monday) or calendar month of `placed_at` (`unit`: `day`, `week` or `month`, #267), returned as its first date `starts_on`, `YYYY-MM-DD`, computed with `date_trunc` on `at time zone 'Europe/Copenhagen'`, whatever the session's time zone |
 
 A partial index on `placed_at` (`IDX_order_operation_placed_at`, only records
 with a placement time and not deleted) serves all three, so the read touches
@@ -395,11 +395,14 @@ index the second. `integration-tests/http/admin-operations.spec.ts` checks the
 plan with `EXPLAIN`. The delivery module's `averageTransitTime` selects by
 handover time over the same period.
 
-`averageProcessingTimeByCopenhagenDate(period, { restaurant_id? })` groups the
-same handovers by the Copenhagen calendar date of `delivery_ended_at`
-(`YYYY-MM-DD`) and returns `{ date, included, average_seconds }` for each date
-with a handover, for the seven-day trend. Exclusions are counted once for the
-whole period by `averageProcessingTime`. The same index serves it.
+`averageProcessingTimeByCopenhagenPeriod(period, unit, { restaurant_id? })`
+groups the same handovers by the Copenhagen day, ISO week or month of
+`delivery_ended_at` (#267) and returns `{ starts_on, included, average_seconds }`
+for each period with a handover, `starts_on` its first date as `YYYY-MM-DD`,
+for the trend over the chosen range. Exclusions are counted once for the
+whole range by `averageProcessingTime`. The same index serves it; on two
+years of history the 12-month read used it in 23 ms (ADR-0015, #267
+revision).
 
 ## Placement outcomes (#263)
 

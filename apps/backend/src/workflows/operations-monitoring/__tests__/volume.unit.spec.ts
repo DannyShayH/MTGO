@@ -4,7 +4,9 @@ import {
   ordersPerHourFigure,
   placementsFigure,
   placementsPerDayFigure,
+  previousRange,
   previousSevenDays,
+  type OperationsRange,
 } from "../volume"
 
 describe("The last 24 hours", () => {
@@ -184,19 +186,26 @@ describe("Placements per day over the previous seven complete days", () => {
     const now = new Date("2026-10-28T08:00:00.000Z")
     const figure = placementsPerDayFigure(
       [
-        { date: "2026-10-21", count: 40 },
-        { date: "2026-10-22", count: 30 },
-        { date: "2026-10-23", count: 35 },
-        { date: "2026-10-24", count: 45 },
-        { date: "2026-10-25", count: 25 },
-        { date: "2026-10-27", count: 35 },
+        { starts_on: "2026-10-21", count: 40 },
+        { starts_on: "2026-10-22", count: 30 },
+        { starts_on: "2026-10-23", count: 35 },
+        { starts_on: "2026-10-24", count: 45 },
+        { starts_on: "2026-10-25", count: 25 },
+        { starts_on: "2026-10-27", count: 35 },
       ],
       now,
     )
+    expect(figure.range).toBe("7_days")
+    expect(figure.unit).toBe("day")
     expect(figure.total).toBe(210)
-    expect(figure.average_per_day).toBe(30)
-    expect(figure.days).toHaveLength(7)
-    expect(figure.days[5]).toEqual({ date: "2026-10-26", count: 0 })
+    expect(figure.average_per_period).toBe(30)
+    expect(figure.periods).toHaveLength(7)
+    expect(figure.periods[5]).toEqual({
+      starts_on: "2026-10-26",
+      ends_on: "2026-10-26",
+      iso_week: null,
+      count: 0,
+    })
     const { starts_at, ends_at } = previousSevenDays(now)
     expect(figure.period).toEqual({ starts_at, ends_at })
     expect(figure.exclusions).toEqual([])
@@ -204,9 +213,224 @@ describe("Placements per day over the previous seven complete days", () => {
 
   it("divides by seven, rounding to one decimal", () => {
     const figure = placementsPerDayFigure(
-      [{ date: "2026-11-27", count: 10 }],
+      [{ starts_on: "2026-11-27", count: 10 }],
       new Date("2026-11-28T13:00:00.000Z"),
     )
-    expect(figure.average_per_day).toBe(1.4)
+    expect(figure.average_per_period).toBe(1.4)
+  })
+})
+
+describe("Placements over a longer range (#267)", () => {
+  it("averages 600 placements over 30 days as 20.0 a day, days without Orders as 0", () => {
+    const now = new Date("2026-11-10T10:00:00.000Z")
+    const figure = placementsPerDayFigure(
+      [
+        { starts_on: "2026-10-11", count: 300 },
+        { starts_on: "2026-10-25", count: 200 },
+        { starts_on: "2026-11-09", count: 100 },
+      ],
+      now,
+      "30_days",
+    )
+    expect(figure).toMatchObject({
+      range: "30_days",
+      unit: "day",
+      period: {
+        starts_at: "2026-10-10T22:00:00.000Z",
+        ends_at: "2026-11-09T23:00:00.000Z",
+      },
+      total: 600,
+      average_per_period: 20,
+    })
+    expect(figure.periods).toHaveLength(30)
+    expect(figure.periods[1]).toMatchObject({
+      starts_on: "2026-10-12",
+      count: 0,
+    })
+  })
+
+  it("counts 12 ISO weeks, week 53 of 2026 as one week across the year end", () => {
+    const figure = placementsPerDayFigure(
+      [{ starts_on: "2026-12-28", count: 24 }],
+      new Date("2027-01-06T10:00:00.000Z"),
+      "12_weeks",
+    )
+    expect(figure.unit).toBe("week")
+    expect(figure.periods.at(-1)).toEqual({
+      starts_on: "2026-12-28",
+      ends_on: "2027-01-03",
+      iso_week: "2026-W53",
+      count: 24,
+    })
+    expect(figure.average_per_period).toBe(2)
+  })
+
+  it("averages 3,650 placements over 12 months as 304.2 a month", () => {
+    const counts = [310, 300, 310, 310, 280, 310, 300, 310, 300, 310, 310, 300]
+    const figure = placementsPerDayFigure(
+      previousRange(
+        new Date("2026-11-28T13:00:00.000Z"),
+        "12_months",
+      ).periods.map(({ starts_on }, index) => ({
+        starts_on,
+        count: counts[index],
+      })),
+      new Date("2026-11-28T13:00:00.000Z"),
+      "12_months",
+    )
+    expect(figure.unit).toBe("month")
+    expect(figure.total).toBe(3650)
+    expect(figure.average_per_period).toBe(304.2)
+    expect(figure.periods.map(({ count }) => count)).toEqual(counts)
+  })
+})
+
+describe("A range of complete Copenhagen periods (#267)", () => {
+  const firstAndLast = (now: string, range: OperationsRange) => {
+    const { periods, ...rest } = previousRange(new Date(now), range)
+    return {
+      ...rest,
+      count: periods.length,
+      first: periods[0],
+      last: periods.at(-1),
+    }
+  }
+
+  it("EP: seven days is the previous seven complete days, as before", () => {
+    const now = new Date("2026-11-28T13:00:00.000Z")
+    const range = previousRange(now, "7_days")
+    const { dates, ...week } = previousSevenDays(now)
+    expect(range).toMatchObject({ range: "7_days", unit: "day", ...week })
+    expect(range.periods.map(({ starts_on }) => starts_on)).toEqual(dates)
+  })
+
+  it("EP: 30 days holds the 25-hour 25 October as one day", () => {
+    expect(firstAndLast("2026-11-10T10:00:00.000Z", "30_days")).toEqual({
+      range: "30_days",
+      unit: "day",
+      starts_at: "2026-10-10T22:00:00.000Z",
+      ends_at: "2026-11-09T23:00:00.000Z",
+      count: 30,
+      first: { starts_on: "2026-10-11", ends_on: "2026-10-11", iso_week: null },
+      last: { starts_on: "2026-11-09", ends_on: "2026-11-09", iso_week: null },
+    })
+    const days = previousRange(new Date("2026-11-10T10:00:00.000Z"), "30_days")
+    expect(
+      days.periods.filter(({ starts_on }) => starts_on === "2026-10-25"),
+    ).toHaveLength(1)
+  })
+
+  it.each([
+    {
+      now: "2026-11-30T10:00:00.000Z",
+      reason: "EP: on a Monday the current week starts today",
+      starts_at: "2026-09-06T22:00:00.000Z",
+      ends_at: "2026-11-29T23:00:00.000Z",
+      first: {
+        starts_on: "2026-09-07",
+        ends_on: "2026-09-13",
+        iso_week: "2026-W37",
+      },
+      last: {
+        starts_on: "2026-11-23",
+        ends_on: "2026-11-29",
+        iso_week: "2026-W48",
+      },
+    },
+    {
+      now: "2026-11-29T22:59:59.999Z",
+      reason:
+        "BVA: at the last moment of Sunday the current week is still running",
+      starts_at: "2026-08-30T22:00:00.000Z",
+      ends_at: "2026-11-22T23:00:00.000Z",
+      first: {
+        starts_on: "2026-08-31",
+        ends_on: "2026-09-06",
+        iso_week: "2026-W36",
+      },
+      last: {
+        starts_on: "2026-11-16",
+        ends_on: "2026-11-22",
+        iso_week: "2026-W47",
+      },
+    },
+    {
+      now: "2027-01-06T10:00:00.000Z",
+      reason:
+        "EP: ISO week 53 of 2026 runs 28 December to 3 January as one week",
+      starts_at: "2026-10-11T22:00:00.000Z",
+      ends_at: "2027-01-03T23:00:00.000Z",
+      first: {
+        starts_on: "2026-10-12",
+        ends_on: "2026-10-18",
+        iso_week: "2026-W42",
+      },
+      last: {
+        starts_on: "2026-12-28",
+        ends_on: "2027-01-03",
+        iso_week: "2026-W53",
+      },
+    },
+  ])("$reason", ({ now, starts_at, ends_at, first, last }) => {
+    expect(firstAndLast(now, "12_weeks")).toEqual({
+      range: "12_weeks",
+      unit: "week",
+      starts_at,
+      ends_at,
+      count: 12,
+      first,
+      last,
+    })
+  })
+
+  it("EP: a week holding a clock change counts once, from Monday 00:00", () => {
+    const { periods } = previousRange(
+      new Date("2026-11-10T10:00:00.000Z"),
+      "12_weeks",
+    )
+    // 25 October 2026 is the Sunday of ISO week 43.
+    expect(periods.filter(({ iso_week }) => iso_week === "2026-W43")).toEqual([
+      { starts_on: "2026-10-19", ends_on: "2026-10-25", iso_week: "2026-W43" },
+    ])
+  })
+
+  it.each([
+    {
+      now: "2026-11-28T13:00:00.000Z",
+      reason: "EP: the 12 months before the current one, February as one month",
+      starts_at: "2025-10-31T23:00:00.000Z",
+      ends_at: "2026-10-31T23:00:00.000Z",
+      first: { starts_on: "2025-11-01", ends_on: "2025-11-30", iso_week: null },
+      last: { starts_on: "2026-10-01", ends_on: "2026-10-31", iso_week: null },
+    },
+    {
+      now: "2026-12-31T23:00:00.000Z",
+      reason: "BVA: at the first moment of 2027 December 2026 is complete",
+      starts_at: "2025-12-31T23:00:00.000Z",
+      ends_at: "2026-12-31T23:00:00.000Z",
+      first: { starts_on: "2026-01-01", ends_on: "2026-01-31", iso_week: null },
+      last: { starts_on: "2026-12-01", ends_on: "2026-12-31", iso_week: null },
+    },
+  ])("$reason", ({ now, starts_at, ends_at, first, last }) => {
+    const months = firstAndLast(now, "12_months")
+    expect(months).toEqual({
+      range: "12_months",
+      unit: "month",
+      starts_at,
+      ends_at,
+      count: 12,
+      first,
+      last,
+    })
+  })
+
+  it("EP: February 2026 is one month of 28 days", () => {
+    const { periods } = previousRange(
+      new Date("2026-11-28T13:00:00.000Z"),
+      "12_months",
+    )
+    expect(periods.find(({ starts_on }) => starts_on === "2026-02-01")).toEqual(
+      { starts_on: "2026-02-01", ends_on: "2026-02-28", iso_week: null },
+    )
   })
 })

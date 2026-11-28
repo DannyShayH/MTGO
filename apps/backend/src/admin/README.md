@@ -509,9 +509,9 @@ refusals, the `404` and the sidebar job.
 24 hours**, **Orders placed** (the total, then "Cancelled" with its count and one row per
 category, in the Unfulfilled chart's order and wording from `inCauseOrder` and
 `causeLabels`, so each number appears once) sits beside **Orders per hour**, side by side
-from `lg`. Under **Previous 7 days**, **Placements per day** spans the width.
-Both charts are vertical bar charts with a legend above the plot and a count
-on each bar:
+from `lg`. Under **Previous 7 days** (or the range chosen, #267, below),
+**Placements per day** spans the width. Both charts are
+vertical bar charts with a legend above the plot and a count on each bar:
 
 - **Orders per hour** has 24 bars named by the Copenhagen hour. Its headline
   is the peak hour (`peakHour`: the most placements, the earlier hour on a
@@ -543,14 +543,15 @@ handover"), so the delivery part is never read as the whole wait. Each shows:
 - the average to the whole minute as people say it (`formatDuration`: "53 min",
   "2 h 3 min"), or "No average" instead of 0 when no Order is included;
 - "78 Orders · none excluded", or the exclusions from `exclusionSummary`;
-- the change from the previous seven days from `changeSummary`, such as "19%
+- the change from the previous seven days (`previous_7_days_average_seconds`,
+  whatever the range) from `changeSummary`, such as "19%
   faster than the 7-day average of 43 min" in green with an up arrow, or
   "12% slower…" in orange with a down arrow: the arrow shows whether the
   service got better or worse, not which way the time moved. The words say which, so neither
   colour nor arrow carries it alone.
 
 Below the cards, **Processing and transit time per day** covers the same
-previous seven days as Placements per day: one line per measure on one minute scale, processing
+periods as Placements per day, following the range chosen above it, which its description names ("Each Copenhagen day's average, by the day of the handover, over the previous 7 days chosen above."): one line per measure on one minute scale, processing
 solid with round points and transit dashed with square points, and a gap on a
 day without handovers. Its headline is the seven-day average of each, and its
 table lists both times and the Orders per day, then the seven-day averages and
@@ -583,12 +584,39 @@ the Medusa pattern for longer side content; a tooltip suits one short
 sentence only. The wording lives in `lib/operations-definitions.ts`: the
 calculation moment and Refresh, the work waiting and Open Orders for **Right
 now**; the period, placements, Orders per hour and peak hour for **Last 24
-hours**; the complete days and the average over seven for **Previous 7
-days**; and what each time runs between, which Orders count, exclusions, the
-comparison and the per-day chart for **Processing and transit time**; and
+hours**; what each time runs between, which Orders count, exclusions and the
+comparison for **Processing and transit time**; the complete periods, the
+average per period and the times per period for the range section (the
+wording follows the range, from `rangeWording`); and
 the Unfulfilled Order, its rate, the causes and the Customer rating for
 **Unfulfilled Orders and Customer rating**. The cards keep only short labels
 such as "All Restaurants, each Copenhagen day."
+
+### Longer ranges (#267)
+
+The **Previous 7 days** section has a **Range** select at the end of its
+heading row: **7 days**, **30 days**, **12 weeks** or **12 months**. It sets
+Placements per period below it and Processing and transit time per period in
+the next section, whose titles name the period ("per week"); the cards for
+the last 24 hours keep comparing with the previous seven days. With no choice
+the page is as before #267: the sections keep their order and wording. The choice lives in the address as
+`?range=` (left out for 7 days, an unknown value reads as 7 days), so a
+refresh or a shared link keeps it, and the read becomes
+`GET /admin/operations?range=`. While another range calculates, only those
+two charts dim; the rest of the page is unchanged.
+
+The heading, chart titles, legends, table captions and footers name the range
+the figures were calculated for (`rangeWording` in `lib/operations-api.ts`),
+as the Restaurant name does: "Previous 12 weeks, week 37, 2026 – week 48,
+2026, complete ISO weeks", "Placements per week", "2.3 a week on average".
+`periodTick` names each bar: weekday over date for 7 days, day of the month
+over the month for 30, `W48` over its Monday, or the month over its year;
+when the 30 bars do not fit, `TimeBars` labels every few, counting back from
+the last, and the line chart drops ticks that would overlap. `periodLabel`
+names each row in full ("Week 53, 28 Dec 2026 – 3 Jan 2027", "February
+2026"), and the table's first column is Day, ISO week or Month. The select is
+Medusa UI's, so it opens with Enter, Space or the arrow keys, and its
+accessible name is "Range"; the tables stay available to screen readers.
 
 ### One Restaurant (#264)
 

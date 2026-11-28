@@ -1,3 +1,19 @@
+import { rangeWording, type PeriodUnit } from "./operations-api"
+
+/** What one period of each kind is, on the Copenhagen calendar (#267). */
+const PERIOD_MEANING: Record<PeriodUnit, string> = {
+  day: "Copenhagen calendar day",
+  week: "ISO week, Monday 00:00 to Monday 00:00 Copenhagen time",
+  month: "Copenhagen calendar month",
+}
+
+/** The periods of unusual length that still count as one (#267). */
+const UNEVEN_PERIODS: Record<PeriodUnit, string> = {
+  day: "a day of 23 or 25 hours when the clocks change",
+  week: "a week holding a clock change, or ISO week 53 across the year end",
+  month: "a month of any length, February included",
+}
+
 /** One term in a section's info Drawer and what it means. */
 export type Definition = { term: string; text: string }
 
@@ -9,8 +25,10 @@ export type Definition = { term: string; text: string }
 export const operationsDefinitions = (
   /** Where the figures come from: "across all Restaurants" or "at Scarpetta" (#264). */
   across: string,
+  /** The range the per-period charts look back over (#267). */
+  range: ReturnType<typeof rangeWording> = rangeWording("7_days"),
 ): Record<
-  "now" | "last24Hours" | "previous7Days" | "speed" | "reliability",
+  "now" | "last24Hours" | "previousRange" | "speed" | "reliability",
   { title: string; description: string; definitions: Definition[] }
 > => ({
   now: {
@@ -57,17 +75,17 @@ export const operationsDefinitions = (
       },
     ],
   },
-  previous7Days: {
-    title: "Previous 7 days",
-    description: `The seven complete Copenhagen calendar days before today, ${across}. Today is added once it has ended.`,
+  previousRange: {
+    title: range.title,
+    description: `The ${range.count} ${range.complete} before the current one, Copenhagen time, ${across}. The current ${range.unit} is added once it has ended. Choose 7 days, 30 days, 12 weeks or 12 months; the choice also sets Processing and transit time ${range.per}, and stays in the address, so a refresh or a shared link keeps it.`,
     definitions: [
       {
-        term: "Placements per day",
-        text: "Orders placed on each Copenhagen day, by their placement time, cancellations included.",
+        term: `Placements ${range.per}`,
+        text: `Orders placed in each ${PERIOD_MEANING[range.unit]}, by their placement time, cancellations included. A ${range.unit} without Orders shows 0.`,
       },
       {
-        term: "Average a day",
-        text: "The seven days' total divided by seven, so a day without Orders and a day of 23 or 25 hours, when the clocks change, each count as one day.",
+        term: `Average ${range.each}`,
+        text: `The total divided by ${range.count}, so a ${range.unit} without Orders counts as one, and so does ${UNEVEN_PERIODS[range.unit]}.`,
       },
     ],
   },
@@ -97,8 +115,8 @@ export const operationsDefinitions = (
         text: "The last 24 hours' average compared with the average over the previous seven complete Copenhagen days. A green arrow up means faster than usual, an orange arrow down slower.",
       },
       {
-        term: "Per day",
-        text: "Each Copenhagen day's average, by the day of the handover. A day without handovers has no average and leaves a gap in the chart.",
+        term: `Per ${range.unit}`,
+        text: `Each ${range.unit}'s average for the Orders handed over in it, chosen by their handover time. A ${range.unit} without handovers has no average and leaves a gap. The averages over the whole range show the Orders excluded and why.`,
       },
     ],
   },

@@ -2,7 +2,9 @@ import { staffOperations } from "../staff-view"
 
 const figure = (name: string) => ({ name })
 const day = (date: string) => ({
-  date,
+  starts_on: date,
+  ends_on: date,
+  iso_week: null,
   processing_time: { average_seconds: 1800, included: 2 },
   delivery_transit_time: { average_seconds: 600, included: 2 },
 })
@@ -21,10 +23,12 @@ const operatorView = {
   processing_time: figure("processing_time"),
   delivery_transit_time: figure("delivery_transit_time"),
   times_per_day: {
+    range: "7_days",
+    unit: "day",
     period: figure("period"),
     processing_time: figure("processing_seven_days"),
     delivery_transit_time: figure("transit_seven_days"),
-    days: [day("2026-11-21"), day("2026-11-22")],
+    periods: [day("2026-11-21"), day("2026-11-22")],
   },
   unfulfilled_orders: figure("unfulfilled_orders"),
   customer_rating: null,
@@ -42,18 +46,16 @@ describe("Restaurant staff's operations", () => {
       placements_per_day: operatorView.placements_per_day,
       processing_time: operatorView.processing_time,
       times_per_day: {
+        range: "7_days",
+        unit: "day",
         period: operatorView.times_per_day.period,
         processing_time: operatorView.times_per_day.processing_time,
-        days: [
-          {
-            date: "2026-11-21",
-            processing_time: { average_seconds: 1800, included: 2 },
-          },
-          {
-            date: "2026-11-22",
-            processing_time: { average_seconds: 1800, included: 2 },
-          },
-        ],
+        periods: ["2026-11-21", "2026-11-22"].map((date) => ({
+          starts_on: date,
+          ends_on: date,
+          iso_week: null,
+          processing_time: { average_seconds: 1800, included: 2 },
+        })),
       },
       unfulfilled_orders: operatorView.unfulfilled_orders,
     })

@@ -3,7 +3,9 @@ type TimesPerDay<Processing, Day> = {
   period: unknown
   processing_time: Processing
   delivery_transit_time: unknown
-  days: (Day & { date: string; delivery_transit_time: unknown })[]
+  range: unknown
+  unit: unknown
+  periods: (Day & { delivery_transit_time: unknown })[]
 }
 
 /** The measures of one Restaurant's operations read the staff view draws on. */
@@ -41,12 +43,13 @@ export const staffOperations = <
   placements_per_day: figures.placements_per_day,
   processing_time: figures.processing_time,
   times_per_day: {
+    range: figures.times_per_day.range,
+    unit: figures.times_per_day.unit,
     period: figures.times_per_day.period,
     processing_time: figures.times_per_day.processing_time,
-    days: figures.times_per_day.days.map(({ date, processing_time }) => ({
-      date,
-      processing_time,
-    })),
+    periods: figures.times_per_day.periods.map(
+      ({ delivery_transit_time: _transit, ...staffPeriod }) => staffPeriod,
+    ),
   },
   unfulfilled_orders: figures.unfulfilled_orders,
 })

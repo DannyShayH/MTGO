@@ -8,6 +8,11 @@ import {
   hourLabels,
   peakHour,
   scopeWording,
+  rangeFromAddress,
+  rangeWording,
+  periodLabel,
+  periodTick,
+  periodSpan,
 } from "../operations-api"
 
 const none = [
@@ -231,6 +236,88 @@ describe("Naming the Restaurants the figures describe (#264)", () => {
     expect(scopeWording("Scarpetta")).toEqual({
       label: "Scarpetta",
       across: "at Scarpetta",
+    })
+  })
+})
+
+describe("The range of complete periods (#267)", () => {
+  it.each([
+    [null, "7_days"],
+    ["30_days", "30_days"],
+    ["12_weeks", "12_weeks"],
+    ["12_months", "12_months"],
+    ["2_years", "7_days"],
+    ["", "7_days"],
+  ])("reads %p from the address as %p", (value, range) => {
+    expect(rangeFromAddress(value)).toBe(range)
+  })
+
+  it("names each range, its unit and how its average divides", () => {
+    expect(rangeWording("7_days")).toEqual({
+      label: "7 days",
+      title: "Previous 7 days",
+      unit: "day",
+      per: "per day",
+      perCopenhagen: "per Copenhagen day",
+      each: "a day",
+      count: 7,
+      total: "Seven days",
+      averageName: "seven-day average",
+      complete: "complete days",
+    })
+    expect(rangeWording("12_weeks")).toMatchObject({
+      title: "Previous 12 weeks",
+      per: "per week",
+      each: "a week",
+      count: 12,
+      complete: "complete ISO weeks",
+    })
+    expect(rangeWording("12_months")).toMatchObject({
+      per: "per month",
+      each: "a month",
+      complete: "complete months",
+    })
+  })
+
+  const day = { starts_on: "2026-10-25", ends_on: "2026-10-25", iso_week: null }
+  const week53 = {
+    starts_on: "2026-12-28",
+    ends_on: "2027-01-03",
+    iso_week: "2026-W53",
+  }
+  const february = {
+    starts_on: "2026-02-01",
+    ends_on: "2026-02-28",
+    iso_week: null,
+  }
+
+  it("names a period in full for the table: a day, an ISO week with its dates, a month", () => {
+    expect(periodLabel(day, "day")).toBe("Sun 25 Oct")
+    expect(periodLabel(week53, "week")).toBe(
+      "Week 53, 28 Dec 2026 – 3 Jan 2027",
+    )
+    expect(periodLabel(february, "month")).toBe("February 2026")
+  })
+
+  it("names a period briefly for the heading's first and last period", () => {
+    expect(periodSpan(day, "day")).toBe("Sun 25 Oct")
+    expect(periodSpan(week53, "week")).toBe("week 53, 2026")
+    expect(periodSpan(february, "month")).toBe("Feb 2026")
+  })
+
+  it("gives each bar a short tick and a note: weekday, day of month, week or month", () => {
+    expect(periodTick(day, "day", 7)).toEqual({
+      tick: "Sun",
+      notes: ["25 Oct"],
+    })
+    expect(periodTick(day, "day", 30)).toEqual({ tick: "25", notes: ["Oct"] })
+    expect(periodTick(week53, "week", 12)).toEqual({
+      tick: "W53",
+      notes: ["28 Dec"],
+    })
+    expect(periodTick(february, "month", 12)).toEqual({
+      tick: "Feb",
+      notes: ["2026"],
     })
   })
 })

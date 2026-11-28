@@ -526,11 +526,15 @@ or the Restaurant one when narrowed) serve it;
 `integration-tests/http/admin-operations.spec.ts` checks the plan with
 `EXPLAIN`.
 
-`averageTransitTimeByCopenhagenDate({ starts_at, ends_at, restaurant_id? })`
-groups the same handovers by the Copenhagen calendar date of `terminal_at`
-and returns `{ date, included, average_seconds }` for each date with a
-handover, for the seven-day trend; `averageTransitTime` counts the exclusions
-for the whole period.
+`averageTransitTimeByCopenhagenPeriod({ starts_at, ends_at, unit, restaurant_id? })`
+groups the same handovers by the Copenhagen day, ISO week (from Monday) or
+month of `terminal_at` (`unit`: `day`, `week` or `month`, #267) and returns
+`{ starts_on, included, average_seconds }` for each period with a handover,
+`starts_on` its first date as `YYYY-MM-DD`; `averageTransitTime` counts the
+exclusions for the whole range. When a range holds a large share of all
+deliveries (12 months out of two years), PostgreSQL may read the table
+sequentially instead of through the index, which it found cheaper there
+(30 ms).
 
 ### Agent Bonus points (#236)
 

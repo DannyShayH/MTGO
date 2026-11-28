@@ -101,7 +101,7 @@ export default async function OperationsPage() {
           <PeriodSection
             id="operations-previous-7-days"
             title={text.previous_7_days}
-            period={`${formatOperationsDay(figures.placements_per_day.days[0].date, locale)} – ${formatOperationsDay(figures.placements_per_day.days.at(-1)!.date, locale)}, ${text.complete_days}`}
+            period={`${formatOperationsDay(figures.placements_per_day.periods[0].starts_on, locale)} – ${formatOperationsDay(figures.placements_per_day.periods.at(-1)!.starts_on, locale)}, ${text.complete_days}`}
           >
             <PlacementsPerDayCard figures={figures} locale={locale} />
           </PeriodSection>

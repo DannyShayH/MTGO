@@ -2,13 +2,19 @@ import {
   CANCELLATION_CATEGORIES,
   type CancellationCategory,
 } from "../../modules/order-operation/models/order-operation"
-import type { PlacementPeriod } from "../../modules/order-operation/service"
+import type {
+  CopenhagenUnit,
+  PlacementPeriod,
+} from "../../modules/order-operation/service"
 import {
   addCopenhagenDays,
+  addCopenhagenMonths,
   copenhagenDateOf,
   copenhagenDayStart,
   copenhagenParts,
   copenhagenUtcOffset,
+  isoWeekOf,
+  isoWeekStart,
 } from "../shared/copenhagen-time"
 
 const HOUR_MS = 60 * 60 * 1000
@@ -56,6 +62,83 @@ export const previousSevenDays = (now: Date): Period & { dates: string[] } => {
     starts_at: copenhagenDayStart(dates[0]).toISOString(),
     ends_at: copenhagenDayStart(today).toISOString(),
     dates,
+  }
+}
+
+/**
+ * The ranges of complete periods an operator can look back over (#267):
+ * the previous seven days (the default), 30 days, 12 ISO weeks or 12
+ * calendar months, all on the Copenhagen calendar.
+ */
+export const OPERATIONS_RANGES = [
+  "7_days",
+  "30_days",
+  "12_weeks",
+  "12_months",
+] as const
+export type OperationsRange = (typeof OPERATIONS_RANGES)[number]
+
+/** What the read covers when no range is chosen: the previous seven days. */
+export const DEFAULT_RANGE: OperationsRange = "7_days"
+
+/** What one bar of each range is, and how many there are. */
+const RANGE_PERIODS: Record<
+  OperationsRange,
+  { unit: CopenhagenUnit; count: number }
+> = {
+  "7_days": { unit: "day", count: 7 },
+  "30_days": { unit: "day", count: 30 },
+  "12_weeks": { unit: "week", count: 12 },
+  "12_months": { unit: "month", count: 12 },
+}
+
+/** The first Copenhagen date of the day, ISO week or month a date is in. */
+const periodStart = (date: string, unit: CopenhagenUnit) => {
+  if (unit === "week") return isoWeekStart(date)
+  if (unit === "month") return `${date.slice(0, 8)}01`
+  return date
+}
+
+/** The first date of the period `count` periods after one starting on `date`. */
+const shiftPeriod = (date: string, unit: CopenhagenUnit, count: number) => {
+  if (unit === "week") return addCopenhagenDays(date, 7 * count)
+  if (unit === "month") return addCopenhagenMonths(date, count)
+  return addCopenhagenDays(date, count)
+}
+
+/**
+ * One period of a range: its first and last Copenhagen date, and the ISO
+ * week (`YYYY-Www`) when it is one.
+ */
+export type RangePeriod = {
+  starts_on: string
+  ends_on: string
+  iso_week: string | null
+}
+
+/**
+ * The complete Copenhagen periods of a range before the current one (#267),
+ * oldest first: days, ISO weeks from Monday 00:00, or calendar months. Each
+ * period is one, however many hours it has, so a 25-hour day, a week or
+ * month with a clock change, or February counts once.
+ */
+export const previousRange = (now: Date, range: OperationsRange) => {
+  const { unit, count } = RANGE_PERIODS[range]
+  const current = periodStart(copenhagenDateOf(now), unit)
+  const periods: RangePeriod[] = Array.from({ length: count }, (_, index) => {
+    const starts_on = shiftPeriod(current, unit, index - count)
+    return {
+      starts_on,
+      ends_on: addCopenhagenDays(shiftPeriod(starts_on, unit, 1), -1),
+      iso_week: unit === "week" ? isoWeekOf(starts_on) : null,
+    }
+  })
+  return {
+    range,
+    unit,
+    starts_at: copenhagenDayStart(periods[0].starts_on).toISOString(),
+    ends_at: copenhagenDayStart(current).toISOString(),
+    periods,
   }
 }
 
@@ -124,25 +207,36 @@ export const ordersPerHourFigure = (
   }
 }
 
+/** The average per period of a range: its total over its number of periods. */
+const averagePer = (total: number, periods: number) =>
+  Math.round((total / periods) * 10) / 10
+
 /**
- * Placements on each of the previous seven complete Copenhagen days (#261),
- * and the seven-day average (ADR-0015): the total divided by seven, rounded
- * to one decimal, so days without Orders and 23- or 25-hour days each count
- * as one day.
+ * Placements in each complete Copenhagen period of a range (#261, #267):
+ * the previous seven days by default, or 30 days, 12 ISO weeks or 12
+ * months. The average per period (ADR-0015) is the total divided by the
+ * number of periods, rounded to one decimal, so a period without Orders
+ * and a day, week or month of unusual length each count as one.
  */
 export const placementsPerDayFigure = (
-  rows: { date: string; count: number }[],
+  rows: { starts_on: string; count: number }[],
   now: Date,
+  chosen: OperationsRange = DEFAULT_RANGE,
 ) => {
-  const { dates, ...period } = previousSevenDays(now)
-  const counts = new Map(rows.map(({ date, count }) => [date, count]))
-  const days = dates.map((date) => ({ date, count: counts.get(date) ?? 0 }))
-  const total = days.reduce((sum, { count }) => sum + count, 0)
+  const { range, unit, periods, ...period } = previousRange(now, chosen)
+  const counts = new Map(rows.map(({ starts_on, count }) => [starts_on, count]))
+  const counted = periods.map((rangePeriod) => ({
+    ...rangePeriod,
+    count: counts.get(rangePeriod.starts_on) ?? 0,
+  }))
+  const total = counted.reduce((sum, { count }) => sum + count, 0)
   return {
+    range,
+    unit,
     period,
     total,
-    days,
-    average_per_day: Math.round((total / DAYS_SHOWN) * 10) / 10,
+    periods: counted,
+    average_per_period: averagePer(total, counted.length),
     exclusions: [],
   }
 }

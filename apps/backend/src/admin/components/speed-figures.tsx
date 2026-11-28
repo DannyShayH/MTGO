@@ -11,12 +11,16 @@ import {
 } from "recharts"
 import { ChartNumbers, NO_VALUE } from "./chart-numbers"
 import { LegendKey, PROCESSING_COLOR, TRANSIT_COLOR } from "@dtc/charts"
-import { ChartSection } from "./volume-figures"
+import { ChartSection, PERIOD_HEADERS } from "./volume-figures"
 import {
   changeSummary,
   exclusionSummary,
-  formatDay,
   formatDuration,
+  periodLabel,
+  periodSpan,
+  periodTick,
+  rangeWording,
+  type RangePeriod,
   type ComparedTimeMeasure,
   type ExclusionReason,
   type Operations,
@@ -136,24 +140,21 @@ function TimeMeasureCard({
  * never read as the whole wait.
  */
 export function SpeedFigures({ figures }: Readonly<{ figures: Operations }>) {
-  const {
-    processing_time: processing,
-    delivery_transit_time: transit,
-    times_per_day: week,
-  } = figures
+  const { processing_time: processing, delivery_transit_time: transit } =
+    figures
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <TimeMeasureCard
         title="Order processing time"
         span="Placement to handover, last 24 hours"
         measure={processing}
-        previousSeconds={week.processing_time.average_seconds}
+        previousSeconds={processing.previous_7_days_average_seconds}
       />
       <TimeMeasureCard
         title="Delivery transit time"
         span="Pickup to handover, last 24 hours"
         measure={transit}
-        previousSeconds={week.delivery_transit_time.average_seconds}
+        previousSeconds={transit.previous_7_days_average_seconds}
       />
     </div>
   )
@@ -163,21 +164,39 @@ export function SpeedFigures({ figures }: Readonly<{ figures: Operations }>) {
 const minutesOf = (seconds: number | null) =>
   seconds === null ? null : Math.round(seconds / 60)
 
-/** A chart axis tick: the weekday, and the date below it. */
-function DayTick({
+/**
+ * A chart axis tick: the period's short name, and the note below it, as the
+ * placements chart names it.
+ */
+function PeriodTick({
   x,
   y,
   payload,
-}: Readonly<{ x?: number; y?: number; payload?: { value: string } }>) {
-  const [weekday, ...day] = formatDay(payload?.value ?? "").split(" ")
+  ticks,
+}: Readonly<{
+  x?: number
+  y?: number
+  payload?: { value: string }
+  ticks: Map<string, { tick: string; notes: string[] }>
+}>) {
+  const tick = ticks.get(payload?.value ?? "")
+  if (!tick) return <g />
   return (
     <g transform={`translate(${x},${y})`}>
       <text dy={14} textAnchor="middle" fill="var(--fg-subtle)" fontSize={11}>
-        {weekday}
+        {tick.tick}
       </text>
-      <text dy={27} textAnchor="middle" fill="var(--fg-muted)" fontSize={10}>
-        {day.join(" ")}
-      </text>
+      {tick.notes.map((note) => (
+        <text
+          key={note}
+          dy={27}
+          textAnchor="middle"
+          fill="var(--fg-muted)"
+          fontSize={10}
+        >
+          {note}
+        </text>
+      ))}
     </g>
   )
 }
@@ -193,7 +212,7 @@ function SquareDot({
   )
 }
 
-/** One headline figure of the seven days, such as "Processing 43 min". */
+/** One headline figure of the range, such as "Processing, 7 days 43 min". */
 function WeekAverage({
   label,
   value,
@@ -220,38 +239,56 @@ function WeekAverage({
 }
 
 /**
- * Order processing time and Delivery transit time on each of the previous
- * seven complete Copenhagen days (#262), as two lines on one minute scale
- * so a slower kitchen and a slower delivery read apart. Processing is a
- * solid line with round points, transit a dashed line with square points,
- * so the two never depend on colour. A day without handovers is a gap.
+ * Order processing time and Delivery transit time in each complete
+ * Copenhagen period of the chosen range (#262, #267), as two lines on one
+ * minute scale so a slower kitchen and a slower delivery read apart.
+ * Processing is a solid line with round points, transit a dashed line with
+ * square points, so the two never depend on colour. A day, week or month
+ * without handovers is a gap.
  */
 export function TimesPerDayChart({
   figures,
   className,
 }: Readonly<{ figures: Operations; className?: string }>) {
-  const { times_per_day: week } = figures
+  const { times_per_day: range } = figures
+  const { unit, periods } = range
+  const wording = rangeWording(range.range)
+  const periodName = unit === "week" ? "ISO week" : `Copenhagen ${unit}`
   const scope = useScopeWording()
-  const points = week.days.map((day) => ({
-    date: day.date,
-    processing: minutesOf(day.processing_time.average_seconds),
-    transit: minutesOf(day.delivery_transit_time.average_seconds),
+  const ticks = new Map(
+    periods.map((period: RangePeriod) => [
+      period.starts_on,
+      periodTick(period, unit, periods.length),
+    ]),
+  )
+  const points = periods.map((period) => ({
+    starts_on: period.starts_on,
+    processing: minutesOf(period.processing_time.average_seconds),
+    transit: minutesOf(period.delivery_transit_time.average_seconds),
   }))
-  const first = formatDay(week.days[0].date)
-  const last = formatDay(week.days.at(-1)!.date)
-  const processingAverage = formatDuration(week.processing_time.average_seconds)
+  const first = periodSpan(periods[0], unit)
+  const last = periodSpan(periods.at(-1)!, unit)
+  const processingAverage = formatDuration(
+    range.processing_time.average_seconds,
+  )
   const transitAverage = formatDuration(
-    week.delivery_transit_time.average_seconds,
+    range.delivery_transit_time.average_seconds,
   )
   return (
     <ChartSection
       id="operations-times-per-day"
-      title="Processing and transit time per day"
-      description="Each Copenhagen day's average, by the day of the handover."
+      title={`Processing and transit time ${wording.per}`}
+      description={`Each ${periodName}'s average, by the ${unit} of the handover, over the ${wording.title.toLowerCase()} chosen above.`}
       headline={
         <dl className="flex gap-x-5">
-          <WeekAverage label="Processing, 7 days" value={processingAverage} />
-          <WeekAverage label="Transit, 7 days" value={transitAverage} />
+          <WeekAverage
+            label={`Processing, ${wording.label}`}
+            value={processingAverage}
+          />
+          <WeekAverage
+            label={`Transit, ${wording.label}`}
+            value={transitAverage}
+          />
         </dl>
       }
       className={className}
@@ -278,9 +315,11 @@ export function TimesPerDayChart({
                 strokeDasharray="3 3"
               />
               <XAxis
-                dataKey="date"
-                interval={0}
-                tick={<DayTick />}
+                dataKey="starts_on"
+                // More periods than fit get every few labelled, ending on the last.
+                interval={periods.length > 12 ? "preserveEnd" : 0}
+                minTickGap={8}
+                tick={<PeriodTick ticks={ticks} />}
                 tickLine={false}
                 axisLine={{ stroke: "var(--border-base)" }}
                 height={40}
@@ -317,33 +356,33 @@ export function TimesPerDayChart({
         </div>
       </div>
       <ChartNumbers
-        caption={`Average Order processing time and Delivery transit time per Copenhagen day ${scope.across}, ${first} to ${last}, with the Orders in the processing time`}
-        categoryHeader="Day"
+        caption={`Average Order processing time and Delivery transit time ${wording.perCopenhagen} ${scope.across}, ${first} to ${last}, with the Orders in the processing time`}
+        categoryHeader={PERIOD_HEADERS[unit]}
         valueHeader={["Processing", "Transit", "Orders"]}
-        rows={week.days.map((day) => ({
-          key: day.date,
-          label: formatDay(day.date),
+        rows={periods.map((period) => ({
+          key: period.starts_on,
+          label: periodLabel(period, unit),
           values: [
-            formatDuration(day.processing_time.average_seconds) ?? NO_VALUE,
-            formatDuration(day.delivery_transit_time.average_seconds) ??
+            formatDuration(period.processing_time.average_seconds) ?? NO_VALUE,
+            formatDuration(period.delivery_transit_time.average_seconds) ??
               NO_VALUE,
-            String(day.processing_time.included),
+            String(period.processing_time.included),
           ],
         }))}
         footer={[
           {
-            label: "Seven days",
+            label: wording.total,
             value: [
               processingAverage ?? NO_VALUE,
               transitAverage ?? NO_VALUE,
-              String(week.processing_time.included),
+              String(range.processing_time.included),
             ],
           },
           {
             label: "Excluded",
             value: [
-              exclusionSummary(week.processing_time.exclusions),
-              exclusionSummary(week.delivery_transit_time.exclusions),
+              exclusionSummary(range.processing_time.exclusions),
+              exclusionSummary(range.delivery_transit_time.exclusions),
               "",
             ],
           },

@@ -51,6 +51,25 @@ end`
 /** A range of time: from `starts_at`, inclusive, to `ends_at`, exclusive. */
 export type PlacementPeriod = { starts_at: string; ends_at: string }
 
+/** A Copenhagen calendar period to group by: a day, an ISO week or a month. */
+export type CopenhagenUnit = "day" | "week" | "month"
+
+/**
+ * The first Copenhagen date of the day, ISO week (PostgreSQL's weeks start
+ * on Monday) or month a timestamp column falls in, as `starts_on`.
+ */
+const copenhagenPeriodOf = (
+  manager: EntityManager,
+  column: string,
+  unit: CopenhagenUnit,
+) =>
+  manager
+    .getKnex()
+    .raw(
+      "to_char(date_trunc(?, ?? at time zone 'Europe/Copenhagen'), 'YYYY-MM-DD') as starts_on",
+      [unit, column],
+    )
+
 /**
  * How a placed Order stands now (#263): cancelled by a category, ended by
  * its delivery outcome, or still open.
@@ -249,27 +268,28 @@ class OrderOperationModuleService extends MedusaService({
   }
 
   /**
-   * Counts the Orders placed in a period by their Copenhagen calendar date
-   * (#261), as `YYYY-MM-DD`, whatever the database session's time zone.
+   * Counts the Orders placed in a period by the Copenhagen day, ISO week
+   * (from Monday) or calendar month they were placed in (#261, #267), each
+   * as its first date, `YYYY-MM-DD`, whatever the database session's time
+   * zone. Selected by placement time alone, so the placement-time index
+   * serves any range.
    */
   @InjectManager()
-  async countPlacementsByCopenhagenDate(
+  async countPlacementsByCopenhagenPeriod(
     period: PlacementPeriod,
+    unit: CopenhagenUnit,
     scope: { restaurant_id?: string } = {},
     @MedusaContext() context: Context = {},
-  ): Promise<{ date: string; count: number }[]> {
+  ): Promise<{ starts_on: string; count: number }[]> {
     const manager = context.manager as EntityManager
     const rows = (await this.placementsIn(manager, period, scope)
-      .select(
-        manager
-          .getKnex()
-          .raw(
-            "to_char(o.placed_at at time zone 'Europe/Copenhagen', 'YYYY-MM-DD') as date",
-          ),
-      )
+      .select(copenhagenPeriodOf(manager, "o.placed_at", unit))
       .count({ count: "*" })
-      .groupBy("date")) as { date: string; count: string }[]
-    return rows.map(({ date, count }) => ({ date, count: Number(count) }))
+      .groupBy("starts_on")) as { starts_on: string; count: string }[]
+    return rows.map(({ starts_on, count }) => ({
+      starts_on,
+      count: Number(count),
+    }))
   }
 
   /**
@@ -374,35 +394,30 @@ class OrderOperationModuleService extends MedusaService({
   }
 
   /**
-   * Averages Order processing time per Copenhagen calendar date of the
-   * handover (#262), as `YYYY-MM-DD`, for the seven-day trend. A date without
-   * handovers is absent; exclusions are counted once for the whole period by
-   * `averageProcessingTime`.
+   * Averages Order processing time per Copenhagen day, ISO week or month of
+   * the handover (#262, #267), each as its first date, `YYYY-MM-DD`. A
+   * period without handovers is absent; exclusions are counted once for the
+   * whole range by `averageProcessingTime`.
    */
   @InjectManager()
-  async averageProcessingTimeByCopenhagenDate(
+  async averageProcessingTimeByCopenhagenPeriod(
     period: PlacementPeriod,
+    unit: CopenhagenUnit,
     scope: { restaurant_id?: string } = {},
     @MedusaContext() context: Context = {},
   ): Promise<
-    { date: string; included: number; average_seconds: number | null }[]
+    { starts_on: string; included: number; average_seconds: number | null }[]
   > {
     const manager = context.manager as EntityManager
     const rows = (await this.handedOverIn(manager, period, scope)
-      .select(
-        manager
-          .getKnex()
-          .raw(
-            "to_char(o.delivery_ended_at at time zone 'Europe/Copenhagen', 'YYYY-MM-DD') as date",
-          ),
-      )
-      .groupBy("date")) as {
-      date: string
+      .select(copenhagenPeriodOf(manager, "o.delivery_ended_at", unit))
+      .groupBy("starts_on")) as {
+      starts_on: string
       included: string
       average_seconds: string | null
     }[]
     return rows.map((row) => ({
-      date: row.date,
+      starts_on: row.starts_on,
       included: Number(row.included),
       average_seconds: averageOrNull(row.average_seconds),
     }))

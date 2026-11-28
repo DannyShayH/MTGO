@@ -22,7 +22,10 @@ import {
   ordersPerHourFigure,
   placementsFigure,
   placementsPerDayFigure,
+  previousRange,
   previousSevenDays,
+  DEFAULT_RANGE,
+  type OperationsRange,
 } from "./volume"
 import { FEEDBACK_MODULE } from "../../modules/feedback"
 import type FeedbackModuleService from "../../modules/feedback/service"
@@ -48,6 +51,20 @@ export type OperationsInput = {
   scope: OperationsScope
   /** The one moment every measure is calculated for, as ISO text. */
   now: string
+  /**
+   * The complete periods placements and times per period look back over
+   * (#267); the previous seven days when left out.
+   */
+  range?: OperationsRange
+}
+
+/** The chosen range as one period and the unit its bars group by. */
+const chosenPeriods = (input: OperationsInput) => {
+  const { unit, starts_at, ends_at } = previousRange(
+    new Date(input.now),
+    input.range ?? DEFAULT_RANGE,
+  )
+  return { unit, period: { starts_at, ends_at } }
 }
 
 /** The scope as a module filter: one Restaurant's records, or all. */
@@ -122,8 +139,9 @@ const readFullRefundsStep = createStep(
 /**
  * Order volume (#261): placements in the last 24 hours with those now
  * cancelled by category, Orders per hour over the last 24 Copenhagen clock
- * hours and placements per day over the previous seven complete Copenhagen
- * days, each period derived from the one `now`.
+ * hours and placements per period over the chosen range of complete
+ * Copenhagen days, ISO weeks or months (#267), each period derived from the
+ * one `now`.
  */
 const readVolumeStep = createStep(
   "read-order-volume",
@@ -134,15 +152,20 @@ const readVolumeStep = createStep(
     const now = new Date(input.now)
     const scope = restaurantFilter(input.scope)
     const rolling24Hours = last24Hours(now)
-    const [byCancellation, byHour, byDate] = await Promise.all([
+    const range = chosenPeriods(input)
+    const [byCancellation, byHour, byPeriod] = await Promise.all([
       operations.countPlacementsByCancellation(rolling24Hours, scope),
       operations.countPlacementsByHour(hourWindow(now), scope),
-      operations.countPlacementsByCopenhagenDate(previousSevenDays(now), scope),
+      operations.countPlacementsByCopenhagenPeriod(
+        range.period,
+        range.unit,
+        scope,
+      ),
     ])
     return new StepResponse({
       placements: placementsFigure(byCancellation, rolling24Hours),
       orders_per_hour: ordersPerHourFigure(byHour, now),
-      placements_per_day: placementsPerDayFigure(byDate, now),
+      placements_per_day: placementsPerDayFigure(byPeriod, now, input.range),
     })
   },
 )
@@ -153,7 +176,8 @@ const readVolumeStep = createStep(
  * delivery module from pickup. Both select by handover time over the same
  * periods, so they describe the same Orders without one module reading the
  * other's records. The last 24 hours state their change from the previous
- * seven complete Copenhagen days, which also give one average per day.
+ * seven complete Copenhagen days whatever the range; the chosen range
+ * (#267) gives one average per day, ISO week or month.
  */
 const readSpeedStep = createStep(
   "read-speed",
@@ -167,48 +191,72 @@ const readSpeedStep = createStep(
     const rolling24Hours = last24Hours(now)
     const week = previousSevenDays(now)
     const sevenDays = { starts_at: week.starts_at, ends_at: week.ends_at }
+    const range = chosenPeriods(input)
+    const isSevenDays = (input.range ?? DEFAULT_RANGE) === "7_days"
     const [
       processing,
       transit,
-      processingTotal,
-      transitTotal,
-      processingByDate,
-      transitByDate,
+      processingWeek,
+      transitWeek,
+      processingRange,
+      transitRange,
+      processingByPeriod,
+      transitByPeriod,
     ] = await Promise.all([
       operations.averageProcessingTime(rolling24Hours, scope),
       delivery.averageTransitTime({ ...rolling24Hours, ...scope }),
       operations.averageProcessingTime(sevenDays, scope),
       delivery.averageTransitTime({ ...sevenDays, ...scope }),
-      operations.averageProcessingTimeByCopenhagenDate(sevenDays, scope),
-      delivery.averageTransitTimeByCopenhagenDate({ ...sevenDays, ...scope }),
+      // The seven days are the range unless another was chosen.
+      isSevenDays
+        ? null
+        : operations.averageProcessingTime(range.period, scope),
+      isSevenDays
+        ? null
+        : delivery.averageTransitTime({ ...range.period, ...scope }),
+      operations.averageProcessingTimeByCopenhagenPeriod(
+        range.period,
+        range.unit,
+        scope,
+      ),
+      delivery.averageTransitTimeByCopenhagenPeriod({
+        ...range.period,
+        unit: range.unit,
+        ...scope,
+      }),
     ])
-    const perDay = timesPerDayFigure(
+    const perPeriod = timesPerDayFigure(
       {
-        processing: processingByDate,
-        transit: transitByDate,
-        processingTotal,
-        transitTotal,
+        processing: processingByPeriod,
+        transit: transitByPeriod,
+        processingTotal: processingRange ?? processingWeek,
+        transitTotal: transitRange ?? transitWeek,
       },
       now,
+      input.range,
     )
     const processing24 = processingTimeFigure(processing, rolling24Hours)
     const transit24 = transitTimeFigure(transit, rolling24Hours)
+    const processing7 = processingTimeFigure(processingWeek, sevenDays)
+    const transit7 = transitTimeFigure(transitWeek, sevenDays)
     return new StepResponse({
       processing_time: {
         ...processing24,
+        previous_7_days_average_seconds: processing7.average_seconds,
         change_from_previous_7_days_percent: changePercent(
           processing24.average_seconds,
-          perDay.processing_time.average_seconds,
+          processing7.average_seconds,
         ),
       },
       delivery_transit_time: {
         ...transit24,
+        previous_7_days_average_seconds: transit7.average_seconds,
         change_from_previous_7_days_percent: changePercent(
           transit24.average_seconds,
-          perDay.delivery_transit_time.average_seconds,
+          transit7.average_seconds,
         ),
       },
-      times_per_day: perDay,
+      times_per_day: perPeriod,
     })
   },
 )

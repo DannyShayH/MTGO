@@ -102,30 +102,33 @@ export type Operations = {
     hours: PlacementHour[]
     exclusions: { reason: string; count: number }[]
   }
-  /** Placements on each of the previous seven complete Copenhagen days. */
+  /** Placements in each complete Copenhagen period of the chosen range (#267). */
   placements_per_day: {
+    range: OperationsRange
+    unit: PeriodUnit
     period: Period
     total: number
-    days: { date: string; count: number }[]
-    /** The total divided by seven, to one decimal (ADR-0015). */
-    average_per_day: number
+    periods: (RangePeriod & { count: number })[]
+    /** The total divided by the number of periods, to one decimal (ADR-0015). */
+    average_per_period: number
     exclusions: { reason: string; count: number }[]
   }
   /** Placement to handover, for Orders handed over in the last 24 hours (#262). */
   processing_time: ComparedTimeMeasure<ProcessingExclusionReason>
   /** Pickup to handover, for the same Orders (#262). */
   delivery_transit_time: ComparedTimeMeasure<TransitExclusionReason>
-  /** Both times over the previous seven complete Copenhagen days (#262). */
+  /** Both times over the same range as the placements (#262, #267). */
   times_per_day: {
+    range: OperationsRange
+    unit: PeriodUnit
     period: Period
     processing_time: TimeMeasure<ProcessingExclusionReason>
     delivery_transit_time: TimeMeasure<TransitExclusionReason>
-    /** Oldest first; a day without handovers has no average. */
-    days: {
-      date: string
+    /** Oldest first; a period without handovers has no average. */
+    periods: (RangePeriod & {
       processing_time: DayAverage
       delivery_transit_time: DayAverage
-    }[]
+    })[]
   }
   /** Of the Orders placed in the last 24 hours, those ended without handover (#263). */
   unfulfilled_orders: {
@@ -206,7 +209,7 @@ export const formatRate = (percent: number | null) =>
 export const formatRating = (average: number | null) =>
   average === null ? null : average.toFixed(1)
 
-/** One Copenhagen day's average time and the Orders it includes. */
+/** One Copenhagen period's average time and the Orders it includes. */
 export type DayAverage = { included: number; average_seconds: number | null }
 
 /** A last-24-hours time with its change from the previous seven days. */
@@ -214,6 +217,8 @@ export type ComparedTimeMeasure<Reason extends string = string> =
   TimeMeasure<Reason> & {
     /** Whole percent; negative is faster. Null without both averages. */
     change_from_previous_7_days_percent: number | null
+    /** The previous seven days' average it compares with, whatever the range. */
+    previous_7_days_average_seconds: number | null
   }
 
 export type ProcessingExclusionReason = "no_placement_time" | "no_handover_time"
@@ -266,6 +271,166 @@ export const formatDay = (date: string) =>
     day: "numeric",
     month: "short",
   }).format(new Date(`${date}T00:00:00Z`))
+
+/** The complete periods the page looks back over (#267), 7 days by default. */
+export type OperationsRange = "7_days" | "30_days" | "12_weeks" | "12_months"
+export type PeriodUnit = "day" | "week" | "month"
+
+/** One period of a range: its first and last Copenhagen date, and its ISO week. */
+export type RangePeriod = {
+  starts_on: string
+  ends_on: string
+  iso_week: string | null
+}
+
+/**
+ * Each range's periods and names. The backend keeps its own table of units
+ * and counts (`workflows/operations-monitoring/volume.ts`): the Admin bundle
+ * cannot import backend code.
+ */
+const RANGE_WORDING: Record<
+  OperationsRange,
+  {
+    label: string
+    unit: PeriodUnit
+    count: number
+    /** The footer row of the range's averages. */
+    total: string
+    /** The average the captions name, "with the seven-day average". */
+    averageName: string
+  }
+> = {
+  "7_days": {
+    label: "7 days",
+    unit: "day",
+    count: 7,
+    total: "Seven days",
+    averageName: "seven-day average",
+  },
+  "30_days": {
+    label: "30 days",
+    unit: "day",
+    count: 30,
+    total: "30 days",
+    averageName: "30-day average",
+  },
+  "12_weeks": {
+    label: "12 weeks",
+    unit: "week",
+    count: 12,
+    total: "12 weeks",
+    averageName: "12-week average",
+  },
+  "12_months": {
+    label: "12 months",
+    unit: "month",
+    count: 12,
+    total: "12 months",
+    averageName: "12-month average",
+  },
+}
+
+/** What the page shows with no range chosen: the previous seven days. */
+export const DEFAULT_RANGE: OperationsRange = "7_days"
+
+/** Each kind of period on the Copenhagen calendar, as captions name it. */
+const PER_COPENHAGEN_PERIOD: Record<PeriodUnit, string> = {
+  day: "per Copenhagen day",
+  week: "per ISO week",
+  month: "per Copenhagen month",
+}
+
+/** The ranges in the order the selector offers them. */
+export const OPERATIONS_RANGES = Object.keys(RANGE_WORDING) as OperationsRange[]
+
+/** The range in the address, `?range=`, or 7 days for none or an unknown one. */
+export const rangeFromAddress = (value: string | null): OperationsRange =>
+  value && value in RANGE_WORDING ? (value as OperationsRange) : DEFAULT_RANGE
+
+/** How the page names a range, its periods and the average per period. */
+export const rangeWording = (range: OperationsRange) => {
+  const { label, unit, count, total, averageName } = RANGE_WORDING[range]
+  return {
+    label,
+    title: `Previous ${label}`,
+    unit,
+    per: `per ${unit}`,
+    perCopenhagen: PER_COPENHAGEN_PERIOD[unit],
+    each: `a ${unit}`,
+    count,
+    total,
+    averageName,
+    complete: unit === "week" ? "complete ISO weeks" : `complete ${unit}s`,
+  }
+}
+
+const dateOf = (date: string) => new Date(`${date}T00:00:00Z`)
+const formatDate = (date: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...options }).format(
+    dateOf(date),
+  )
+const weekNumber = (period: RangePeriod) =>
+  Number(period.iso_week?.split("-W")[1])
+const weekYear = (period: RangePeriod) => period.iso_week?.split("-W")[0]
+
+/**
+ * A period named in full, as its table row: "Sun 25 Oct", "Week 53, 28 Dec
+ * 2026 – 3 Jan 2027" or "February 2026".
+ */
+export const periodLabel = (period: RangePeriod, unit: PeriodUnit) => {
+  if (unit === "week") {
+    const edge = { day: "numeric", month: "short", year: "numeric" } as const
+    return `Week ${weekNumber(period)}, ${formatDate(period.starts_on, edge)} – ${formatDate(period.ends_on, edge)}`
+  }
+  if (unit === "month")
+    return formatDate(period.starts_on, { month: "long", year: "numeric" })
+  return formatDay(period.starts_on)
+}
+
+/**
+ * A period named briefly, as the first or last of a range in a heading:
+ * "Sun 25 Oct", "week 53, 2026" or "Feb 2026".
+ */
+export const periodSpan = (period: RangePeriod, unit: PeriodUnit) => {
+  if (unit === "week") return `week ${weekNumber(period)}, ${weekYear(period)}`
+  if (unit === "month")
+    return formatDate(period.starts_on, { month: "short", year: "numeric" })
+  return formatDay(period.starts_on)
+}
+
+/** "Sun 25 Oct – Sat 31 Oct", the first and last period of a range. */
+export const rangeSpan = (periods: RangePeriod[], unit: PeriodUnit) =>
+  `${periodSpan(periods[0], unit)} – ${periodSpan(periods.at(-1)!, unit)}`
+
+/**
+ * A bar's axis tick and the note under it: the weekday over the date for 7
+ * days, the day of the month over the month for 30, the ISO week over its
+ * Monday, or the month over its year.
+ */
+export const periodTick = (
+  period: RangePeriod,
+  unit: PeriodUnit,
+  count: number,
+): { tick: string; notes: string[] } => {
+  const { starts_on } = period
+  if (unit === "week")
+    return {
+      tick: `W${weekNumber(period)}`,
+      notes: [formatDate(starts_on, { day: "numeric", month: "short" })],
+    }
+  if (unit === "month")
+    return {
+      tick: formatDate(starts_on, { month: "short" }),
+      notes: [formatDate(starts_on, { year: "numeric" })],
+    }
+  if (count > 7)
+    return {
+      tick: formatDate(starts_on, { day: "numeric" }),
+      notes: [formatDate(starts_on, { month: "short" })],
+    }
+  const [weekday, ...day] = formatDay(starts_on).split(" ")
+  return { tick: weekday, notes: [day.join(" ")] }
+}
 
 /** A Copenhagen day and time to the minute, as a period's edge: "27 Nov, 08:06". */
 export const formatPeriodEdge = (value: string) =>

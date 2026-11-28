@@ -5,13 +5,24 @@ import { ChartNumbers } from "./chart-numbers"
 import {
   causeLabels,
   inCauseOrder,
-  formatDay,
   formatPeriodEdge,
   hourLabels,
   peakHour,
+  periodLabel,
+  periodSpan,
+  periodTick,
+  rangeWording,
   type Operations,
+  type PeriodUnit,
 } from "../lib/operations-api"
 import { useScopeWording } from "./operations-scope"
+
+/** The table's first column heading for each kind of period (#267). */
+export const PERIOD_HEADERS: Record<PeriodUnit, string> = {
+  day: "Day",
+  week: "ISO week",
+  month: "Month",
+}
 
 /** One bar of a time chart, and its row in the numbers under it. */
 type TimeBar = SharedTimeBar & { label: string }
@@ -229,52 +240,74 @@ export function OrdersPerHourChart({
 }
 
 /**
- * Placements on each of the previous seven complete Copenhagen days, with
- * the seven-day average (ADR-0015) drawn as a dashed line and named on it.
+ * Placements in each complete Copenhagen period of the chosen range (#261,
+ * #267): days, ISO weeks or months, with the average per period
+ * (ADR-0015) drawn as a dashed line and named on it.
  */
 export function PlacementsPerDayChart({
   figures,
   className,
 }: Readonly<{ figures: Operations; className?: string }>) {
-  const { placements_per_day: perDay } = figures
-  const average = perDay.average_per_day
-  const bars: TimeBar[] = perDay.days.map(({ date, count }) => {
-    const label = formatDay(date)
-    const [weekday, ...day] = label.split(" ")
-    return { key: date, tick: weekday, notes: [day.join(" ")], label, count }
-  })
-  const first = formatDay(perDay.days[0].date)
-  const last = formatDay(perDay.days.at(-1)!.date)
+  const { placements_per_day: perPeriod } = figures
+  const { unit, periods } = perPeriod
+  const wording = rangeWording(perPeriod.range)
+  const average = perPeriod.average_per_period
+  const bars: TimeBar[] = periods.map((period) => ({
+    key: period.starts_on,
+    ...periodTick(period, unit, periods.length),
+    label: periodLabel(period, unit),
+    count: period.count,
+  }))
+  const first = periodSpan(periods[0], unit)
+  const last = periodSpan(periods.at(-1)!, unit)
   const scope = useScopeWording()
   return (
     <ChartSection
       id="operations-placements-per-day"
-      title="Placements per day"
-      description={`${scope.label}, each Copenhagen day.`}
-      headline={<Headline value={average.toFixed(1)} unit="a day on average" />}
+      title={`Placements ${wording.per}`}
+      description={
+        unit === "week"
+          ? `${scope.label}, each ISO week from Monday, Copenhagen time.`
+          : `${scope.label}, each Copenhagen ${unit}.`
+      }
+      headline={
+        <Headline
+          value={average.toFixed(1)}
+          unit={`${wording.each} on average`}
+        />
+      }
       className={className}
     >
       <TimeBars
         className="px-6 py-4"
         bars={bars}
         average={average}
+        // 30 bars on a phone leave no room for counts; the table keeps them.
+        narrowCounts={bars.length > 12 ? "none" : "non-zero"}
         legend={
           <>
-            <LegendKey mark="bar">Orders placed on the day</LegendKey>
+            <LegendKey mark="bar">
+              {unit === "day"
+                ? "Orders placed on the day"
+                : `Orders placed in the ${unit}`}
+            </LegendKey>
             <LegendKey mark="line">
-              {`Average ${average.toFixed(1)} a day`}
+              {`Average ${average.toFixed(1)} ${wording.each}`}
             </LegendKey>
           </>
         }
       />
       <ChartNumbers
-        caption={`Orders placed per Copenhagen day ${scope.across}, ${first} to ${last}, with the seven-day average`}
-        categoryHeader="Day"
+        caption={`Orders placed ${wording.perCopenhagen} ${scope.across}, ${first} to ${last}, with the ${wording.averageName}`}
+        categoryHeader={PERIOD_HEADERS[unit]}
         valueHeader="Orders placed"
         rows={bars}
         footer={[
-          { label: "Total", value: String(perDay.total) },
-          { label: "Average a day (total ÷ 7)", value: average.toFixed(1) },
+          { label: "Total", value: String(perPeriod.total) },
+          {
+            label: `Average ${wording.each} (total ÷ ${periods.length})`,
+            value: average.toFixed(1),
+          },
         ]}
       />
     </ChartSection>

@@ -15,6 +15,7 @@ import OperationsMonitoringFeatureFlag from "../../src/feature-flags/operations-
 import syncOperationsNavigation from "../../src/jobs/sync-operations-navigation"
 import { recoverDeliveryAttentionWorkflow } from "../../src/workflows/delivery/attention"
 import { readOperationsWorkflow } from "../../src/workflows/operations-monitoring"
+import type { OperationsRange } from "../../src/workflows/operations-monitoring/volume"
 import { RESTAURANT_MODULE } from "../../src/modules/restaurant"
 import type RestaurantModuleService from "../../src/modules/restaurant/service"
 import { revokeRestaurantStaffWorkflow } from "../../src/workflows/restaurant-staff"
@@ -458,10 +459,11 @@ medusaIntegrationTestRunner({
           | { type: "restaurant"; restaurant_id: string } = {
           type: "platform",
         },
+        range: OperationsRange = "7_days",
       ) =>
         (
           await readOperationsWorkflow(getContainer()).run({
-            input: { scope, now: now.toISOString() },
+            input: { scope, now: now.toISOString(), range },
           })
         ).result
 
@@ -544,17 +546,177 @@ medusaIntegrationTestRunner({
         const { placements_per_day } = await readAt(
           new Date("2026-10-26T10:00:00.000Z"),
         )
-        expect(placements_per_day.days).toEqual([
-          { date: "2026-10-19", count: 0 },
-          { date: "2026-10-20", count: 1 },
-          { date: "2026-10-21", count: 0 },
-          { date: "2026-10-22", count: 0 },
-          { date: "2026-10-23", count: 0 },
-          { date: "2026-10-24", count: 0 },
-          { date: "2026-10-25", count: 2 },
+        expect(placements_per_day.range).toBe("7_days")
+        expect(
+          placements_per_day.periods.map(({ starts_on, count }) => [
+            starts_on,
+            count,
+          ]),
+        ).toEqual([
+          ["2026-10-19", 0],
+          ["2026-10-20", 1],
+          ["2026-10-21", 0],
+          ["2026-10-22", 0],
+          ["2026-10-23", 0],
+          ["2026-10-24", 0],
+          ["2026-10-25", 2],
         ])
         expect(placements_per_day.total).toBe(3)
-        expect(placements_per_day.average_per_day).toBe(0.4)
+        expect(placements_per_day.average_per_period).toBe(0.4)
+      })
+
+      const countsOf = (periods: { starts_on: string; count: number }[]) =>
+        Object.fromEntries(
+          periods
+            .filter(({ count }) => count > 0)
+            .map(({ starts_on, count }) => [starts_on, count]),
+        )
+
+      it("counts 30 complete Copenhagen days (#267), the 25-hour 25 October as one day", async () => {
+        // 00:30 and 23:30 Copenhagen time on the 25-hour 25 October.
+        await placeAt(new Date("2026-10-24T22:30:00.000Z"))
+        await placeAt(new Date("2026-10-25T22:30:00.000Z"))
+        // BVA: 00:00 on 11 October is the first moment, 23:59 the day before is out.
+        await placeAt(new Date("2026-10-10T22:00:00.000Z"))
+        await placeAt(new Date("2026-10-10T21:59:00.000Z"))
+        // Today, 10 November, is not complete.
+        await placeAt(new Date("2026-11-10T08:00:00.000Z"))
+
+        const { placements_per_day } = await readAt(
+          new Date("2026-11-10T10:00:00.000Z"),
+          { type: "platform" },
+          "30_days",
+        )
+        expect(placements_per_day).toMatchObject({
+          range: "30_days",
+          unit: "day",
+          total: 3,
+          average_per_period: 0.1,
+        })
+        expect(placements_per_day.periods).toHaveLength(30)
+        expect(countsOf(placements_per_day.periods)).toEqual({
+          "2026-10-11": 1,
+          "2026-10-25": 2,
+        })
+      })
+
+      it("counts 12 complete ISO weeks from Monday 00:00 Copenhagen time (#267), week 53 of 2026 across the year end", async () => {
+        // Sunday 27 December 23:59 is week 52; Monday 28 December 00:00 week 53.
+        await placeAt(new Date("2026-12-27T22:59:00.000Z"))
+        await placeAt(new Date("2026-12-27T23:00:00.000Z"))
+        // 2 January 2027 is still week 53 of 2026.
+        await placeAt(new Date("2027-01-02T12:00:00.000Z"))
+        // The 25-hour 25 October is the Sunday of week 43.
+        await placeAt(new Date("2026-10-25T10:00:00.000Z"))
+        // Monday 4 January 2027 is the current week.
+        await placeAt(new Date("2027-01-04T08:00:00.000Z"))
+
+        const { placements_per_day } = await readAt(
+          new Date("2027-01-06T10:00:00.000Z"),
+          { type: "platform" },
+          "12_weeks",
+        )
+        expect(placements_per_day).toMatchObject({
+          range: "12_weeks",
+          unit: "week",
+          total: 4,
+          average_per_period: 0.3,
+        })
+        expect(placements_per_day.periods).toHaveLength(12)
+        expect(countsOf(placements_per_day.periods)).toEqual({
+          "2026-10-19": 1,
+          "2026-12-21": 1,
+          "2026-12-28": 2,
+        })
+        expect(placements_per_day.periods.at(-1)).toMatchObject({
+          starts_on: "2026-12-28",
+          ends_on: "2027-01-03",
+          iso_week: "2026-W53",
+        })
+      })
+
+      it("counts 12 complete Copenhagen months (#267), February as one month", async () => {
+        // BVA: 1 February 00:00 and 28 February 23:59 Copenhagen time.
+        await placeAt(new Date("2026-01-31T23:00:00.000Z"))
+        await placeAt(new Date("2026-02-28T22:59:00.000Z"))
+        // 31 January 23:59 is January; 1 March 00:00 is March.
+        await placeAt(new Date("2026-01-31T22:59:00.000Z"))
+        await placeAt(new Date("2026-02-28T23:00:00.000Z"))
+        // October 2025 is before the range; November 2026 is the current month.
+        await placeAt(new Date("2025-10-31T22:59:00.000Z"))
+        await placeAt(new Date("2026-11-02T08:00:00.000Z"))
+
+        const { placements_per_day } = await readAt(
+          new Date("2026-11-28T13:00:00.000Z"),
+          { type: "platform" },
+          "12_months",
+        )
+        expect(placements_per_day).toMatchObject({
+          range: "12_months",
+          unit: "month",
+          period: {
+            starts_at: "2025-10-31T23:00:00.000Z",
+            ends_at: "2026-10-31T23:00:00.000Z",
+          },
+          total: 4,
+          average_per_period: 0.3,
+        })
+        expect(countsOf(placements_per_day.periods)).toEqual({
+          "2026-01-01": 1,
+          "2026-02-01": 2,
+          "2026-03-01": 1,
+        })
+      })
+
+      it("takes the range from the address and refuses an unknown one (#267)", async () => {
+        await placeAt(new Date(Date.now() - 40 * 24 * HOUR))
+        const months = await api.get("/admin/operations?range=12_months", {
+          headers: admin,
+          validateStatus: () => true,
+        })
+        expect(months.status).toBe(200)
+        expect(months.data.placements_per_day).toMatchObject({
+          range: "12_months",
+          unit: "month",
+          total: 1,
+        })
+        expect(months.data.placements_per_day.periods).toHaveLength(12)
+        expect(months.data.times_per_day.range).toBe("12_months")
+        expect(months.data.times_per_day.periods).toHaveLength(12)
+        // The last 24 hours still compare with the previous seven days.
+        expect(months.data.processing_time).toHaveProperty(
+          "previous_7_days_average_seconds",
+        )
+
+        const byDefault = await read()
+        expect(byDefault.data.placements_per_day).toMatchObject({
+          range: "7_days",
+          total: 0,
+        })
+        expect(byDefault.data.placements_per_day.periods).toHaveLength(7)
+
+        // One Restaurant's figures over the range: another's Order is out.
+        const { burgerId } = harness.seeded()
+        await placeAt(new Date(Date.now() - 40 * 24 * HOUR), burgerId)
+        const own = await api.get(
+          `/admin/operations?range=12_months&restaurant_id=${pizzeriaId}`,
+          { headers: admin, validateStatus: () => true },
+        )
+        expect(own.status).toBe(200)
+        expect(own.data.scope).toEqual({
+          type: "restaurant",
+          restaurant_id: pizzeriaId,
+        })
+        expect(own.data.placements_per_day).toMatchObject({
+          range: "12_months",
+          total: 1,
+        })
+
+        const unknown = await api.get("/admin/operations?range=2_years", {
+          headers: admin,
+          validateStatus: () => true,
+        })
+        expect(unknown.status).toBe(400)
       })
 
       it("narrows the volume to one Restaurant", async () => {
@@ -594,12 +756,13 @@ medusaIntegrationTestRunner({
         knex.on("query", capture)
         try {
           await readAt(new Date())
+          await readAt(new Date(), { type: "platform" }, "12_months")
         } finally {
           knex.removeListener("query", capture)
         }
         // Placements, Orders per hour, placements per day and the
-        // Unfulfilled Orders (#263).
-        expect(seen).toHaveLength(4)
+        // Unfulfilled Orders (#263), at seven days and at 12 months (#267).
+        expect(seen).toHaveLength(8)
         for (const { sql, bindings } of seen) {
           // The test database is tiny, so a sequential scan would be
           // cheaper; ruling it out shows whether the index can serve.
@@ -660,10 +823,11 @@ medusaIntegrationTestRunner({
           | { type: "restaurant"; restaurant_id: string } = {
           type: "platform",
         },
+        range: OperationsRange = "7_days",
       ) =>
         (
           await readOperationsWorkflow(getContainer()).run({
-            input: { scope, now: now.toISOString() },
+            input: { scope, now: now.toISOString(), range },
           })
         ).result
 
@@ -830,9 +994,9 @@ medusaIntegrationTestRunner({
           average_seconds: 800,
         })
         expect(
-          figures.times_per_day.days.map(
-            ({ date, processing_time, delivery_transit_time }) => [
-              date,
+          figures.times_per_day.periods.map(
+            ({ starts_on, processing_time, delivery_transit_time }) => [
+              starts_on,
               processing_time.average_seconds,
               delivery_transit_time.average_seconds,
             ],
@@ -851,11 +1015,67 @@ medusaIntegrationTestRunner({
           included: 2,
           average_seconds: 2100,
           change_from_previous_7_days_percent: -19,
+          previous_7_days_average_seconds: 2600,
         })
         expect(figures.delivery_transit_time).toMatchObject({
           included: 2,
           average_seconds: 720,
           change_from_previous_7_days_percent: -10,
+        })
+      })
+
+      it("gives one average per Copenhagen month over 12 months by handover (#267), a gap for a month without handovers, and keeps comparing the last 24 hours with seven days", async () => {
+        const now = new Date("2026-11-28T13:00:00.000Z")
+        const handedOverAt = async (at: string, processingMinutes: number) => {
+          const order = await delivered()
+          const handover = Date.parse(at)
+          await retime(order.id, {
+            placed_at: new Date(handover - processingMinutes * MINUTE),
+            picked_up_at: new Date(handover - 10 * MINUTE),
+            handed_over_at: new Date(handover),
+          })
+        }
+        // 1 February 00:20 Copenhagen time, placed in January: February by handover.
+        await handedOverAt("2026-01-31T23:20:00.000Z", 40)
+        await handedOverAt("2026-02-15T12:00:00.000Z", 60)
+        // Last week: in the seven days, but in the current month.
+        await handedOverAt("2026-11-24T12:00:00.000Z", 30)
+        // Earlier today: the last 24 hours only.
+        await handedOverAt("2026-11-28T11:00:00.000Z", 45)
+
+        const figures = await readAt(now, { type: "platform" }, "12_months")
+        expect(figures.times_per_day).toMatchObject({
+          range: "12_months",
+          unit: "month",
+          processing_time: { included: 2, average_seconds: 3000 },
+        })
+        expect(
+          figures.times_per_day.periods.map(
+            ({ starts_on, processing_time, delivery_transit_time }) => [
+              starts_on,
+              processing_time.average_seconds,
+              delivery_transit_time.average_seconds,
+            ],
+          ),
+        ).toEqual([
+          ["2025-11-01", null, null],
+          ["2025-12-01", null, null],
+          ["2026-01-01", null, null],
+          ["2026-02-01", 3000, 600],
+          ["2026-03-01", null, null],
+          ["2026-04-01", null, null],
+          ["2026-05-01", null, null],
+          ["2026-06-01", null, null],
+          ["2026-07-01", null, null],
+          ["2026-08-01", null, null],
+          ["2026-09-01", null, null],
+          ["2026-10-01", null, null],
+        ])
+        // 45 minutes against the seven days' 30 is 50% slower.
+        expect(figures.processing_time).toMatchObject({
+          average_seconds: 2700,
+          previous_7_days_average_seconds: 1800,
+          change_from_previous_7_days_percent: 50,
         })
       })
 
@@ -871,12 +1091,14 @@ medusaIntegrationTestRunner({
         knex.on("query", capture)
         try {
           await readAt(new Date())
+          await readAt(new Date(), { type: "platform" }, "12_months")
         } finally {
           knex.removeListener("query", capture)
         }
         // On the Order and on the delivery: the last 24 hours, the seven
-        // days and the seven days per day.
-        expect(seen).toHaveLength(6)
+        // days and the seven days per day; at 12 months (#267) also the
+        // months' total and their averages per month.
+        expect(seen).toHaveLength(14)
         const plans: string[] = []
         for (const { sql, bindings } of seen) {
           // The test database is tiny, so a sequential scan would be
@@ -1104,12 +1326,19 @@ medusaIntegrationTestRunner({
           unfulfilled: 1,
         })
         expect(Object.keys(response.data.times_per_day).sort()).toEqual([
-          "days",
           "period",
+          "periods",
           "processing_time",
+          "range",
+          "unit",
         ])
-        for (const day of response.data.times_per_day.days)
-          expect(Object.keys(day).sort()).toEqual(["date", "processing_time"])
+        for (const each of response.data.times_per_day.periods)
+          expect(Object.keys(each).sort()).toEqual([
+            "ends_on",
+            "iso_week",
+            "processing_time",
+            "starts_on",
+          ])
         expect(JSON.stringify(response.data)).not.toMatch(
           /full_refunds|attention|unassigned_deliveries|transit|customer_rating/,
         )
@@ -1141,11 +1370,9 @@ medusaIntegrationTestRunner({
           operatorView.times_per_day
         operatorView.times_per_day = {
           ...processingTotals,
-          days: processingTotals.days.map(
-            ({ date, processing_time }: Record<string, unknown>) => ({
-              date,
-              processing_time,
-            }),
+          periods: processingTotals.periods.map(
+            ({ delivery_transit_time: _p, ...each }: Record<string, unknown>) =>
+              each,
           ),
         }
         expect(figuresOf(operatorView)).toEqual(figuresOf(seen))

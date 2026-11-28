@@ -1,6 +1,11 @@
 import type { TransitTimeCounts } from "../../modules/delivery/service"
 import type { ProcessingTimeCounts } from "../../modules/order-operation/service"
-import { previousSevenDays, type Period } from "./volume"
+import {
+  DEFAULT_RANGE,
+  previousRange,
+  type OperationsRange,
+  type Period,
+} from "./volume"
 
 /** Why an Order was left out of a time measure (#262). */
 export type ExclusionReason =
@@ -62,15 +67,15 @@ export const changePercent = (
     ? null
     : Math.round(((current - previous) / previous) * 100) || 0
 
-/** One day's average, as the database grouped it by Copenhagen date. */
-export type DailyAverage = {
-  date: string
+/** One period's average, as the database grouped it by its first Copenhagen date. */
+export type PeriodAverage = {
+  starts_on: string
   included: number
   average_seconds: number | null
 }
 
-const dayAverage = (rows: DailyAverage[], date: string) => {
-  const row = rows.find((candidate) => candidate.date === date)
+const periodAverage = (rows: PeriodAverage[], startsOn: string) => {
+  const row = rows.find((candidate) => candidate.starts_on === startsOn)
   return {
     included: row?.included ?? 0,
     average_seconds: wholeSeconds(row?.average_seconds ?? null),
@@ -78,30 +83,36 @@ const dayAverage = (rows: DailyAverage[], date: string) => {
 }
 
 /**
- * Order processing time and Delivery transit time over the previous seven
- * complete Copenhagen days (#262), the same days as placements per day: the
- * average over every Order handed over in them, with exclusions, and each
- * day's own average for the trend. A day without handovers has no average,
- * never zero.
+ * Order processing time and Delivery transit time over the complete
+ * Copenhagen periods of a range (#262, #267), the same periods as the
+ * placements: the average over every Order handed over in them, with
+ * exclusions, and each day's, ISO week's or month's own average for the
+ * trend. A period without handovers has no average, never zero.
  */
 export const timesPerDayFigure = (
   counts: {
-    processing: DailyAverage[]
-    transit: DailyAverage[]
+    processing: PeriodAverage[]
+    transit: PeriodAverage[]
     processingTotal: ProcessingTimeCounts
     transitTotal: TransitTimeCounts
   },
   now: Date,
+  chosen: OperationsRange = DEFAULT_RANGE,
 ) => {
-  const { dates, ...period } = previousSevenDays(now)
+  const { range, unit, periods, ...period } = previousRange(now, chosen)
   return {
+    range,
+    unit,
     period,
     processing_time: processingTimeFigure(counts.processingTotal, period),
     delivery_transit_time: transitTimeFigure(counts.transitTotal, period),
-    days: dates.map((date) => ({
-      date,
-      processing_time: dayAverage(counts.processing, date),
-      delivery_transit_time: dayAverage(counts.transit, date),
+    periods: periods.map((rangePeriod) => ({
+      ...rangePeriod,
+      processing_time: periodAverage(counts.processing, rangePeriod.starts_on),
+      delivery_transit_time: periodAverage(
+        counts.transit,
+        rangePeriod.starts_on,
+      ),
     })),
   }
 }

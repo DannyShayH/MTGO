@@ -1793,6 +1793,12 @@ deactivated one does), then every figure covers that Restaurant only, with
 Its figures are the ones its staff get from
 `GET /partner/restaurants/{id}/operations`, plus the operator-only ones.
 
+Query (#267): `range`, optional: `7_days` (the default), `30_days`,
+`12_weeks` or `12_months`. It sets the complete Copenhagen periods
+`placements_per_day` and `times_per_day` look back over, below; every other
+figure keeps its own period, and the last 24 hours keep comparing with the
+previous seven days.
+
 ```bash
 curl "http://localhost:9000/admin/operations?restaurant_id=$RESTAURANT_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
@@ -1843,12 +1849,18 @@ period:
   `+01:00` or `+02:00`, `is_current` marks the current hour and an hour without
   Orders is `0`. On the night the clocks go back, `02:00` appears twice with
   different offsets; on the night they go forward there is no `02:00`.
-- `placements_per_day: { total, days, average_per_day }`: placements on each
-  of the previous seven complete Copenhagen days, `{ date, count }` with
-  `date` as `YYYY-MM-DD`, oldest first. `period` runs from Copenhagen midnight
-  seven days before today to midnight starting today. `average_per_day` is
-  `total` divided by seven, rounded to one decimal (ADR-0015): days without
-  Orders and days of 23 or 25 hours each count as one day.
+- `placements_per_day: { range, unit, total, periods, average_per_period }`:
+  placements in each complete Copenhagen period of `range` before the current
+  one (#267): 7 or 30 days (`unit: "day"`), 12 ISO weeks from Monday 00:00
+  (`"week"`) or 12 calendar months (`"month"`). `periods` lists every one,
+  oldest first, as `{ starts_on, ends_on, iso_week, count }`: its first and
+  last Copenhagen date as `YYYY-MM-DD`, the ISO week as `YYYY-Www` (`null`
+  unless `unit` is `"week"`) and `0` when no Order was placed. `period` runs
+  from Copenhagen midnight starting the first period to midnight starting the
+  current one. `average_per_period` is `total` divided by the number of
+  periods, rounded to one decimal (ADR-0015): a period without Orders, a 23-
+  or 25-hour day, a week with a clock change and February each count as one.
+  ISO week 53 of 2026 (28 December to 3 January) is one week.
 
 And two average times (#262) for the Orders handed over in the last 24 hours
 (the same `period` as `placements`, selected by handover time), each
@@ -1864,18 +1876,19 @@ named, `0` when none:
 - `delivery_transit_time`: pickup to handover. The exclusion is
   `no_pickup_time`.
 
-Both also carry `change_from_previous_7_days_percent`: how much their average
-differs from the same measure's average over the previous seven days (below),
-as a whole percent. Negative is faster, positive slower, and `null` when
+Both also carry `previous_7_days_average_seconds`, the same measure's average
+over the previous seven complete Copenhagen days whatever `range` is, and
+`change_from_previous_7_days_percent`: how much their average differs from
+it, as a whole percent. Negative is faster, positive slower, and `null` when
 either has no average.
 
-`times_per_day: { period, processing_time, delivery_transit_time, days }`
-covers the same previous seven complete Copenhagen days as
-`placements_per_day`, selected by handover time. `processing_time` and
-`delivery_transit_time` are the seven-day measures, shaped like the 24-hour
-ones without the change. `days` lists all seven days oldest first, each
-`{ date, processing_time: { included, average_seconds }, delivery_transit_time: { included, average_seconds } }`;
-a day without handovers has `included: 0` and `average_seconds: null`.
+`times_per_day: { range, unit, period, processing_time, delivery_transit_time, periods }`
+covers the same periods as `placements_per_day`, selected by handover time.
+`processing_time` and `delivery_transit_time` are the measures over the
+whole range, with their exclusions, shaped like the 24-hour ones without the
+comparison. `periods` lists every period oldest first, each
+`{ starts_on, ends_on, iso_week, processing_time: { included, average_seconds }, delivery_transit_time: { included, average_seconds } }`;
+a period without handovers has `included: 0` and `average_seconds: null`.
 
 `unfulfilled_orders` (#263) covers the Orders placed in the same `period` as
 `placements`:
@@ -1904,7 +1917,7 @@ flag that once hid it was removed with #255, so it is always shown.
 
 | Status | When                                                                                                                                                                            |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `restaurant_id` is empty, or the query has another parameter                                                                                                                    |
+| `400`  | `restaurant_id` is empty, `range` is not one of the four, or the query has another parameter                                                                                    |
 | `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                                                                                                             |
 | `404`  | The `operations_monitoring` flag is off; a signed-in operator gets `404` as for a path that never existed, a signed-out caller `401`; or no Restaurant has that `restaurant_id` |
 
@@ -2225,8 +2238,8 @@ statements routes do, runs the one operations read
 the server's time, and keeps an allow-list of measures
 (`staffOperations`): `as_of`, `scope`, `open_orders`, `placements`,
 `orders_per_hour`, `placements_per_day`, `processing_time`,
-`times_per_day` (its `processing_time` and each day's `processing_time`
-only) and `unfulfilled_orders`, each exactly as `GET /admin/operations`
+`times_per_day` (its `range`, `unit`, `period`, `processing_time` and each
+period without its `delivery_transit_time`, always the previous seven days) and `unfulfilled_orders`, each exactly as `GET /admin/operations`
 describes it. Full refunds, attention items, unassigned deliveries,
 Delivery transit time and the Customer rating are never returned; a measure
 the read gains later stays out until the allow-list names it.

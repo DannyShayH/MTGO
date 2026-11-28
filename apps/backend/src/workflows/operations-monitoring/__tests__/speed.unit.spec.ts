@@ -129,15 +129,18 @@ describe("Change from the previous seven days", () => {
 describe("Handover times per day", () => {
   // 10:00 on Monday 26 October: the previous seven days are 19 to 25 October.
   const now = new Date("2026-10-26T09:00:00.000Z")
+  const none = { included: 0, average_seconds: null }
 
   it("names every one of the seven days, with no average where none was handed over", () => {
     const figure = timesPerDayFigure(
       {
         processing: [
-          { date: "2026-10-20", included: 2, average_seconds: 2700 },
-          { date: "2026-10-25", included: 1, average_seconds: 1800.4 },
+          { starts_on: "2026-10-20", included: 2, average_seconds: 2700 },
+          { starts_on: "2026-10-25", included: 1, average_seconds: 1800.4 },
         ],
-        transit: [{ date: "2026-10-20", included: 1, average_seconds: 900 }],
+        transit: [
+          { starts_on: "2026-10-20", included: 1, average_seconds: 900 },
+        ],
         processingTotal: {
           included: 3,
           average_seconds: 2400,
@@ -148,11 +151,12 @@ describe("Handover times per day", () => {
       },
       now,
     )
+    expect(figure).toMatchObject({ range: "7_days", unit: "day" })
     expect(figure.period).toEqual({
       starts_at: "2026-10-18T22:00:00.000Z",
       ends_at: "2026-10-25T23:00:00.000Z",
     })
-    expect(figure.days.map(({ date }) => date)).toEqual([
+    expect(figure.periods.map(({ starts_on }) => starts_on)).toEqual([
       "2026-10-19",
       "2026-10-20",
       "2026-10-21",
@@ -161,17 +165,19 @@ describe("Handover times per day", () => {
       "2026-10-24",
       "2026-10-25",
     ])
-    expect(figure.days[0]).toEqual({
-      date: "2026-10-19",
-      processing_time: { included: 0, average_seconds: null },
-      delivery_transit_time: { included: 0, average_seconds: null },
+    expect(figure.periods[0]).toEqual({
+      starts_on: "2026-10-19",
+      ends_on: "2026-10-19",
+      iso_week: null,
+      processing_time: none,
+      delivery_transit_time: none,
     })
-    expect(figure.days[1]).toEqual({
-      date: "2026-10-20",
+    expect(figure.periods[1]).toMatchObject({
+      starts_on: "2026-10-20",
       processing_time: { included: 2, average_seconds: 2700 },
       delivery_transit_time: { included: 1, average_seconds: 900 },
     })
-    expect(figure.days[6].processing_time.average_seconds).toBe(1800)
+    expect(figure.periods[6].processing_time.average_seconds).toBe(1800)
     expect(figure.processing_time).toMatchObject({
       included: 3,
       average_seconds: 2400,
@@ -183,5 +189,50 @@ describe("Handover times per day", () => {
     expect(figure.delivery_transit_time.exclusions).toEqual([
       { reason: "no_pickup_time", count: 1 },
     ])
+  })
+
+  it("gives one average per Copenhagen month over 12 months (#267), a month without handovers as a gap", () => {
+    const figure = timesPerDayFigure(
+      {
+        processing: [
+          { starts_on: "2026-02-01", included: 40, average_seconds: 2520 },
+        ],
+        transit: [
+          { starts_on: "2026-02-01", included: 38, average_seconds: 660 },
+        ],
+        processingTotal: {
+          included: 40,
+          average_seconds: 2520,
+          no_placement_time: 0,
+          no_handover_time: 2,
+        },
+        transitTotal: { included: 38, average_seconds: 660, no_pickup_time: 2 },
+      },
+      now,
+      "12_months",
+    )
+    expect(figure).toMatchObject({
+      range: "12_months",
+      unit: "month",
+      period: {
+        starts_at: "2025-09-30T22:00:00.000Z",
+        ends_at: "2026-09-30T22:00:00.000Z",
+      },
+    })
+    expect(figure.periods).toHaveLength(12)
+    expect(
+      figure.periods.find(({ starts_on }) => starts_on === "2026-02-01"),
+    ).toEqual({
+      starts_on: "2026-02-01",
+      ends_on: "2026-02-28",
+      iso_week: null,
+      processing_time: { included: 40, average_seconds: 2520 },
+      delivery_transit_time: { included: 38, average_seconds: 660 },
+    })
+    expect(figure.periods[0].processing_time).toEqual(none)
+    expect(figure.processing_time.exclusions).toContainEqual({
+      reason: "no_handover_time",
+      count: 2,
+    })
   })
 })
