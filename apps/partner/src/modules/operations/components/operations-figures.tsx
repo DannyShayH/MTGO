@@ -1,7 +1,6 @@
 import type { ReactNode } from "react"
 import {
   formatOperationsAverage,
-  formatOperationsDay,
   formatOperationsDuration,
   formatOperationsMoment,
   formatOperationsRate,
@@ -14,13 +13,22 @@ import {
   type Locale,
 } from "@dtc/i18n"
 import { Container, Heading, Text, clx } from "@medusajs/ui"
-import { CountBars, LegendKey, TimeBars } from "@dtc/charts"
+import { CountBars, LegendKey, TimeBars, formatCount } from "@dtc/charts"
 import type {
   CancellationCategory,
   RestaurantOperations,
   UnfulfilledCause,
 } from "@lib/data/operations"
+import {
+  periodLabel,
+  periodSpan,
+  periodTick,
+  rangeWording,
+  type PeriodUnit,
+  type RangePeriod,
+} from "@lib/operations-range"
 import { ChartNumbers, NO_VALUE } from "./chart-numbers"
+import { ProcessingChart } from "./processing-chart"
 
 type Props = Readonly<{ figures: RestaurantOperations; locale: Locale }>
 type OperationsText = (typeof RESTAURANT_OPERATIONS_TEXT)[Locale]
@@ -173,22 +181,28 @@ export function PeriodSection({
   id,
   title,
   period,
+  action,
   children,
 }: Readonly<{
   id: string
   title: string
   period: string
+  /** A control in the heading row, such as the range it chooses (#268). */
+  action?: ReactNode
   children: ReactNode
 }>) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <Heading level="h2" id={id}>
-          {title}
-        </Heading>
-        <Text size="small" className="text-ui-fg-muted tabular-nums">
-          {period}
-        </Text>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <Heading level="h2" id={id}>
+            {title}
+          </Heading>
+          <Text size="small" className="text-ui-fg-muted tabular-nums">
+            {period}
+          </Text>
+        </div>
+        {action}
       </div>
       {children}
     </section>
@@ -214,26 +228,41 @@ export function OpenOrdersCard({ figures, locale }: Props) {
       id="operations-open-orders"
       title={text.open_orders}
       description={text.open_orders_hint}
-      headline={<Headline value={String(open.total)} unit={text.open_count} />}
+      headline={
+        <Headline
+          value={formatCount(open.total, locale)}
+          unit={text.open_count}
+        />
+      }
     >
       {/* Capped inside the padding, so the divider above stays full width
           and a count of 1 is not drawn across a whole desktop. */}
       <div className="px-4 pb-2 pt-4 sm:px-6">
-        <CountBars rows={rows} names="above" className="max-w-3xl" />
+        <CountBars
+          rows={rows}
+          names="above"
+          className="max-w-3xl"
+          locale={locale}
+        />
       </div>
       <ChartNumbers
         caption={formatText(text.open_orders_caption, {
           time: formatOperationsMoment(figures.as_of, locale),
-          total: open.total,
+          total: formatCount(open.total, locale),
         })}
         categoryHeader={text.stage}
         valueHeader={[text.open_count]}
         rows={rows.map(({ key, label, count }) => ({
           key,
           label,
-          values: [String(count)],
+          values: [formatCount(count, locale)],
         }))}
-        footer={[{ label: text.total, value: [String(open.total)] }]}
+        footer={[
+          {
+            label: text.total,
+            value: [formatCount(open.total, locale)],
+          },
+        ]}
         {...numbersLabels(text)}
       />
     </Card>
@@ -250,7 +279,10 @@ export function PlacementsCard({ figures, locale }: Props) {
       title={text.placements}
       description={text.placements_hint}
       headline={
-        <Headline value={String(placements.total)} unit={text.placed_count} />
+        <Headline
+          value={formatCount(placements.total, locale)}
+          unit={text.placed_count}
+        />
       }
     >
       <dl className="flex flex-1 flex-col gap-y-2 px-4 py-4 sm:px-6">
@@ -262,7 +294,7 @@ export function PlacementsCard({ figures, locale }: Props) {
           </dt>
           <dd>
             <Text size="small" weight="plus" className="tabular-nums">
-              {placements.cancelled.total}
+              {formatCount(placements.cancelled.total, locale)}
             </Text>
           </dd>
         </div>
@@ -285,7 +317,7 @@ export function PlacementsCard({ figures, locale }: Props) {
                     count === 0 && "text-ui-fg-muted",
                   )}
                 >
-                  {count}
+                  {formatCount(count, locale)}
                 </Text>
               </dd>
             </div>
@@ -349,7 +381,7 @@ export function OrdersPerHourCard({
       headline={
         peak ? (
           <Headline
-            value={String(perHour.hours[peakIndex].count)}
+            value={formatCount(perHour.hours[peakIndex].count, locale)}
             unit={formatText(text.peak, { hour: peak })}
           />
         ) : (
@@ -363,6 +395,7 @@ export function OrdersPerHourCard({
         tickSpacing={44}
         narrowCounts="none"
         bars={bars}
+        locale={locale}
         legend={
           <>
             <LegendKey mark="bar">{text.hour_key}</LegendKey>
@@ -380,64 +413,13 @@ export function OrdersPerHourCard({
         rows={perHour.hours.map((hour, index) => ({
           key: hour.starts_at,
           label: labels[index],
-          values: [String(hour.count)],
-        }))}
-        footer={[{ label: text.total, value: [String(perHour.total)] }]}
-        {...numbersLabels(text)}
-      />
-    </Card>
-  )
-}
-
-/** Placements on each of the previous seven days, with their average. */
-export function PlacementsPerDayCard({ figures, locale }: Props) {
-  const text = RESTAURANT_OPERATIONS_TEXT[locale]
-  const { placements_per_day: perDay } = figures
-  const average = formatOperationsAverage(perDay.average_per_period, locale)
-  const bars = perDay.periods.map(({ starts_on: date, count }) => {
-    // The weekday, and under it the day of the month alone: the section's
-    // period names the months, and a phone has no room for more.
-    const [weekday, dayOfMonth] = formatOperationsDay(date, locale).split(" ")
-    return { key: date, tick: weekday, notes: [dayOfMonth], count }
-  })
-  return (
-    <Card
-      id="operations-placements-per-day"
-      title={text.placements_per_day}
-      description={text.placements_per_day_hint}
-      headline={<Headline value={average} unit={text.average_per_day} />}
-    >
-      <TimeBars
-        className="px-4 py-4 sm:px-6"
-        height={200}
-        tickSpacing={44}
-        narrowCounts="none"
-        bars={bars}
-        average={perDay.average_per_period}
-        legend={
-          <>
-            <LegendKey mark="bar">{text.day_key}</LegendKey>
-            <LegendKey mark="line">
-              {text.average_key}: {average}
-            </LegendKey>
-          </>
-        }
-      />
-      <ChartNumbers
-        caption={formatText(text.placements_per_day_caption, {
-          first: formatOperationsDay(perDay.periods[0].starts_on, locale),
-          last: formatOperationsDay(perDay.periods.at(-1)!.starts_on, locale),
-        })}
-        categoryHeader={text.day}
-        valueHeader={[text.orders]}
-        rows={perDay.periods.map(({ starts_on: date, count }) => ({
-          key: date,
-          label: formatOperationsDay(date, locale),
-          values: [String(count)],
+          values: [formatCount(hour.count, locale)],
         }))}
         footer={[
-          { label: text.total, value: [String(perDay.total)] },
-          { label: text.average, value: [average] },
+          {
+            label: text.total,
+            value: [formatCount(perHour.total, locale)],
+          },
         ]}
         {...numbersLabels(text)}
       />
@@ -446,8 +428,86 @@ export function PlacementsPerDayCard({ figures, locale }: Props) {
 }
 
 /**
+ * Placements in each complete Copenhagen period of the chosen range (#264,
+ * #268): days, ISO weeks or months, with the average per period
+ * (ADR-0015) drawn as a dashed line and named on it.
+ */
+export function PlacementsPerDayCard({ figures, locale }: Props) {
+  const text = RESTAURANT_OPERATIONS_TEXT[locale]
+  const { placements_per_day: perPeriod } = figures
+  const { unit, periods } = perPeriod
+  const wording = rangeWording(perPeriod.range, locale)
+  const average = formatOperationsAverage(perPeriod.average_per_period, locale)
+  const bars = periods.map((period) => ({
+    key: period.starts_on,
+    ...periodTick(period, unit, periods.length, locale),
+    count: period.count,
+  }))
+  return (
+    <Card
+      id="operations-placements-per-day"
+      title={wording.placementsTitle}
+      description={wording.placementsHint}
+      headline={<Headline value={average} unit={wording.each} />}
+    >
+      <TimeBars
+        className="px-4 py-4 sm:px-6"
+        height={200}
+        tickSpacing={44}
+        narrowCounts="none"
+        bars={bars}
+        average={perPeriod.average_per_period}
+        locale={locale}
+        legend={
+          <>
+            <LegendKey mark="bar">{text.day_key}</LegendKey>
+            <LegendKey mark="line">
+              {wording.averageKey}: {average}
+            </LegendKey>
+          </>
+        }
+      />
+      <ChartNumbers
+        caption={formatText(text.placements_per_period_caption, {
+          unit: wording.unitWord,
+          ...captionSpan(periods, unit, locale),
+          average: wording.averageName,
+        })}
+        categoryHeader={wording.header}
+        valueHeader={[text.orders]}
+        rows={periods.map((period) => ({
+          key: period.starts_on,
+          label: periodLabel(period, unit, locale),
+          values: [formatCount(period.count, locale)],
+        }))}
+        footer={[
+          {
+            label: text.total,
+            value: [formatCount(perPeriod.total, locale)],
+          },
+          { label: text.average, value: [average] },
+        ]}
+        {...numbersLabels(text)}
+      />
+    </Card>
+  )
+}
+
+/** The first and last period of a range, as a caption names them. */
+const captionSpan = (
+  periods: RangePeriod[],
+  unit: PeriodUnit,
+  locale: Locale,
+) => {
+  return {
+    first: periodSpan(periods[0], unit, locale),
+    last: periodSpan(periods.at(-1)!, unit, locale),
+  }
+}
+
+/**
  * Order processing time for the Orders handed over in the last 24 hours,
- * against the previous seven days, with one average per day in the table.
+ * against the previous seven days whatever the range (#268).
  * The words say faster or slower; colour never carries it alone.
  */
 export function ProcessingTimeCard({
@@ -457,7 +517,6 @@ export function ProcessingTimeCard({
 }: Props & { className?: string }) {
   const text = RESTAURANT_OPERATIONS_TEXT[locale]
   const measure = figures.processing_time
-  const week = figures.times_per_day
   const duration = formatOperationsDuration(measure.average_seconds, locale)
   const change = measure.change_from_previous_7_days_percent
   return (
@@ -474,8 +533,7 @@ export function ProcessingTimeCard({
         />
       }
     >
-      {/* Grows when the card is stretched beside a taller one, so the
-          toggle stays at the bottom. */}
+      {/* Grows when the card is stretched beside a taller one. */}
       <div className="flex flex-1 flex-col items-start gap-y-3 px-4 py-4 sm:px-6">
         <Text size="small" className="text-ui-fg-subtle tabular-nums">
           {operationsIncludedText(measure.included, locale)} ·{" "}
@@ -489,36 +547,6 @@ export function ProcessingTimeCard({
           )}
         </ChangeBadge>
       </div>
-      <ChartNumbers
-        caption={formatText(text.processing_per_day_caption, {
-          first: formatOperationsDay(week.periods[0].starts_on, locale),
-          last: formatOperationsDay(week.periods.at(-1)!.starts_on, locale),
-        })}
-        categoryHeader={text.day}
-        valueHeader={[text.processing_time, text.orders]}
-        rows={week.periods.map(({ starts_on: date, processing_time }) => ({
-          key: date,
-          label: formatOperationsDay(date, locale),
-          values: [
-            formatOperationsDuration(processing_time.average_seconds, locale) ??
-              NO_VALUE,
-            String(processing_time.included),
-          ],
-        }))}
-        footer={[
-          {
-            label: text.average,
-            value: [
-              formatOperationsDuration(
-                week.processing_time.average_seconds,
-                locale,
-              ) ?? NO_VALUE,
-              String(week.processing_time.included),
-            ],
-          },
-        ]}
-        {...numbersLabels(text)}
-      />
     </Card>
   )
 }
@@ -560,8 +588,8 @@ export function UnfulfilledOrdersCard({
           <Text size="small" className="text-ui-fg-subtle tabular-nums">
             {unfulfilled.ended
               ? formatText(text.rate_line, {
-                  unfulfilled: unfulfilled.unfulfilled,
-                  ended: unfulfilled.ended,
+                  unfulfilled: formatCount(unfulfilled.unfulfilled, locale),
+                  ended: formatCount(unfulfilled.ended, locale),
                 })
               : text.no_rate_line}
           </Text>
@@ -578,7 +606,7 @@ export function UnfulfilledOrdersCard({
             </dt>
             <dd>
               <Text size="large" weight="plus" className="tabular-nums">
-                {count}
+                {formatCount(count, locale)}
               </Text>
             </dd>
           </div>
@@ -592,7 +620,7 @@ export function UnfulfilledOrdersCard({
           </dt>
           <dd className="flex items-baseline gap-x-1.5">
             <Text size="large" weight="plus" className="tabular-nums">
-              {stillOpen}
+              {formatCount(stillOpen, locale)}
             </Text>
             <Text size="xsmall" className="text-ui-fg-muted">
               {text.not_in_rate}
@@ -605,25 +633,120 @@ export function UnfulfilledOrdersCard({
       {/* Takes any height the row gives the card, so the toggle stays at
           the bottom beside the stacked cards. */}
       <div className="flex-1 px-4 pb-2 pt-4 sm:px-6">
-        <CountBars rows={rows} names="above" className="max-w-3xl" />
+        <CountBars
+          rows={rows}
+          names="above"
+          className="max-w-3xl"
+          locale={locale}
+        />
       </div>
       <ChartNumbers
         caption={formatText(text.unfulfilled_caption, {
           from: formatOperationsMoment(unfulfilled.period.starts_at, locale),
           to: formatOperationsMoment(unfulfilled.period.ends_at, locale),
-          unfulfilled: unfulfilled.unfulfilled,
-          ended: unfulfilled.ended,
-          open: stillOpen,
+          unfulfilled: formatCount(unfulfilled.unfulfilled, locale),
+          ended: formatCount(unfulfilled.ended, locale),
+          open: formatCount(stillOpen, locale),
         })}
         categoryHeader={text.cause}
         valueHeader={[text.unfulfilled_count]}
         rows={rows.map(({ key, label, count }) => ({
           key,
           label,
-          values: [String(count)],
+          values: [formatCount(count, locale)],
         }))}
         footer={[
-          { label: text.total, value: [String(unfulfilled.unfulfilled)] },
+          {
+            label: text.total,
+            value: [formatCount(unfulfilled.unfulfilled, locale)],
+          },
+        ]}
+        {...numbersLabels(text)}
+      />
+    </Card>
+  )
+}
+
+/**
+ * Order processing time in each complete Copenhagen period of the chosen
+ * range (#268), by the period of the handover, with the range's average as
+ * the headline. Its description names the range chosen above. A period
+ * without handovers is a gap in the line and "–" in the table, never zero.
+ */
+export function ProcessingPerPeriodCard({ figures, locale }: Props) {
+  const text = RESTAURANT_OPERATIONS_TEXT[locale]
+  const { times_per_day: perPeriod } = figures
+  const { unit, periods } = perPeriod
+  const wording = rangeWording(perPeriod.range, locale)
+  const average = formatOperationsDuration(
+    perPeriod.processing_time.average_seconds,
+    locale,
+  )
+  return (
+    <Card
+      id="operations-processing-per-period"
+      title={wording.processingTitle}
+      description={formatText(text.processing_per_period_hint, {
+        unit: wording.unitWord,
+        range: wording.label,
+      })}
+      headline={
+        <div className="flex flex-col gap-y-1">
+          <Headline
+            value={average ?? text.no_average}
+            unit={average ? text.on_average : undefined}
+            isMuted={!average}
+          />
+          <Text size="small" className="text-ui-fg-subtle tabular-nums">
+            {operationsIncludedText(perPeriod.processing_time.included, locale)}{" "}
+            ·{" "}
+            {operationsExclusionText(
+              perPeriod.processing_time.exclusions,
+              locale,
+            )}
+          </Text>
+        </div>
+      }
+    >
+      <ProcessingChart
+        legend={`${text.processing_key} · ${formatText(text.no_handovers_note, { unit: wording.unitWord })}`}
+        minutesUnit={text.minutes_unit}
+        points={periods.map((period) => ({
+          key: period.starts_on,
+          ...periodTick(period, unit, periods.length, locale),
+          minutes:
+            period.processing_time.average_seconds === null
+              ? null
+              : Math.round(period.processing_time.average_seconds / 60),
+        }))}
+      />
+      <ChartNumbers
+        caption={formatText(text.processing_per_period_caption, {
+          unit: wording.unitWord,
+          range: wording.label,
+          ...captionSpan(periods, unit, locale),
+        })}
+        categoryHeader={wording.header}
+        valueHeader={[text.processing_time, text.orders]}
+        rows={periods.map((period) => ({
+          key: period.starts_on,
+          label: periodLabel(period, unit, locale),
+          values: [
+            formatOperationsDuration(
+              period.processing_time.average_seconds,
+              locale,
+            ) ?? NO_VALUE,
+            formatCount(period.processing_time.included, locale),
+          ],
+        }))}
+        footer={[
+          {
+            label: text.average,
+            value: [
+              average ?? NO_VALUE,
+              formatCount(perPeriod.processing_time.included, locale),
+            ],
+          },
         ]}
         {...numbersLabels(text)}
       />

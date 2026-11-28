@@ -1381,6 +1381,156 @@ medusaIntegrationTestRunner({
         expect(own.data).toHaveProperty("delivery_transit_time")
       })
 
+      describe("over a chosen range (#268)", () => {
+        const DAY = 24 * 60 * MINUTE
+        /** A paid Order whose recorded placement lies `days` before now. */
+        const placedDaysAgo = async (days: number, restaurantId: string) => {
+          const order = await placePaidOrder(restaurantId)
+          const [record] = await operations().listOrderOperations({
+            order_id: order.id,
+          })
+          await operations().updateOrderOperations({
+            id: record.id,
+            placed_at: new Date(Date.now() - days * DAY),
+          })
+          return order
+        }
+        const rangedRead = (
+          headers: Record<string, string>,
+          range: string,
+          restaurantId = pizzeriaId,
+        ) =>
+          api.get(
+            `/partner/restaurants/${restaurantId}/operations?range=${range}`,
+            { headers, validateStatus: () => true },
+          )
+
+        it.each([
+          {
+            range: "30_days",
+            unit: "day",
+            periods: 30,
+            reason: "complete Copenhagen days",
+          },
+          {
+            range: "12_weeks",
+            unit: "week",
+            periods: 12,
+            reason: "ISO weeks from Monday",
+          },
+          {
+            range: "12_months",
+            unit: "month",
+            periods: 12,
+            reason: "calendar months",
+          },
+        ] as const)(
+          "counts only the own Restaurant over $range ($reason), as the operator sees it",
+          async ({ range, unit, periods }) => {
+            // Inside every range: older than the current week, month and day.
+            await placedDaysAgo(3, pizzeriaId)
+            await placedDaysAgo(3, harness.seeded().burgerId)
+            // Before every range.
+            await placedDaysAgo(500, pizzeriaId)
+
+            const seen = await rangedRead(staff, range)
+            expect(seen.status).toBe(200)
+            expect(Object.keys(seen.data).sort()).toEqual(
+              [...STAFF_MEASURES].sort(),
+            )
+            expect(seen.data.placements_per_day).toMatchObject({
+              range,
+              unit,
+            })
+            expect(seen.data.placements_per_day.periods).toHaveLength(periods)
+            expect(seen.data.times_per_day).toMatchObject({ range, unit })
+            expect(seen.data.times_per_day.periods).toHaveLength(periods)
+            expect(JSON.stringify(seen.data)).not.toMatch(
+              /full_refunds|attention|unassigned_deliveries|transit|customer_rating/,
+            )
+
+            const own = await adminRead(
+              `?restaurant_id=${pizzeriaId}&range=${range}`,
+            )
+            expect(figuresOf(seen.data.placements_per_day)).toEqual(
+              figuresOf(own.data.placements_per_day),
+            )
+            expect(seen.data.times_per_day.processing_time).toEqual(
+              own.data.times_per_day.processing_time,
+            )
+          },
+        )
+
+        it("puts one own Order in the 12-month total and keeps the 24-hour comparison on seven days", async () => {
+          await placedDaysAgo(40, pizzeriaId)
+          await placedDaysAgo(40, harness.seeded().burgerId)
+          const seen = await rangedRead(staff, "12_months")
+          expect(seen.data.placements_per_day.total).toBe(1)
+          expect(seen.data.processing_time).toHaveProperty(
+            "previous_7_days_average_seconds",
+          )
+          const byDefault = await staffRead(staff)
+          expect(byDefault.data.placements_per_day).toMatchObject({
+            range: "7_days",
+            unit: "day",
+            total: 0,
+          })
+        })
+
+        it.each([
+          { range: "2_years", reason: "not a range the read offers" },
+          { range: "", reason: "an empty choice" },
+          { range: "12_WEEKS", reason: "the codes are lower case" },
+        ])("refuses range=$range with 400: $reason", async ({ range }) => {
+          expect((await rangedRead(staff, range)).status).toBe(400)
+        })
+
+        it("keeps the refusals of another Restaurant and revoked staff with a range", async () => {
+          const foreign = await rangedRead(
+            staff,
+            "12_weeks",
+            harness.seeded().burgerId,
+          )
+          expect(foreign.status).toBe(404)
+
+          const member = await signInAsStaffOf(
+            pizzeriaId,
+            `operations-range-revoked-${Date.now()}@example.test`,
+          )
+          const { data } = await api.get("/admin/users/me", { headers: admin })
+          await revokeRestaurantStaffWorkflow(getContainer()).run({
+            input: {
+              restaurant_id: pizzeriaId,
+              staff_id: member.staffId,
+              revoked_by: data.user.id,
+            },
+          })
+          const revoked = await rangedRead(member.headers, "12_weeks")
+          expect(revoked.status).toBe(403)
+          expect(JSON.stringify(revoked.data)).not.toMatch(/open_orders/)
+        })
+
+        it("keeps a deactivated Restaurant's range readable for its staff", async () => {
+          await placedDaysAgo(40, pizzeriaId)
+          const restaurants = () =>
+            getContainer().resolve<RestaurantModuleService>(RESTAURANT_MODULE)
+          await restaurants().updateRestaurants({
+            id: pizzeriaId,
+            is_active: false,
+          })
+          try {
+            const response = await rangedRead(staff, "12_months")
+            expect(response.status).toBe(200)
+            expect(response.data.placements_per_day.total).toBe(1)
+          } finally {
+            await restaurants().updateRestaurants({
+              id: pizzeriaId,
+              is_active: true,
+            })
+          }
+        })
+      })
+
       it("answers 404 for an unknown Restaurant and 400 for an empty choice", async () => {
         expect((await adminRead("?restaurant_id=rest_unknown")).status).toBe(
           404,

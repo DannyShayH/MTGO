@@ -2,6 +2,7 @@
 
 import { Table, Text, clx } from "@medusajs/ui"
 import { useId, useState } from "react"
+import { formatCount } from "./format-count"
 
 /**
  * One row of a chart's numbers: a count, or (for a chart of several series)
@@ -37,6 +38,7 @@ export function ChartNumbers({
   hideLabel,
   className,
   toggleClassName,
+  locale,
 }: Readonly<{
   caption: string
   categoryHeader: string
@@ -51,6 +53,8 @@ export function ChartNumbers({
   className?: string
   /** The toggle button itself. */
   toggleClassName?: string
+  /** Formats `count` rows with this locale's thousands separator; en-GB by default. */
+  locale?: string
 }>) {
   const captionId = useId()
   const tableId = useId()
@@ -96,19 +100,20 @@ export function ChartNumbers({
                 <Table.HeaderCell scope="row" className="font-normal">
                   {row.label}
                 </Table.HeaderCell>
-                {("values" in row ? row.values : [row.count]).map(
-                  (value, column) => (
-                    <Table.Cell
-                      key={valueHeaders[column]}
-                      className={clx(
-                        "text-right tabular-nums",
-                        isMuted(value) && "text-ui-fg-muted",
-                      )}
-                    >
-                      {value}
-                    </Table.Cell>
-                  ),
-                )}
+                {("values" in row
+                  ? row.values
+                  : [formatCount(row.count, locale)]
+                ).map((value, column) => (
+                  <Table.Cell
+                    key={valueHeaders[column]}
+                    className={clx(
+                      "text-right tabular-nums",
+                      isMuted(value) && "text-ui-fg-muted",
+                    )}
+                  >
+                    {value}
+                  </Table.Cell>
+                ))}
               </Table.Row>
             ))}
             {footer?.map(({ label, value }) => (

@@ -368,14 +368,20 @@ export const readAdminOperationsWorkflow = createWorkflow(
 
 /**
  * `GET /partner/restaurants/:id/operations` (#264): the staff member's own
- * Restaurant through the same operations read operators use for it, cut to
- * the staff measures. Access follows the statements rules (ADR-0017):
+ * Restaurant through the same operations read operators use for it, over
+ * the same ranges (#268), cut to the staff measures. Access follows the statements rules (ADR-0017):
  * authorized staff of this very Restaurant, also after deactivation;
  * another Restaurant is not found and revoked staff are refused.
  */
 export const readRestaurantOperationsWorkflow = createWorkflow(
   "read-restaurant-operations",
-  function (input: { staff_id: string; restaurant_id: string; now: string }) {
+  function (input: {
+    staff_id: string
+    restaurant_id: string
+    now: string
+    /** The range staff chose (#268); the previous seven days when left out. */
+    range?: OperationsRange
+  }) {
     const current = retrieveAuthorizedStaffStep({ staff_id: input.staff_id })
     const authorized = assertOwnRestaurantStep(
       transform({ input, current }, ({ input, current }) => ({
@@ -391,6 +397,7 @@ export const readRestaurantOperationsWorkflow = createWorkflow(
           restaurant_id: input.restaurant_id,
         },
         now: input.now,
+        range: input.range,
       })),
     })
     return new WorkflowResponse(

@@ -1,4 +1,5 @@
 export { ChartNumbers, NO_VALUE, type ChartNumber } from "./chart-numbers"
+export { formatCount } from "./format-count"
 export { CountBars, type CountBar } from "./count-bars"
 export {
   LegendKey,

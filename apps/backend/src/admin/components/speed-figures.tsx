@@ -10,7 +10,12 @@ import {
   YAxis,
 } from "recharts"
 import { ChartNumbers, NO_VALUE } from "./chart-numbers"
-import { LegendKey, PROCESSING_COLOR, TRANSIT_COLOR } from "@dtc/charts"
+import {
+  formatCount,
+  LegendKey,
+  PROCESSING_COLOR,
+  TRANSIT_COLOR,
+} from "@dtc/charts"
 import { ChartSection, PERIOD_HEADERS } from "./volume-figures"
 import {
   changeSummary,
@@ -366,7 +371,7 @@ export function TimesPerDayChart({
             formatDuration(period.processing_time.average_seconds) ?? NO_VALUE,
             formatDuration(period.delivery_transit_time.average_seconds) ??
               NO_VALUE,
-            String(period.processing_time.included),
+            formatCount(period.processing_time.included),
           ],
         }))}
         footer={[
@@ -375,7 +380,7 @@ export function TimesPerDayChart({
             value: [
               processingAverage ?? NO_VALUE,
               transitAverage ?? NO_VALUE,
-              String(range.processing_time.included),
+              formatCount(range.processing_time.included),
             ],
           },
           {

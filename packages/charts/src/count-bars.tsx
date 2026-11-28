@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
+import { formatCount } from "./format-count"
 
 export type CountBar = { key: string; label: string; count: number }
 
@@ -68,12 +69,15 @@ export function CountBars({
   names,
   labelWidth = 200,
   className,
+  locale,
 }: Readonly<{
   rows: CountBar[]
   names: "axis" | "above"
   /** Room for the longest category name, in pixels, with names on the axis. */
   labelWidth?: number
   className?: string
+  /** The locale counts are written in, "da" or "en"; en-GB by default. */
+  locale?: string
 }>) {
   const isOnAxis = names === "axis"
   const barSize = isOnAxis ? AXIS_BAR_SIZE : ABOVE_BAR_SIZE
@@ -104,6 +108,7 @@ export function CountBars({
               allowDecimals={false}
               domain={[0, (max: number) => Math.max(max, 1)]}
               tick={{ fill: "var(--fg-muted)", fontSize: 12 }}
+              tickFormatter={(count: number) => formatCount(count, locale)}
               tickLine={false}
               axisLine={false}
               height={AXIS_HEIGHT}
@@ -157,7 +162,7 @@ export function CountBars({
                     }
                     fontSize={12}
                   >
-                    {String(label.value)}
+                    {formatCount(Number(label.value), locale)}
                   </text>
                 )}
               />

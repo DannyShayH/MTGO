@@ -50,6 +50,7 @@ import {
   PostPartnerOrderActionSchema,
   PostPartnerRejectOrderSchema,
   GetPartnerStatementsSchema,
+  GetPartnerRestaurantOperationsSchema,
 } from "./partner/validators"
 import { isDanishPostalCode } from "../workflows/restaurants/postal-code"
 import { RESTAURANT_STAFF_ACTOR } from "../workflows/restaurant-staff"
@@ -804,6 +805,13 @@ export default defineMiddlewares({
       matcher: "/admin/restaurants/:id/statements/:month",
       method: "GET",
       middlewares: [validateAndTransformQuery(GetPartnerStatementsSchema, {})],
+    },
+    {
+      matcher: "/partner/restaurants/:id/operations",
+      method: "GET",
+      middlewares: [
+        validateAndTransformQuery(GetPartnerRestaurantOperationsSchema, {}),
+      ],
     },
     {
       matcher: "/partner/restaurants/:id/feedback/statistics",

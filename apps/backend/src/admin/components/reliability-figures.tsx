@@ -1,6 +1,7 @@
 import { ArrowRightMini } from "@medusajs/icons"
 import { Container, Heading, Text, clx } from "@medusajs/ui"
 import { Link } from "react-router-dom"
+import { formatCount } from "@dtc/charts"
 import { CountBarChart } from "./count-bar-chart"
 import { Headline } from "./volume-figures"
 import {
@@ -33,7 +34,7 @@ function Stat({
           weight="plus"
           className={clx("tabular-nums", count === 0 && "text-ui-fg-muted")}
         >
-          {count}
+          {formatCount(count)}
         </Text>
         {note && (
           <Text size="xsmall" leading="compact" className="text-ui-fg-muted">
@@ -93,7 +94,8 @@ export function UnfulfilledOrdersCard({
             leading="compact"
             className="tabular-nums text-ui-fg-subtle"
           >
-            {unfulfilled.unfulfilled} of {unfulfilled.ended} ended Orders
+            {formatCount(unfulfilled.unfulfilled)} of{" "}
+            {formatCount(unfulfilled.ended)} ended Orders
           </Text>
         </div>
       </div>
@@ -116,7 +118,7 @@ export function UnfulfilledOrdersCard({
         categoryHeader="Cause"
         valueHeader="Unfulfilled Orders"
         labelWidth={220}
-        caption={`Unfulfilled Orders by cause among the Orders placed ${scope.across} from ${from} to ${to} (Copenhagen time): ${unfulfilled.unfulfilled} of ${unfulfilled.ended} ended, ${stillOpen} still open and not counted`}
+        caption={`Unfulfilled Orders by cause among the Orders placed ${scope.across} from ${from} to ${to} (Copenhagen time): ${formatCount(unfulfilled.unfulfilled)} of ${formatCount(unfulfilled.ended)} ended, ${formatCount(stillOpen)} still open and not counted`}
       />
     </Container>
   )

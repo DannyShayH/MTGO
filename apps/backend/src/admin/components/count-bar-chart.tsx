@@ -1,4 +1,4 @@
-import { CountBars, type CountBar } from "@dtc/charts"
+import { CountBars, formatCount, type CountBar } from "@dtc/charts"
 import { ChartNumbers } from "./chart-numbers"
 
 /**
@@ -40,7 +40,7 @@ export function CountBarChart({
         footer={
           total === undefined
             ? undefined
-            : [{ label: "Total", value: String(total) }]
+            : [{ label: "Total", value: formatCount(total) }]
         }
       />
     </>

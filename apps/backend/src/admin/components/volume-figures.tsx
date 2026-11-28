@@ -1,6 +1,11 @@
 import { Container, Heading, Text, clx } from "@medusajs/ui"
 import { useId, type ReactNode } from "react"
-import { LegendKey, TimeBars, type TimeBar as SharedTimeBar } from "@dtc/charts"
+import {
+  formatCount,
+  LegendKey,
+  TimeBars,
+  type TimeBar as SharedTimeBar,
+} from "@dtc/charts"
 import { ChartNumbers } from "./chart-numbers"
 import {
   causeLabels,
@@ -110,7 +115,7 @@ export function PlacementsCard({ figures }: Readonly<{ figures: Operations }>) {
         </Text>
       </div>
       <div className="px-6 py-4">
-        <Headline value={String(placements.total)} unit="placed" />
+        <Headline value={formatCount(placements.total)} unit="placed" />
       </div>
       {/* The one place the cancellations are counted, in the Unfulfilled
           chart's order and wording, so each number is found once. */}
@@ -128,7 +133,7 @@ export function PlacementsCard({ figures }: Readonly<{ figures: Operations }>) {
               weight="plus"
               className="tabular-nums"
             >
-              {placements.cancelled.total}
+              {formatCount(placements.cancelled.total)}
             </Text>
           </dd>
         </div>
@@ -156,7 +161,7 @@ export function PlacementsCard({ figures }: Readonly<{ figures: Operations }>) {
                     count === 0 && "text-ui-fg-muted",
                   )}
                 >
-                  {count}
+                  {formatCount(count)}
                 </Text>
               </dd>
             </div>
@@ -209,7 +214,7 @@ export function OrdersPerHourChart({
       headline={
         peak ? (
           <Headline
-            value={String(peak.count)}
+            value={formatCount(peak.count)}
             unit={`at peak, ${peak.label}`}
           />
         ) : (
@@ -233,7 +238,7 @@ export function OrdersPerHourChart({
         categoryHeader="Hour (Copenhagen time)"
         valueHeader="Orders placed"
         rows={bars}
-        footer={[{ label: "Total", value: String(perHour.total) }]}
+        footer={[{ label: "Total", value: formatCount(perHour.total) }]}
       />
     </ChartSection>
   )
@@ -252,6 +257,11 @@ export function PlacementsPerDayChart({
   const { unit, periods } = perPeriod
   const wording = rangeWording(perPeriod.range)
   const average = perPeriod.average_per_period
+  // One decimal, with a thousands separator over 1,000 (#268).
+  const averageText = average.toLocaleString("en-GB", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
   const bars: TimeBar[] = periods.map((period) => ({
     key: period.starts_on,
     ...periodTick(period, unit, periods.length),
@@ -271,10 +281,7 @@ export function PlacementsPerDayChart({
           : `${scope.label}, each Copenhagen ${unit}.`
       }
       headline={
-        <Headline
-          value={average.toFixed(1)}
-          unit={`${wording.each} on average`}
-        />
+        <Headline value={averageText} unit={`${wording.each} on average`} />
       }
       className={className}
     >
@@ -292,7 +299,7 @@ export function PlacementsPerDayChart({
                 : `Orders placed in the ${unit}`}
             </LegendKey>
             <LegendKey mark="line">
-              {`Average ${average.toFixed(1)} ${wording.each}`}
+              {`Average ${averageText} ${wording.each}`}
             </LegendKey>
           </>
         }
@@ -303,10 +310,10 @@ export function PlacementsPerDayChart({
         valueHeader="Orders placed"
         rows={bars}
         footer={[
-          { label: "Total", value: String(perPeriod.total) },
+          { label: "Total", value: formatCount(perPeriod.total) },
           {
             label: `Average ${wording.each} (total ÷ ${periods.length})`,
-            value: average.toFixed(1),
+            value: averageText,
           },
         ]}
       />

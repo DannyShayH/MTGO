@@ -719,16 +719,28 @@ never polls. Three sections follow, each naming its period once:
   its change from the previous 7 days in words, and Unfulfilled Orders by
   cause with the rate, its denominator, the parties and the Orders still open
   set apart. "Failed" appears only as "Delivery failed".
-- **Previous 7 days:** placements per day with the seven-day average as a
-  dashed line.
+- **Previous 7 days** (or the range chosen, #268): placements per period
+  with the average per period as a dashed line, then Order processing time
+  per period as a line with its average for the range. A select in the
+  section's heading row offers **7 dage / 7 days** (the default),
+  **30 dage / 30 days**, **12 uger / 12 weeks** and **12 måneder / 12
+  months**, the same complete Copenhagen periods as the Admin (#267). The
+  choice is kept in the address as `?range=` (`lib/operations-range.ts`), so
+  a refresh or a shared link keeps it, and the heading, captions and table
+  rows name the periods ("uge 36, 2026 – uge 47, 2026", "Uge 53, 28. dec.
+  2026 – 3. jan. 2027", "november 2026"). The processing chart's
+  description names the range. The 24-hour processing card keeps comparing
+  with the previous seven days.
 
 The charts and their tables come from `@dtc/charts` (`packages/charts`), the
 same components as the Admin Operations page; this app passes its Danish or
 English text, its padding and its toggle's touch target and MTOGO focus ring.
 Every chart is drawn with Recharts and hidden from screen readers; under it,
 **Show the numbers** unfolds a table with a caption naming the period and
-Orders, which screen readers always read. The processing time's table also
-lists the average per day. Category bars carry their name above the bar and
+Orders, which screen readers always read. The processing time per period's
+table lists each period's average and Orders. Counts use the locale's
+thousands separator ("1.494" / "1,494"). With 30 bars, the axis labels every
+few days and the counts move to the table. Category bars carry their name above the bar and
 their count at its end, so long Danish names fit a phone and nothing relies
 on colour; an empty category keeps a stub and a 0. On a phone the hour axis
 labels every few hours, counted back from the current one, and leaves the

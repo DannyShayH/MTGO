@@ -2228,9 +2228,16 @@ operations (#264), behind the default-off `operations_monitoring` flag
 reports it as `features.operations_monitoring`.
 
 ```bash
-curl "http://localhost:9000/partner/restaurants/$RESTAURANT_ID/operations" \
+curl "http://localhost:9000/partner/restaurants/$RESTAURANT_ID/operations?range=12_weeks" \
   -H "Authorization: Bearer $TOKEN"
 ```
+
+Query (#268): `range`, optional, exactly as for `GET /admin/operations`:
+`7_days` (the default), `30_days`, `12_weeks` or `12_months`. It sets the
+complete Copenhagen periods `placements_per_day` and `times_per_day` look
+back over; the last 24 hours keep comparing with the previous seven days.
+An operator choosing the Restaurant and the same range sees the same counts
+and averages.
 
 `readRestaurantOperationsWorkflow` authorizes the staff member as the
 statements routes do, runs the one operations read
@@ -2239,13 +2246,14 @@ the server's time, and keeps an allow-list of measures
 (`staffOperations`): `as_of`, `scope`, `open_orders`, `placements`,
 `orders_per_hour`, `placements_per_day`, `processing_time`,
 `times_per_day` (its `range`, `unit`, `period`, `processing_time` and each
-period without its `delivery_transit_time`, always the previous seven days) and `unfulfilled_orders`, each exactly as `GET /admin/operations`
+period without its `delivery_transit_time`, over the chosen range) and `unfulfilled_orders`, each exactly as `GET /admin/operations`
 describes it. Full refunds, attention items, unassigned deliveries,
 Delivery transit time and the Customer rating are never returned; a measure
 the read gains later stays out until the allow-list names it.
 
 | Status | When                                                                      |
 | ------ | ------------------------------------------------------------------------- |
+| `400`  | An empty or unknown `range`                                               |
 | `401`  | As for `GET /partner/me`; also Customer and Delivery agent tokens         |
 | `403`  | `code: "staff_access_revoked"`: as for `GET /partner/me`                  |
 | `404`  | `code: "restaurant_not_found"` for another Restaurant; or the flag is off |

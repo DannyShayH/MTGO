@@ -20,6 +20,7 @@ import {
   YAxis,
 } from "recharts"
 import { clx } from "@medusajs/ui"
+import { formatCount } from "./format-count"
 
 const AXIS_HEIGHT = 54
 
@@ -100,6 +101,7 @@ function CountLabel({
   value,
   isRoomy,
   narrowCounts,
+  locale,
 }: Readonly<{
   x?: number | string
   y?: number | string
@@ -107,6 +109,7 @@ function CountLabel({
   value?: unknown
   isRoomy: boolean
   narrowCounts: "non-zero" | "none"
+  locale?: string
 }>) {
   const count = Number(value)
   if (!isRoomy && (!count || narrowCounts === "none")) return null
@@ -122,7 +125,7 @@ function CountLabel({
       strokeLinejoin="round"
       style={{ paintOrder: "stroke" }}
     >
-      {count}
+      {formatCount(count, locale)}
     </text>
   )
 }
@@ -162,6 +165,7 @@ export function TimeBars({
   tickSpacing = 30,
   narrowCounts = "non-zero",
   className,
+  locale,
 }: Readonly<{
   bars: TimeBar[]
   /** Drawn as a dashed line across the bars when given. */
@@ -173,6 +177,8 @@ export function TimeBars({
   /** Which counts stay above the bars once not every tick is labelled. */
   narrowCounts?: "non-zero" | "none"
   className?: string
+  /** The locale counts are written in, "da" or "en"; en-GB by default. */
+  locale?: string
 }>) {
   const Chart = average === undefined ? BarChart : ComposedChart
   const [chartRef, width] = useWidth<HTMLDivElement>()
@@ -217,6 +223,7 @@ export function TimeBars({
                 (max: number) => roundUp(Math.max(max, average ?? 0, 1)),
               ]}
               tick={{ fill: "var(--fg-muted)", fontSize: 12 }}
+              tickFormatter={(count: number) => formatCount(count, locale)}
               tickLine={false}
               axisLine={false}
             />
@@ -262,6 +269,7 @@ export function TimeBars({
                     value={label.value}
                     isRoomy={step === 1}
                     narrowCounts={narrowCounts}
+                    locale={locale}
                   />
                 )}
               />

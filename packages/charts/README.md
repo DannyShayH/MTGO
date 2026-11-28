@@ -44,5 +44,10 @@ The package ships TypeScript source, without a build step. It needs
   new class names inside this package to the ones the dashboard already uses,
   or take them as a prop.
 
+Counts are written with the locale's thousands separator (#268): pass
+`locale` ("da" or "en"; en-GB by default) to `TimeBars`, `CountBars` and
+`ChartNumbers`, and use `formatCount(count, locale)` for counts the app puts
+in a table row or footer itself, so the picture and the table read alike.
+
 Text is always passed in. The Admin passes English (ADR-0018), and the
 partner app passes Danish or English from `@dtc/i18n`.

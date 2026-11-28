@@ -2,7 +2,6 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
   formatOperationsCalculatedAt,
-  formatOperationsDay,
   formatOperationsMoment,
   RESTAURANT_OPERATIONS_TEXT,
 } from "@dtc/i18n"
@@ -11,6 +10,12 @@ import { Container, Heading, Text, clx } from "@medusajs/ui"
 import { getMessages } from "@lib/i18n"
 import { requireCurrentStaff } from "@lib/data/staff"
 import { retrieveRestaurantOperations } from "@lib/data/operations"
+import {
+  operationsHref,
+  parseOperationsRange,
+  rangeSpan,
+  rangeWording,
+} from "@lib/operations-range"
 import { LINK_BUTTON } from "@modules/common/link-button"
 import {
   OpenOrdersCard,
@@ -18,24 +23,38 @@ import {
   PeriodSection,
   PlacementsCard,
   PlacementsPerDayCard,
+  ProcessingPerPeriodCard,
   ProcessingTimeCard,
   UnfulfilledOrdersCard,
 } from "@modules/operations/components/operations-figures"
 import { RefreshButton } from "@modules/operations/components/refresh-button"
+import { RangeSelect } from "@modules/operations/components/range-select"
 
 /**
  * Drift / Operations (#264): the Restaurant's own Open Orders, volume,
  * Order processing time and Unfulfilled Orders, with the definitions MTOGO
  * operators see for it. Shown only while the backend releases the Feature.
- * The food rating stays on the Ratings page.
+ * The food rating stays on the Ratings page. Placements and processing
+ * time per period follow the range in the address (#268), the previous
+ * seven days by default.
  */
-export default async function OperationsPage() {
+export default async function OperationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const current = await requireCurrentStaff()
   if (!current.features?.operations_monitoring) notFound()
   const { locale } = await getMessages()
   const text = RESTAURANT_OPERATIONS_TEXT[locale]
-  const figures = await retrieveRestaurantOperations(current.restaurant.id)
+  const range = parseOperationsRange(await searchParams)
+  const figures = await retrieveRestaurantOperations(
+    current.restaurant.id,
+    range,
+  )
   if (figures === "not_found") notFound()
+  const perPeriod = figures && figures.placements_per_day
+  const wording = rangeWording(perPeriod ? perPeriod.range : range, locale)
 
   return (
     <div className="flex max-w-6xl flex-col gap-8">
@@ -100,10 +119,12 @@ export default async function OperationsPage() {
 
           <PeriodSection
             id="operations-previous-7-days"
-            title={text.previous_7_days}
-            period={`${formatOperationsDay(figures.placements_per_day.periods[0].starts_on, locale)} – ${formatOperationsDay(figures.placements_per_day.periods.at(-1)!.starts_on, locale)}, ${text.complete_days}`}
+            title={wording.title}
+            period={`${rangeSpan(figures.placements_per_day.periods, figures.placements_per_day.unit, locale)}, ${wording.complete}`}
+            action={<RangeSelect value={range} locale={locale} />}
           >
             <PlacementsPerDayCard figures={figures} locale={locale} />
+            <ProcessingPerPeriodCard figures={figures} locale={locale} />
           </PeriodSection>
 
           <div className="flex flex-col gap-1">
@@ -129,7 +150,7 @@ export default async function OperationsPage() {
           <Text className="text-ui-fg-subtle">{text.retry_hint}</Text>
           <Link
             prefetch={false}
-            href="/operations"
+            href={operationsHref(range)}
             className={clx(LINK_BUTTON, "mt-2 self-start")}
           >
             {text.retry}

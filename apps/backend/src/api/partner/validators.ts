@@ -7,6 +7,7 @@ import {
   REJECTION_REASON_MAX_LENGTH,
   rejectionNote,
 } from "../../workflows/order-operations/rules"
+import { OPERATIONS_RANGES } from "../../workflows/operations-monitoring/volume"
 
 export const PostPartnerAcceptStaffInvitationSchema = z.strictObject({
   token: z.string().min(1, "token:field_required"),
@@ -211,4 +212,15 @@ export const GetPartnerStatementsSchema = z.strictObject({
 })
 export type GetPartnerStatementsQuery = z.infer<
   typeof GetPartnerStatementsSchema
+>
+
+/**
+ * The own Restaurant's operations over the previous seven days by default,
+ * or the range staff chose (#268), as operators choose it (#267).
+ */
+export const GetPartnerRestaurantOperationsSchema = z.strictObject({
+  range: z.enum(OPERATIONS_RANGES).optional(),
+})
+export type GetPartnerRestaurantOperationsQuery = z.infer<
+  typeof GetPartnerRestaurantOperationsSchema
 >

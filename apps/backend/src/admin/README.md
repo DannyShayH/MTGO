@@ -617,6 +617,10 @@ names each row in full ("Week 53, 28 Dec 2026 – 3 Jan 2027", "February
 2026"), and the table's first column is Day, ISO week or Month. The select is
 Medusa UI's, so it opens with Enter, Space or the arrow keys, and its
 accessible name is "Range"; the tables stay available to screen readers.
+Counts of 1,000 or more, in the charts, tables and headlines, carry a
+thousands separator ("1,494", #268) from `formatCount` in `@dtc/charts`.
+Restaurant staff get the same ranges for their own Restaurant on the partner
+app's Drift / Operations page (#268).
 
 ### One Restaurant (#264)
 

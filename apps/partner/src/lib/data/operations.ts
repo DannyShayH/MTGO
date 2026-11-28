@@ -5,6 +5,12 @@ import { FetchError } from "@medusajs/js-sdk"
 import { PARTNER_TOKEN_COOKIE, sdk } from "@lib/config"
 import { log } from "@lib/logger"
 import { sessionEndedCode } from "./staff"
+import {
+  DEFAULT_RANGE,
+  type OperationsRange,
+  type PeriodUnit,
+  type RangePeriod,
+} from "@lib/operations-range"
 
 /** A range of time: from `starts_at`, inclusive, to `ends_at`, exclusive. */
 export type Period = { starts_at: string; ends_at: string }
@@ -69,14 +75,14 @@ export type RestaurantOperations = {
       count: number
     }[]
   }
-  /** Always the previous seven days for staff; the Admin chooses others (#267). */
+  /** Each complete Copenhagen period of the chosen range (#268). */
   placements_per_day: {
-    range: "7_days"
-    unit: "day"
+    range: OperationsRange
+    unit: PeriodUnit
     period: Period
     total: number
-    periods: { starts_on: string; count: number }[]
-    /** The total divided by seven, to one decimal (ADR-0015). */
+    periods: (RangePeriod & { count: number })[]
+    /** The total divided by the number of periods, to one decimal (ADR-0015). */
     average_per_period: number
   }
   processing_time: ProcessingTime & {
@@ -84,15 +90,15 @@ export type RestaurantOperations = {
     change_from_previous_7_days_percent: number | null
     previous_7_days_average_seconds: number | null
   }
+  /** Processing time over the same range, one average per period (#268). */
   times_per_day: {
-    range: "7_days"
-    unit: "day"
+    range: OperationsRange
+    unit: PeriodUnit
     period: Period
     processing_time: ProcessingTime
-    periods: {
-      starts_on: string
+    periods: (RangePeriod & {
       processing_time: { included: number; average_seconds: number | null }
-    }[]
+    })[]
   }
   unfulfilled_orders: {
     period: Period
@@ -113,12 +119,18 @@ export type RestaurantOperations = {
  */
 export async function retrieveRestaurantOperations(
   restaurant_id: string,
+  range: OperationsRange = DEFAULT_RANGE,
 ): Promise<RestaurantOperations | "not_found" | null> {
   const token = (await cookies()).get(PARTNER_TOKEN_COOKIE)?.value
   try {
     return await sdk.client.fetch<RestaurantOperations>(
       `/partner/restaurants/${encodeURIComponent(restaurant_id)}/operations`,
-      { headers: { authorization: `Bearer ${token}` }, cache: "no-store" },
+      {
+        headers: { authorization: `Bearer ${token}` },
+        cache: "no-store",
+        // The seven days need no query, so the default read is unchanged.
+        ...(range !== DEFAULT_RANGE && { query: { range } }),
+      },
     )
   } catch (error) {
     const code = sessionEndedCode(error)
