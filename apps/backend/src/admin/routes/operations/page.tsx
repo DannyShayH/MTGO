@@ -22,6 +22,7 @@ import {
 } from "../../components/reliability-figures"
 import { SpeedFigures, TimesPerDayChart } from "../../components/speed-figures"
 import {
+  BusyHoursChart,
   OrdersPerHourChart,
   PlacementsCard,
   PlacementsPerDayChart,
@@ -33,6 +34,7 @@ import {
 } from "../../components/operations-scope"
 import { sdk, type Restaurant } from "../../lib/restaurant-api"
 import {
+  busyWeeksSpan,
   formatCalculatedAt,
   scopeWording,
   formatPeriodEdge,
@@ -354,7 +356,8 @@ const recalculatingPart = (
  * rating; #264 adds the Restaurant choice, all Restaurants by default, with
  * the same figures the chosen Restaurant's staff see; #267 adds the range
  * the placements and times per period look back over, 7 days by default or
- * 30 days, 12 weeks or 12 months, chosen in the Previous 7 days heading.
+ * 30 days, 12 weeks or 12 months, chosen in the Previous 7 days heading;
+ * #269 adds Busy hours over the four complete ISO weeks before this one.
  * Shown only while the backend releases the Feature.
  */
 const OperationsPage = () => {
@@ -563,6 +566,15 @@ const OperationsPage = () => {
                 figures={figures}
                 className={fadeOf(dimmed, "range")}
               />
+            </PeriodSection>
+
+            <PeriodSection
+              id="operations-busy-hours-section"
+              title="Busy hours"
+              period={`4 complete weeks, ${busyWeeksSpan(figures.busy_hours.weeks)}`}
+              info={<SectionDefinitions {...definitions.busyHours} />}
+            >
+              <BusyHoursChart figures={figures} />
             </PeriodSection>
 
             <PeriodSection

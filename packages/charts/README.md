@@ -15,6 +15,10 @@ the two versions had already started to differ.
   narrow for every tick label, only every few are labelled, counted back from
   the last. `narrowCounts="none"` then also leaves every count to the table,
   which the partner app uses on a phone.
+- `HourHeatmap`: a grid of values by row and column, such as Busy hours'
+  weekdays by clock hour (#269). Every cell shows its text, a stronger fill
+  marks a larger value, and one cell can be outlined. Its grid and colours
+  are inline styles, so it needs no class names from the Admin's build.
 - `LegendKey`: a legend entry drawn the way its chart draws the series,
   including the processing and transit series (`PROCESSING_COLOR`,
   `TRANSIT_COLOR`).

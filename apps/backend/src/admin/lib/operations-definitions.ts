@@ -28,7 +28,12 @@ export const operationsDefinitions = (
   /** The range the per-period charts look back over (#267). */
   range: ReturnType<typeof rangeWording> = rangeWording("7_days"),
 ): Record<
-  "now" | "last24Hours" | "previousRange" | "speed" | "reliability",
+  | "now"
+  | "last24Hours"
+  | "previousRange"
+  | "busyHours"
+  | "speed"
+  | "reliability",
   { title: string; description: string; definitions: Definition[] }
 > => ({
   now: {
@@ -86,6 +91,24 @@ export const operationsDefinitions = (
       {
         term: `Average ${range.each}`,
         text: `The total divided by ${range.count}, so a ${range.unit} without Orders counts as one, and so does ${UNEVEN_PERIODS[range.unit]}.`,
+      },
+    ],
+  },
+  busyHours: {
+    title: "Busy hours",
+    description: `What a usual week looks like, hour by hour, ${across}: the four complete ISO weeks before the current one, Monday 00:00 to Monday 00:00 Copenhagen time. The current week is added once it has ended.`,
+    definitions: [
+      {
+        term: "Average per weekday and hour",
+        text: "Orders placed in that weekday and Copenhagen clock hour across the four weeks, divided by 4 and rounded to one decimal, cancellations included. An hour without Orders shows 0.0.",
+      },
+      {
+        term: "Clock changes",
+        text: "On the night the clocks go back, both 02:00 hours count into 02:00. On the night they go forward there is no 02:00, which counts as 0 for that week. Every average still divides by 4.",
+      },
+      {
+        term: "Busiest",
+        text: "The weekday and hour with the most placements; the earlier in the week on a tie.",
       },
     ],
   },

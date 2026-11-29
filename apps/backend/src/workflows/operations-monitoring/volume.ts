@@ -124,6 +124,11 @@ export type RangePeriod = {
  */
 export const previousRange = (now: Date, range: OperationsRange) => {
   const { unit, count } = RANGE_PERIODS[range]
+  return { range, ...previousPeriods(now, unit, count) }
+}
+
+/** The `count` complete Copenhagen periods of a unit before the current one. */
+const previousPeriods = (now: Date, unit: CopenhagenUnit, count: number) => {
   const current = periodStart(copenhagenDateOf(now), unit)
   const periods: RangePeriod[] = Array.from({ length: count }, (_, index) => {
     const starts_on = shiftPeriod(current, unit, index - count)
@@ -134,7 +139,6 @@ export const previousRange = (now: Date, range: OperationsRange) => {
     }
   })
   return {
-    range,
     unit,
     starts_at: copenhagenDayStart(periods[0].starts_on).toISOString(),
     ends_at: copenhagenDayStart(current).toISOString(),
@@ -237,6 +241,78 @@ export const placementsPerDayFigure = (
     total,
     periods: counted,
     average_per_period: averagePer(total, counted.length),
+    exclusions: [],
+  }
+}
+
+/** The complete ISO weeks Busy hours averages over (#269). */
+export const BUSY_HOURS_WEEKS = 4
+const HOURS_PER_DAY = 24
+/** ISO weekdays: 1 for Monday to 7 for Sunday. */
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const
+
+/**
+ * The four complete ISO weeks before the current one (#269), Monday 00:00
+ * to Monday 00:00 Copenhagen time, oldest first.
+ */
+export const previousFourWeeks = (now: Date) =>
+  previousPeriods(now, "week", BUSY_HOURS_WEEKS)
+
+/**
+ * Busy hours (#269, ADR-0015): the average number of Orders placed in each
+ * Copenhagen clock hour of each weekday over the four complete ISO weeks
+ * before the current one. Every average divides by 4, so an hour reads "on a
+ * usual week": both 02:00 hours of the night the clocks go back count into
+ * 02:00, the missing 02:00 of the night they go forward counts as 0 for that
+ * week, and an hour without Orders is a real 0. Cancelled Orders stay in,
+ * as for placements. The busiest hour is the one with the most placements,
+ * the earlier in the week on a tie, or null without Orders.
+ */
+export const busyHoursFigure = (
+  rows: { weekday: number; hour: number; count: number }[],
+  now: Date,
+) => {
+  const { periods: weeks, starts_at, ends_at } = previousFourWeeks(now)
+  const counts = new Map(
+    rows.map(({ weekday, hour, count }) => [`${weekday}:${hour}`, count]),
+  )
+  const countOf = (weekday: number, hour: number) =>
+    counts.get(`${weekday}:${hour}`) ?? 0
+  const days = WEEKDAYS.map((weekday) => ({
+    weekday,
+    hours: Array.from({ length: HOURS_PER_DAY }, (_, hour) => ({
+      hour,
+      local_time: `${String(hour).padStart(2, "0")}:00`,
+      average: averagePer(countOf(weekday, hour), weeks.length),
+    })),
+  }))
+  // Monday 00:00 first, and only strictly more replaces the leader, so the
+  // earlier weekday and hour wins a tie.
+  const cells = days.flatMap(({ weekday, hours }) =>
+    hours.map((cell) => ({
+      weekday,
+      cell,
+      count: countOf(weekday, cell.hour),
+    })),
+  )
+  const top = cells.reduce(
+    (leader, candidate) =>
+      candidate.count > leader.count ? candidate : leader,
+    { ...cells[0], count: 0 },
+  )
+  return {
+    period: { starts_at, ends_at },
+    weeks,
+    total: rows.reduce((sum, { count }) => sum + count, 0),
+    days,
+    busiest: top.count
+      ? {
+          weekday: top.weekday,
+          local_time: top.cell.local_time,
+          average: top.cell.average,
+        }
+      : null,
+    // Selected by placement time, as placements: none is left out.
     exclusions: [],
   }
 }

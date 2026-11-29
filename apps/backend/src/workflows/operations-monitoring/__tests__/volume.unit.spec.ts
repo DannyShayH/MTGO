@@ -1,9 +1,11 @@
 import {
+  busyHoursFigure,
   hourWindow,
   last24Hours,
   ordersPerHourFigure,
   placementsFigure,
   placementsPerDayFigure,
+  previousFourWeeks,
   previousRange,
   previousSevenDays,
   type OperationsRange,
@@ -432,5 +434,139 @@ describe("A range of complete Copenhagen periods (#267)", () => {
     expect(periods.find(({ starts_on }) => starts_on === "2026-02-01")).toEqual(
       { starts_on: "2026-02-01", ends_on: "2026-02-28", iso_week: null },
     )
+  })
+})
+
+describe("Busy hours (#269)", () => {
+  // Thursday 26 November 2026, in ISO week 48.
+  const now = new Date("2026-11-26T12:00:00.000Z")
+  const cell = (
+    figure: ReturnType<typeof busyHoursFigure>,
+    weekday: number,
+    hour: number,
+  ) => figure.days[weekday - 1].hours[hour]
+
+  it("covers the four complete ISO weeks before the current one, Monday 00:00 to Monday 00:00 Copenhagen time", () => {
+    const weeks = previousFourWeeks(now)
+    expect(weeks).toMatchObject({
+      unit: "week",
+      // Monday 26 October 00:00 (+01:00) to Monday 23 November 00:00.
+      starts_at: "2026-10-25T23:00:00.000Z",
+      ends_at: "2026-11-22T23:00:00.000Z",
+    })
+    expect(weeks.periods.map(({ iso_week }) => iso_week)).toEqual([
+      "2026-W44",
+      "2026-W45",
+      "2026-W46",
+      "2026-W47",
+    ])
+  })
+
+  it.each([
+    {
+      now: "2026-11-22T22:59:59.999Z",
+      ends_at: "2026-11-15T23:00:00.000Z",
+      reason:
+        "BVA: on Sunday 23:59 the week has not ended, so it is still the current one",
+    },
+    {
+      now: "2026-11-22T23:00:00.000Z",
+      ends_at: "2026-11-22T23:00:00.000Z",
+      reason: "BVA: from Monday 00:00 the week just ended counts",
+    },
+    {
+      now: "2026-03-30T12:00:00.000Z",
+      ends_at: "2026-03-29T22:00:00.000Z",
+      reason:
+        "EP: a week ending after the clocks go forward ends at Monday 00:00 +02:00",
+    },
+  ])("$reason", ({ now, ends_at }) => {
+    expect(previousFourWeeks(new Date(now)).ends_at).toBe(ends_at)
+  })
+
+  it("reads 8 Orders placed on four Fridays between 18:00 and 19:00 as 2.0, and an hour without Orders as 0.0", () => {
+    const figure = busyHoursFigure([{ weekday: 5, hour: 18, count: 8 }], now)
+    expect(cell(figure, 5, 18)).toEqual({
+      hour: 18,
+      local_time: "18:00",
+      average: 2,
+    })
+    expect(cell(figure, 5, 19).average).toBe(0)
+    expect(cell(figure, 1, 0).average).toBe(0)
+    expect(figure.total).toBe(8)
+  })
+
+  it("gives 168 averages, Monday to Sunday and 00:00 to 23:00", () => {
+    const figure = busyHoursFigure([], now)
+    expect(figure.days.map(({ weekday }) => weekday)).toEqual([
+      1, 2, 3, 4, 5, 6, 7,
+    ])
+    for (const day of figure.days)
+      expect(day.hours.map(({ local_time }) => local_time)).toEqual(
+        Array.from(
+          { length: 24 },
+          (_, hour) => `${String(hour).padStart(2, "0")}:00`,
+        ),
+      )
+    expect(figure.days.flatMap(({ hours }) => hours)).toHaveLength(168)
+  })
+
+  // The clock changes themselves are folded in the database query; the
+  // HTTP tests place Orders on both nights. These rows check the division.
+  it.each([
+    {
+      count: 3,
+      average: 0.8,
+      reason: "EP: 3 Orders over 4 weeks round to one decimal",
+    },
+    {
+      count: 2,
+      average: 0.5,
+      reason:
+        "EP: 2 Orders, as both 02:00 hours of a night the clocks go back give, still divide by 4",
+    },
+    {
+      count: 1,
+      average: 0.3,
+      reason:
+        "EP: 1 Order, as a week whose Sunday has no 02:00 leaves, still divides by 4",
+    },
+  ])("$reason", ({ count, average }) => {
+    const figure = busyHoursFigure([{ weekday: 7, hour: 2, count }], now)
+    expect(cell(figure, 7, 2).average).toBe(average)
+  })
+
+  it.each([
+    {
+      rows: [
+        { weekday: 5, hour: 18, count: 57 },
+        { weekday: 3, hour: 12, count: 57 },
+        { weekday: 3, hour: 11, count: 12 },
+      ],
+      busiest: { weekday: 3, local_time: "12:00", average: 14.3 },
+      reason: "EP: on a tie the earlier weekday wins",
+    },
+    {
+      rows: [
+        { weekday: 2, hour: 19, count: 8 },
+        { weekday: 2, hour: 9, count: 8 },
+      ],
+      busiest: { weekday: 2, local_time: "09:00", average: 2 },
+      reason: "EP: on a tie within one weekday the earlier hour wins",
+    },
+    {
+      rows: [
+        { weekday: 1, hour: 0, count: 1 },
+        { weekday: 7, hour: 23, count: 2 },
+      ],
+      busiest: { weekday: 7, local_time: "23:00", average: 0.5 },
+      reason: "BVA: one more Order makes the last hour of the week the busiest",
+    },
+  ])("$reason", ({ rows, busiest }) => {
+    expect(busyHoursFigure(rows, now).busiest).toEqual(busiest)
+  })
+
+  it("names no busiest hour without Orders", () => {
+    expect(busyHoursFigure([], now).busiest).toBeNull()
   })
 })

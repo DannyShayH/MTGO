@@ -20,6 +20,7 @@ const operatorView = {
   placements: figure("placements"),
   orders_per_hour: figure("orders_per_hour"),
   placements_per_day: figure("placements_per_day"),
+  busy_hours: figure("busy_hours"),
   processing_time: figure("processing_time"),
   delivery_transit_time: figure("delivery_transit_time"),
   times_per_day: {
@@ -44,6 +45,7 @@ describe("Restaurant staff's operations", () => {
       placements: operatorView.placements,
       orders_per_hour: operatorView.orders_per_hour,
       placements_per_day: operatorView.placements_per_day,
+      busy_hours: operatorView.busy_hours,
       processing_time: operatorView.processing_time,
       times_per_day: {
         range: "7_days",

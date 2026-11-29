@@ -16,6 +16,7 @@ type RestaurantFigures<Processing, Day> = {
   placements: unknown
   orders_per_hour: unknown
   placements_per_day: unknown
+  busy_hours: unknown
   processing_time: unknown
   times_per_day: TimesPerDay<Processing, Day>
   unfulfilled_orders: unknown
@@ -41,6 +42,7 @@ export const staffOperations = <
   placements: figures.placements,
   orders_per_hour: figures.orders_per_hour,
   placements_per_day: figures.placements_per_day,
+  busy_hours: figures.busy_hours,
   processing_time: figures.processing_time,
   times_per_day: {
     range: figures.times_per_day.range,

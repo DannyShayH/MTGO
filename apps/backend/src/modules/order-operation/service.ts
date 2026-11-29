@@ -293,6 +293,41 @@ class OrderOperationModuleService extends MedusaService({
   }
 
   /**
+   * Counts the Orders placed in a period by the Copenhagen ISO weekday (1
+   * for Monday to 7 for Sunday) and clock hour (0 to 23) they were placed in
+   * (#269), whatever the database session's time zone. Both 02:00 hours of
+   * the night the clocks go back fall in hour 2, and the night they go
+   * forward has no hour 2. One grouped query, selected by placement time
+   * alone, so the placement-time index serves it.
+   */
+  @InjectManager()
+  async countPlacementsByCopenhagenWeekdayHour(
+    period: PlacementPeriod,
+    scope: { restaurant_id?: string } = {},
+    @MedusaContext() context: Context = {},
+  ): Promise<{ weekday: number; hour: number; count: number }[]> {
+    const manager = context.manager as EntityManager
+    const knex = manager.getKnex()
+    const local = "o.placed_at at time zone 'Europe/Copenhagen'"
+    const rows = (await this.placementsIn(manager, period, scope)
+      .select(
+        knex.raw(`extract(isodow from ${local})::int as weekday`),
+        knex.raw(`extract(hour from ${local})::int as hour`),
+      )
+      .count({ count: "*" })
+      .groupBy("weekday", "hour")) as {
+      weekday: number | string
+      hour: number | string
+      count: string
+    }[]
+    return rows.map(({ weekday, hour, count }) => ({
+      weekday: Number(weekday),
+      hour: Number(hour),
+      count: Number(count),
+    }))
+  }
+
+  /**
    * Counts the Orders placed in a period by how they stand now (#263): the
    * cancellation category of a cancelled Order (which wins over a delivery
    * that then ended `not_delivered`), else the delivery outcome, else

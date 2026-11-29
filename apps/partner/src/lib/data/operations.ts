@@ -42,6 +42,20 @@ export type ProcessingTime = {
   exclusions: { reason: ProcessingExclusionReason; count: number }[]
 }
 
+/** Busy hours (#269): ISO weekdays, 1 for Monday to 7 for Sunday. */
+export type BusyHours = {
+  period: Period
+  /** The four complete ISO weeks, oldest first. */
+  weeks: RangePeriod[]
+  total: number
+  days: {
+    weekday: number
+    hours: { hour: number; local_time: string; average: number }[]
+  }[]
+  /** The weekday and hour with the most placements, the earlier on a tie. */
+  busiest: { weekday: number; local_time: string; average: number } | null
+}
+
 /**
  * The staff member's own Restaurant's operations (#264), as
  * `GET /partner/restaurants/:id/operations` returns them: the operator's
@@ -85,6 +99,8 @@ export type RestaurantOperations = {
     /** The total divided by the number of periods, to one decimal (ADR-0015). */
     average_per_period: number
   }
+  /** Average placements per weekday and Copenhagen hour over 4 complete ISO weeks (#269). */
+  busy_hours: BusyHours
   processing_time: ProcessingTime & {
     /** Whole percent; negative is faster. Null without both averages. */
     change_from_previous_7_days_percent: number | null

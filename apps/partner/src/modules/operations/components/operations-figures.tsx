@@ -8,6 +8,8 @@ import {
   operationsChangeText,
   operationsExclusionText,
   operationsHourLabels,
+  operationsBusiestText,
+  operationsWeekdayOf,
   operationsIncludedText,
   RESTAURANT_OPERATIONS_TEXT,
   type Locale,
@@ -29,6 +31,7 @@ import {
 } from "@lib/operations-range"
 import { ChartNumbers, NO_VALUE } from "./chart-numbers"
 import { ProcessingChart } from "./processing-chart"
+import { BusyHoursBody } from "./busy-hours"
 
 type Props = Readonly<{ figures: RestaurantOperations; locale: Locale }>
 type OperationsText = (typeof RESTAURANT_OPERATIONS_TEXT)[Locale]
@@ -749,6 +752,35 @@ export function ProcessingPerPeriodCard({ figures, locale }: Props) {
           },
         ]}
         {...numbersLabels(text)}
+      />
+    </Card>
+  )
+}
+
+/**
+ * Busy hours (#269): the average Orders placed in each Copenhagen clock
+ * hour of each weekday over the four complete ISO weeks before the current
+ * one, with the operator's definition. The headline names the busiest hour;
+ * a phone starts on the weekday it is in Copenhagen when calculated.
+ */
+export function BusyHoursCard({ figures, locale }: Props) {
+  const text = RESTAURANT_OPERATIONS_TEXT[locale]
+  const { busy_hours: busy } = figures
+  return (
+    <Card
+      id="operations-busy-hours"
+      title={text.busy_hours_card}
+      description={text.busy_hours_hint}
+      headline={
+        <Text size="small" weight="plus">
+          {operationsBusiestText(busy.busiest, locale)}
+        </Text>
+      }
+    >
+      <BusyHoursBody
+        busy={busy}
+        today={operationsWeekdayOf(figures.as_of)}
+        locale={locale}
       />
     </Card>
   )

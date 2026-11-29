@@ -141,6 +141,20 @@ export const RESTAURANT_OPERATIONS_TEXT = {
     minutes_unit: "min",
     processing_key: "Gennemsnitlig ordrebehandlingstid",
     no_handovers_note: "Et hul er en {unit} uden afleverede ordrer.",
+    busy_hours: "Travle timer",
+    busy_hours_card: "Ordrer pr. ugedag og time",
+    busy_hours_hint:
+      "Gennemsnitligt antal afgivne ordrer i hver time på en almindelig uge, dansk tid. Annullerede ordrer er talt med.",
+    busy_hours_period: "4 hele uger, {weeks}",
+    busy_weeks: "uge {first} – uge {last}, {year}",
+    busy_weeks_across_years:
+      "uge {first}, {first_year} – uge {last}, {last_year}",
+    busiest: "Travlest: {weekday} kl. {hour}, {average} ordrer i gennemsnit",
+    no_busy_orders: "Ingen ordrer i de 4 uger",
+    weekday: "Ugedag",
+    busy_key: "Ordrer i gennemsnit",
+    busy_hours_caption:
+      "Gennemsnitligt antal afgivne ordrer pr. ugedag og time (dansk tid) over de 4 hele uger {weeks}, {total} ordrer i alt",
   },
   en: {
     title: "Operations",
@@ -272,6 +286,20 @@ export const RESTAURANT_OPERATIONS_TEXT = {
     minutes_unit: "min",
     processing_key: "Average Order processing time",
     no_handovers_note: "A gap is a {unit} without handovers.",
+    busy_hours: "Busy hours",
+    busy_hours_card: "Orders per weekday and hour",
+    busy_hours_hint:
+      "Average Orders placed in each Copenhagen clock hour on a usual week, cancellations included.",
+    busy_hours_period: "4 complete weeks, {weeks}",
+    busy_weeks: "week {first} – week {last}, {year}",
+    busy_weeks_across_years:
+      "week {first}, {first_year} – week {last}, {last_year}",
+    busiest: "Busiest: {weekday} {hour}, {average} Orders on average",
+    no_busy_orders: "No Orders in these 4 weeks",
+    weekday: "Weekday",
+    busy_key: "Orders on average",
+    busy_hours_caption:
+      "Average Orders placed per weekday and Copenhagen clock hour over the 4 complete ISO weeks {weeks}, {total} Orders in total",
   },
 } as const
 
@@ -415,4 +443,67 @@ export function operationsExclusionText(
           .map(({ reason, count }) => `${count} ${text[`reason_${reason}`]}`)
           .join(", ")
   return formatText(text.excluded, { count: total, reasons })
+}
+
+/**
+ * An ISO weekday (1 for Monday to 7 for Sunday) by name: "fre." / "Fri",
+ * or in full, "fredag" / "Friday".
+ */
+export function formatOperationsWeekday(
+  weekday: number,
+  locale: Locale,
+  width: "short" | "long" = "short",
+) {
+  // 1 January 2024 was a Monday.
+  return new Intl.DateTimeFormat(intlLocale(locale), {
+    timeZone: "UTC",
+    weekday: width,
+  }).format(new Date(Date.UTC(2024, 0, weekday)))
+}
+
+/**
+ * The four ISO weeks Busy hours covers (#269): "uge 44 – uge 47, 2026" /
+ * "week 44 – week 47, 2026", with both years across a year end.
+ */
+export function operationsBusyWeeks(
+  weeks: { iso_week: string | null }[],
+  locale: Locale,
+) {
+  const text = RESTAURANT_OPERATIONS_TEXT[locale]
+  const [first_year, first] = weeks[0].iso_week!.split("-W")
+  const [last_year, last] = weeks.at(-1)!.iso_week!.split("-W")
+  const numbers = { first: Number(first), last: Number(last) }
+  return first_year === last_year
+    ? formatText(text.busy_weeks, { ...numbers, year: last_year })
+    : formatText(text.busy_weeks_across_years, {
+        ...numbers,
+        first_year,
+        last_year,
+      })
+}
+
+/** The Busy hours headline: the busiest weekday and hour, or no Orders. */
+export function operationsBusiestText(
+  busiest: { weekday: number; local_time: string; average: number } | null,
+  locale: Locale,
+) {
+  const text = RESTAURANT_OPERATIONS_TEXT[locale]
+  if (!busiest) return text.no_busy_orders
+  return formatText(text.busiest, {
+    weekday: formatOperationsWeekday(busiest.weekday, locale),
+    hour: busiest.local_time,
+    average: formatOperationsAverage(busiest.average, locale),
+  })
+}
+
+/**
+ * The ISO weekday (1 for Monday to 7 for Sunday) an instant falls on in
+ * Copenhagen, such as the moment the operations were calculated.
+ */
+export function operationsWeekdayOf(instant: string) {
+  // en-CA writes the Copenhagen date as YYYY-MM-DD.
+  const date = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Copenhagen",
+  }).format(new Date(instant))
+  return new Date(`${date}T00:00:00Z`).getUTCDay() || 7
 }

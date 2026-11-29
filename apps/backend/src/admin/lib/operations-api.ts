@@ -113,6 +113,8 @@ export type Operations = {
     average_per_period: number
     exclusions: { reason: string; count: number }[]
   }
+  /** Average placements per weekday and Copenhagen hour over 4 complete ISO weeks (#269). */
+  busy_hours: BusyHours
   /** Placement to handover, for Orders handed over in the last 24 hours (#262). */
   processing_time: ComparedTimeMeasure<ProcessingExclusionReason>
   /** Pickup to handover, for the same Orders (#262). */
@@ -522,3 +524,69 @@ export const exclusionSummary = (
           .join(", ")
   return `${total} excluded: ${reasons}`
 }
+
+/** ISO weekdays, 1 for Monday to 7 for Sunday. */
+export type IsoWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7
+
+/** Busy hours (#269) as the operations read gives them. */
+export type BusyHours = {
+  period: Period
+  /** The four complete ISO weeks, oldest first. */
+  weeks: RangePeriod[]
+  total: number
+  /** Monday to Sunday, each with its 24 Copenhagen clock hours. */
+  days: {
+    weekday: IsoWeekday
+    hours: { hour: number; local_time: string; average: number }[]
+  }[]
+  /** The weekday and hour with the most placements, the earlier on a tie. */
+  busiest: { weekday: IsoWeekday; local_time: string; average: number } | null
+  exclusions: { reason: string; count: number }[]
+}
+
+/** A weekday as the heatmap rows and the headline name it, "Fri". */
+export const WEEKDAY_SHORT: Record<IsoWeekday, string> = {
+  1: "Mon",
+  2: "Tue",
+  3: "Wed",
+  4: "Thu",
+  5: "Fri",
+  6: "Sat",
+  7: "Sun",
+}
+
+/** A weekday in full, as the table under the heatmap names it. */
+export const WEEKDAY_LONG: Record<IsoWeekday, string> = {
+  1: "Monday",
+  2: "Tuesday",
+  3: "Wednesday",
+  4: "Thursday",
+  5: "Friday",
+  6: "Saturday",
+  7: "Sunday",
+}
+
+/** An average to one decimal, "14.2", "0.0" for an hour without Orders. */
+export const formatAverage = (value: number) =>
+  value.toLocaleString("en-GB", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
+
+/**
+ * The four weeks Busy hours covers, as its section names them: "week 44 –
+ * week 47, 2026", or with both years across a year end.
+ */
+export const busyWeeksSpan = (weeks: RangePeriod[]) => {
+  const [firstYear, first] = weeks[0].iso_week!.split("-W")
+  const [lastYear, last] = weeks.at(-1)!.iso_week!.split("-W")
+  return firstYear === lastYear
+    ? `week ${Number(first)} – week ${Number(last)}, ${lastYear}`
+    : `week ${Number(first)}, ${firstYear} – week ${Number(last)}, ${lastYear}`
+}
+
+/** The Busy hours headline: the busiest weekday and hour, or no Orders. */
+export const busiestText = (busiest: BusyHours["busiest"]) =>
+  busiest
+    ? `Busiest: ${WEEKDAY_SHORT[busiest.weekday]} ${busiest.local_time}, ${formatAverage(busiest.average)} Orders on average`
+    : "No Orders in these 4 weeks"

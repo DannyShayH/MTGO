@@ -17,11 +17,13 @@ import {
   unassignedWaitingCutoff,
 } from "./work-waiting"
 import {
+  busyHoursFigure,
   hourWindow,
   last24Hours,
   ordersPerHourFigure,
   placementsFigure,
   placementsPerDayFigure,
+  previousFourWeeks,
   previousRange,
   previousSevenDays,
   DEFAULT_RANGE,
@@ -140,8 +142,9 @@ const readFullRefundsStep = createStep(
  * Order volume (#261): placements in the last 24 hours with those now
  * cancelled by category, Orders per hour over the last 24 Copenhagen clock
  * hours and placements per period over the chosen range of complete
- * Copenhagen days, ISO weeks or months (#267), each period derived from the
- * one `now`.
+ * Copenhagen days, ISO weeks or months (#267), and Busy hours over the four
+ * complete ISO weeks before the current one (#269), each period derived from
+ * the one `now`.
  */
 const readVolumeStep = createStep(
   "read-order-volume",
@@ -153,19 +156,27 @@ const readVolumeStep = createStep(
     const scope = restaurantFilter(input.scope)
     const rolling24Hours = last24Hours(now)
     const range = chosenPeriods(input)
-    const [byCancellation, byHour, byPeriod] = await Promise.all([
-      operations.countPlacementsByCancellation(rolling24Hours, scope),
-      operations.countPlacementsByHour(hourWindow(now), scope),
-      operations.countPlacementsByCopenhagenPeriod(
-        range.period,
-        range.unit,
-        scope,
-      ),
-    ])
+    const fourWeeks = previousFourWeeks(now)
+    const [byCancellation, byHour, byPeriod, byWeekdayHour] = await Promise.all(
+      [
+        operations.countPlacementsByCancellation(rolling24Hours, scope),
+        operations.countPlacementsByHour(hourWindow(now), scope),
+        operations.countPlacementsByCopenhagenPeriod(
+          range.period,
+          range.unit,
+          scope,
+        ),
+        operations.countPlacementsByCopenhagenWeekdayHour(
+          { starts_at: fourWeeks.starts_at, ends_at: fourWeeks.ends_at },
+          scope,
+        ),
+      ],
+    )
     return new StepResponse({
       placements: placementsFigure(byCancellation, rolling24Hours),
       orders_per_hour: ordersPerHourFigure(byHour, now),
       placements_per_day: placementsPerDayFigure(byPeriod, now, input.range),
+      busy_hours: busyHoursFigure(byWeekdayHour, now),
     })
   },
 )
@@ -303,7 +314,8 @@ const readCustomerRatingStep = createStep(
  * only combines them. #259 adds Open Orders by stage; #260 adds unassigned
  * deliveries, attention by type and unresolved Full refunds; #261 adds the
  * Order volume; #262 adds Order processing time and Delivery transit time;
- * #263 adds the Unfulfilled Order rate by cause and the Customer rating.
+ * #263 adds the Unfulfilled Order rate by cause and the Customer rating;
+ * #269 adds Busy hours.
  */
 export const readOperationsWorkflow = createWorkflow(
   "read-operations",

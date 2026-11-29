@@ -731,6 +731,15 @@ never polls. Three sections follow, each naming its period once:
   2026 – 3. jan. 2027", "november 2026"). The processing chart's
   description names the range. The 24-hour processing card keeps comparing
   with the previous seven days.
+- **Travle timer / Busy hours** (#269): the average Orders placed in each
+  Copenhagen clock hour of each weekday over the 4 complete ISO weeks before
+  the current one ("4 hele uger, uge 44 – uge 47, 2026"), the operator's
+  definition for the own Restaurant. The headline names the busiest hour
+  ("Travlest: fre. kl. 18:00, 14,2 ordrer i gennemsnit"). From `lg` it is the
+  Admin's 7 × 24 heatmap with every average in its cell; on a phone it is
+  one weekday at a time as bars by hour, with a **Ugedag / Weekday** select
+  that starts on today's weekday in Copenhagen, so nothing scrolls sideways
+  at 390 px. Under either, one table holds all 168 averages, the hours as rows and the seven weekdays as columns, so it fits a phone too.
 
 The charts and their tables come from `@dtc/charts` (`packages/charts`), the
 same components as the Admin Operations page; this app passes its Danish or

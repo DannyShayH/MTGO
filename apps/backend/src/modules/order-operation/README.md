@@ -361,16 +361,17 @@ one grouped query in the database; a record without `placed_at` (a legacy
 Order) is never in a period. `readOperationsWorkflow` derives every period
 from its one `now` and is the only caller.
 
-| Method                                                                | Groups by                                                                                                                                                                                                                                                                      |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `countPlacementsByCancellation(period, { restaurant_id? })`           | The `cancellation_category` of records now `cancelled`, `null` for the rest, so the volume and its cancellations come from one query                                                                                                                                           |
-| `countPlacementsByHour(period, { restaurant_id? })`                   | The UTC hour of `placed_at`, returned as each hour's start. Copenhagen's offset is whole hours, so each UTC hour is one Copenhagen clock hour, and the repeated hour when the clocks go back stays two hours                                                                   |
-| `countPlacementsByCopenhagenPeriod(period, unit, { restaurant_id? })` | The Copenhagen day, ISO week (from Monday) or calendar month of `placed_at` (`unit`: `day`, `week` or `month`, #267), returned as its first date `starts_on`, `YYYY-MM-DD`, computed with `date_trunc` on `at time zone 'Europe/Copenhagen'`, whatever the session's time zone |
+| Method                                                                | Groups by                                                                                                                                                                                                                                                                        |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `countPlacementsByCancellation(period, { restaurant_id? })`           | The `cancellation_category` of records now `cancelled`, `null` for the rest, so the volume and its cancellations come from one query                                                                                                                                             |
+| `countPlacementsByHour(period, { restaurant_id? })`                   | The UTC hour of `placed_at`, returned as each hour's start. Copenhagen's offset is whole hours, so each UTC hour is one Copenhagen clock hour, and the repeated hour when the clocks go back stays two hours                                                                     |
+| `countPlacementsByCopenhagenPeriod(period, unit, { restaurant_id? })` | The Copenhagen day, ISO week (from Monday) or calendar month of `placed_at` (`unit`: `day`, `week` or `month`, #267), returned as its first date `starts_on`, `YYYY-MM-DD`, computed with `date_trunc` on `at time zone 'Europe/Copenhagen'`, whatever the session's time zone   |
+| `countPlacementsByCopenhagenWeekdayHour(period, { restaurant_id? })`  | Busy hours (#269): the Copenhagen ISO weekday (`1` Monday to `7` Sunday) and clock hour (`0` to `23`) of `placed_at`, from `extract` on `at time zone 'Europe/Copenhagen'`. Both 02:00 hours of the night the clocks go back are hour 2; the night they go forward has no hour 2 |
 
 A partial index on `placed_at` (`IDX_order_operation_placed_at`, only records
-with a placement time and not deleted) serves all three, so the read touches
+with a placement time and not deleted) serves all four, so the read touches
 only the period's rows however much history accumulates.
-`integration-tests/http/admin-operations.spec.ts` captures the three queries
+`integration-tests/http/admin-operations.spec.ts` captures the queries
 the workflow sends and checks with `EXPLAIN` that each can use the index.
 
 ## Order processing time (#262)

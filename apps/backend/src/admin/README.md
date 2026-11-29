@@ -456,8 +456,8 @@ not yet ended, legacy Orders included).
 
 Under **Right now**, `components/work-waiting-figures.tsx` shows three cards of work
 waiting (#260), side by side from `lg` and stacked below: **Unassigned
-deliveries** (the total and a badge with how many have waited over ten
-minutes, orange when any), **Deliveries needing attention** (the total and a
+deliveries** (the total and how many have waited over ten minutes),
+**Deliveries needing attention** (the total and a
 count for each of the six types, with the deliveries page's labels from
 `lib/attention-types.ts`; a line under the unassigned count says how many are
 the same Orders as the unassigned deliveries waiting over ten minutes) and
@@ -465,6 +465,12 @@ the same Orders as the unassigned deliveries waiting over ten minutes) and
 Orders by stage. Each card ends with a link to the page that lists the records:
 Deliveries for the first two, Refunds for the third. The page shows counts
 only, never a second list, and zeros are greyed out but never hidden.
+Beside each total a `StatusBadge` says how urgent the card is, in words: red
+**Action needed** for failed Full refunds, orange **Action needed** for
+attention items or deliveries waiting over ten minutes, blue **In progress**
+for pending refunds or unassigned deliveries not yet waiting long, and green
+**Clear** for none. A small dot of the same colour marks each count that
+needs an operator, so the urgent rows stand out without reading every number.
 
 The charts come from `@dtc/charts` (`packages/charts`), which the partner
 app's Drift / Operations page shares, so both draw the same measures the same
@@ -621,6 +627,22 @@ Counts of 1,000 or more, in the charts, tables and headlines, carry a
 thousands separator ("1,494", #268) from `formatCount` in `@dtc/charts`.
 Restaurant staff get the same ranges for their own Restaurant on the partner
 app's Drift / Operations page (#268).
+
+### Busy hours (#269)
+
+**Busy hours** follows Previous 7 days, in its own section whose heading names
+its period: "4 complete weeks, week 44 – week 47, 2026". It is a 7 × 24
+heatmap (`HourHeatmap` from `@dtc/charts`) with weekdays as rows and the
+Copenhagen clock hours as columns. Every cell shows its average to one decimal
+("0.0" for an hour without Orders), so nothing relies on colour; a stronger
+fill only helps the eye, and the busiest cell is outlined in bold. The
+headline names it, "Busiest: Fri 18:00, 14.2 Orders on average", or says "No
+Orders in these 4 weeks". **Show the numbers** unfolds a table of all 168
+averages, weekdays as rows and hours as columns, which screen readers always
+read. It follows the Restaurant choice, not the range: it is always the four
+complete ISO weeks before the current one. Its info button explains the
+average, the clock changes and the tie rule. Below `lg` the grid scrolls
+inside its card.
 
 ### One Restaurant (#264)
 

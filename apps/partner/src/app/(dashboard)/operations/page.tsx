@@ -3,6 +3,8 @@ import { notFound } from "next/navigation"
 import {
   formatOperationsCalculatedAt,
   formatOperationsMoment,
+  formatText,
+  operationsBusyWeeks,
   RESTAURANT_OPERATIONS_TEXT,
 } from "@dtc/i18n"
 import { ArrowRightMini } from "@medusajs/icons"
@@ -18,6 +20,7 @@ import {
 } from "@lib/operations-range"
 import { LINK_BUTTON } from "@modules/common/link-button"
 import {
+  BusyHoursCard,
   OpenOrdersCard,
   OrdersPerHourCard,
   PeriodSection,
@@ -36,7 +39,8 @@ import { RangeSelect } from "@modules/operations/components/range-select"
  * operators see for it. Shown only while the backend releases the Feature.
  * The food rating stays on the Ratings page. Placements and processing
  * time per period follow the range in the address (#268), the previous
- * seven days by default.
+ * seven days by default. Busy hours (#269) shows a usual week, hour by
+ * hour, over the four complete ISO weeks before this one.
  */
 export default async function OperationsPage({
   searchParams,
@@ -125,6 +129,16 @@ export default async function OperationsPage({
           >
             <PlacementsPerDayCard figures={figures} locale={locale} />
             <ProcessingPerPeriodCard figures={figures} locale={locale} />
+          </PeriodSection>
+
+          <PeriodSection
+            id="operations-busy-hours-section"
+            title={text.busy_hours}
+            period={formatText(text.busy_hours_period, {
+              weeks: operationsBusyWeeks(figures.busy_hours.weeks, locale),
+            })}
+          >
+            <BusyHoursCard figures={figures} locale={locale} />
           </PeriodSection>
 
           <div className="flex flex-col gap-1">

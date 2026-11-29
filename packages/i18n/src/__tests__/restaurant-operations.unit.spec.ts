@@ -1,6 +1,10 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
+  formatOperationsWeekday,
+  operationsBusiestText,
+  operationsBusyWeeks,
+  operationsWeekdayOf,
   formatOperationsDuration,
   formatOperationsRate,
   operationsChangeText,
@@ -89,4 +93,42 @@ test("included Orders and exclusions read as one line each", () => {
     "3 excluded: 2 no handover time, 1 no placement time",
   )
   assert.equal(operationsExclusionText([], "da"), "Ingen udeladt")
+})
+
+test("Busy hours names the busiest weekday and hour in both languages, or no Orders", () => {
+  const busiest = { weekday: 5, local_time: "18:00", average: 14.2 }
+  assert.equal(
+    operationsBusiestText(busiest, "en"),
+    "Busiest: Fri 18:00, 14.2 Orders on average",
+  )
+  assert.equal(
+    operationsBusiestText(busiest, "da"),
+    "Travlest: fre. kl. 18:00, 14,2 ordrer i gennemsnit",
+  )
+  assert.equal(operationsBusiestText(null, "en"), "No Orders in these 4 weeks")
+})
+
+test("Busy hours names its four weeks, with both years across a year end", () => {
+  const weeks = (...isoWeeks: string[]) =>
+    isoWeeks.map((iso_week) => ({ iso_week }))
+  assert.equal(
+    operationsBusyWeeks(weeks("2026-W44", "2026-W47"), "da"),
+    "uge 44 – uge 47, 2026",
+  )
+  assert.equal(
+    operationsBusyWeeks(weeks("2026-W51", "2027-W01"), "en"),
+    "week 51, 2026 – week 1, 2027",
+  )
+})
+
+test("an ISO weekday reads Monday first, short or in full", () => {
+  assert.equal(formatOperationsWeekday(1, "en"), "Mon")
+  assert.equal(formatOperationsWeekday(7, "en", "long"), "Sunday")
+  assert.equal(formatOperationsWeekday(1, "da", "long"), "mandag")
+})
+
+test("the weekday of an instant is the one it falls on in Copenhagen", () => {
+  // Sunday 22 November 2026 23:30 UTC is Monday 00:30 in Copenhagen.
+  assert.equal(operationsWeekdayOf("2026-11-22T23:30:00.000Z"), 1)
+  assert.equal(operationsWeekdayOf("2026-11-22T22:59:00.000Z"), 7)
 })

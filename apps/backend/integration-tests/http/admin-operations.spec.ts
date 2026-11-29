@@ -739,6 +739,90 @@ medusaIntegrationTestRunner({
         expect(other.placements.total).toBe(0)
       })
 
+      describe("Busy hours (#269)", () => {
+        const averageOf = (
+          figure: { days: { hours: { average: number }[] }[] },
+          weekday: number,
+          hour: number,
+        ) => figure.days[weekday - 1].hours[hour].average
+
+        it("averages each Copenhagen weekday and hour over the four complete ISO weeks before the current one", async () => {
+          // Thursday 26 November 2026: weeks 44 to 47 count.
+          const now = new Date("2026-11-26T12:00:00.000Z")
+          // Two Orders on each of four Fridays at 18:15 Copenhagen time.
+          for (const friday of ["10-30", "11-06", "11-13", "11-20"])
+            for (let order = 0; order < 2; order++)
+              await placeAt(new Date(`2026-${friday}T17:15:00.000Z`))
+          // Sunday 22 November 23:59 counts in week 47...
+          await placeAt(new Date("2026-11-22T22:59:00.000Z"))
+          // ...and Monday 00:00 starts the current week, which never counts.
+          await placeAt(new Date("2026-11-22T23:00:00.000Z"))
+          // Before week 44.
+          await placeAt(new Date("2026-10-25T22:59:00.000Z"))
+
+          const { busy_hours } = await readAt(now)
+          expect(busy_hours.weeks.map(({ iso_week }) => iso_week)).toEqual([
+            "2026-W44",
+            "2026-W45",
+            "2026-W46",
+            "2026-W47",
+          ])
+          expect(averageOf(busy_hours, 5, 18)).toBe(2)
+          expect(averageOf(busy_hours, 5, 19)).toBe(0)
+          expect(averageOf(busy_hours, 7, 23)).toBe(0.3)
+          expect(averageOf(busy_hours, 1, 0)).toBe(0)
+          expect(busy_hours.total).toBe(9)
+          expect(busy_hours.busiest).toEqual({
+            weekday: 5,
+            local_time: "18:00",
+            average: 2,
+          })
+        })
+
+        it("counts both 02:00 hours of 25 October 2026 into Sunday 02:00 and divides by 4", async () => {
+          // 02:30 +02:00 and 02:30 +01:00.
+          await placeAt(new Date("2026-10-25T00:30:00.000Z"))
+          await placeAt(new Date("2026-10-25T01:30:00.000Z"))
+          const { busy_hours } = await readAt(
+            new Date("2026-11-02T12:00:00.000Z"),
+          )
+          expect(averageOf(busy_hours, 7, 2)).toBe(0.5)
+          expect(averageOf(busy_hours, 7, 1)).toBe(0)
+          expect(averageOf(busy_hours, 7, 3)).toBe(0)
+        })
+
+        it("has no Sunday 02:00 on 29 March 2026, so it reads 0 there", async () => {
+          // 01:30 +01:00, then 03:30 +02:00 an hour later.
+          await placeAt(new Date("2026-03-29T00:30:00.000Z"))
+          await placeAt(new Date("2026-03-29T01:30:00.000Z"))
+          const { busy_hours } = await readAt(
+            new Date("2026-04-06T12:00:00.000Z"),
+          )
+          expect(averageOf(busy_hours, 7, 1)).toBe(0.3)
+          expect(averageOf(busy_hours, 7, 2)).toBe(0)
+          expect(averageOf(busy_hours, 7, 3)).toBe(0.3)
+        })
+
+        it("narrows to one Restaurant and says there were no Orders without any", async () => {
+          const now = new Date("2026-11-26T12:00:00.000Z")
+          await placeAt(new Date("2026-11-20T17:15:00.000Z"))
+          const { burgerId } = harness.seeded()
+          await placeAt(new Date("2026-11-20T17:15:00.000Z"), burgerId)
+
+          const own = await readAt(now, {
+            type: "restaurant",
+            restaurant_id: pizzeriaId,
+          })
+          expect(own.busy_hours.total).toBe(1)
+          expect((await readAt(now)).busy_hours.total).toBe(2)
+          const quiet = await readAt(now, {
+            type: "restaurant",
+            restaurant_id: "rest_another_restaurant",
+          })
+          expect(quiet.busy_hours).toMatchObject({ total: 0, busiest: null })
+        })
+      })
+
       it("reads placements through the placement-time index", async () => {
         const knex = getContainer().resolve(
           ContainerRegistrationKeys.PG_CONNECTION,
@@ -760,9 +844,10 @@ medusaIntegrationTestRunner({
         } finally {
           knex.removeListener("query", capture)
         }
-        // Placements, Orders per hour, placements per day and the
-        // Unfulfilled Orders (#263), at seven days and at 12 months (#267).
-        expect(seen).toHaveLength(8)
+        // Placements, Orders per hour, placements per day, Busy hours
+        // (#269) and the Unfulfilled Orders (#263), at seven days and at 12
+        // months (#267).
+        expect(seen).toHaveLength(10)
         for (const { sql, bindings } of seen) {
           // The test database is tiny, so a sequential scan would be
           // cheaper; ruling it out shows whether the index can serve.
@@ -1271,6 +1356,7 @@ medusaIntegrationTestRunner({
         "placements",
         "orders_per_hour",
         "placements_per_day",
+        "busy_hours",
         "processing_time",
         "times_per_day",
         "unfulfilled_orders",
@@ -1483,6 +1569,20 @@ medusaIntegrationTestRunner({
           { range: "12_WEEKS", reason: "the codes are lower case" },
         ])("refuses range=$range with 400: $reason", async ({ range }) => {
           expect((await rangedRead(staff, range)).status).toBe(400)
+        })
+
+        it("shows staff Busy hours of their own Restaurant only, as the operator sees it (#269)", async () => {
+          // Ten days ago always lies in one of the four complete weeks.
+          await placedDaysAgo(10, pizzeriaId)
+          await placedDaysAgo(10, harness.seeded().burgerId)
+          const seen = await staffRead(staff)
+          expect(seen.status).toBe(200)
+          expect(seen.data.busy_hours.total).toBe(1)
+          expect(seen.data.busy_hours.busiest.average).toBe(0.3)
+          const own = await adminRead(`?restaurant_id=${pizzeriaId}`)
+          expect(figuresOf(seen.data.busy_hours)).toEqual(
+            figuresOf(own.data.busy_hours),
+          )
         })
 
         it("keeps the refusals of another Restaurant and revoked staff with a range", async () => {

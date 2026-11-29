@@ -13,6 +13,9 @@ import {
   periodLabel,
   periodTick,
   periodSpan,
+  busiestText,
+  busyWeeksSpan,
+  formatAverage,
 } from "../operations-api"
 
 const none = [
@@ -319,5 +322,40 @@ describe("The range of complete periods (#267)", () => {
       tick: "Feb",
       notes: ["2026"],
     })
+  })
+})
+
+describe("Busy hours wording (#269)", () => {
+  const week = (iso_week: string) => ({
+    starts_on: "2026-01-01",
+    ends_on: "2026-01-07",
+    iso_week,
+  })
+
+  it("names the busiest weekday and hour, or says there were no Orders", () => {
+    expect(
+      busiestText({ weekday: 5, local_time: "18:00", average: 14.2 }),
+    ).toBe("Busiest: Fri 18:00, 14.2 Orders on average")
+    expect(busiestText(null)).toBe("No Orders in these 4 weeks")
+  })
+
+  it.each([
+    {
+      weeks: ["2026-W44", "2026-W45", "2026-W46", "2026-W47"],
+      span: "week 44 – week 47, 2026",
+      reason: "EP: four weeks of one year name the year once",
+    },
+    {
+      weeks: ["2026-W51", "2026-W52", "2026-W53", "2027-W01"],
+      span: "week 51, 2026 – week 1, 2027",
+      reason: "EP: across a year end both years are named",
+    },
+  ])("$reason", ({ weeks, span }) => {
+    expect(busyWeeksSpan(weeks.map(week))).toBe(span)
+  })
+
+  it("writes an hour without Orders as 0.0", () => {
+    expect(formatAverage(0)).toBe("0.0")
+    expect(formatAverage(2)).toBe("2.0")
   })
 })

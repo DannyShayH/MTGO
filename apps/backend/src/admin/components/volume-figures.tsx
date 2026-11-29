@@ -2,12 +2,18 @@ import { Container, Heading, Text, clx } from "@medusajs/ui"
 import { useId, type ReactNode } from "react"
 import {
   formatCount,
+  HourHeatmap,
   LegendKey,
   TimeBars,
   type TimeBar as SharedTimeBar,
 } from "@dtc/charts"
 import { ChartNumbers } from "./chart-numbers"
 import {
+  busiestText,
+  busyWeeksSpan,
+  formatAverage,
+  WEEKDAY_LONG,
+  WEEKDAY_SHORT,
   causeLabels,
   inCauseOrder,
   formatPeriodEdge,
@@ -316,6 +322,70 @@ export function PlacementsPerDayChart({
             value: averageText,
           },
         ]}
+      />
+    </ChartSection>
+  )
+}
+
+/** The clock hours as the heatmap's column headings, "00" to "23". */
+const HOUR_COLUMNS = Array.from({ length: 24 }, (_, hour) =>
+  String(hour).padStart(2, "0"),
+)
+
+/**
+ * Busy hours (#269): the average Orders placed in each Copenhagen clock
+ * hour of each weekday over the four complete ISO weeks before the current
+ * one, as a 7 × 24 heatmap. Every cell carries its number and the busiest
+ * is outlined and named in the headline; the table under it holds all 168
+ * averages for screen readers.
+ */
+export function BusyHoursChart({
+  figures,
+  className,
+}: Readonly<{ figures: Operations; className?: string }>) {
+  const { busy_hours: busy } = figures
+  const scope = useScopeWording()
+  const weeks = busyWeeksSpan(busy.weeks)
+  return (
+    <ChartSection
+      id="operations-busy-hours"
+      title="Orders per weekday and hour"
+      description={`${scope.label}, average Orders placed in each Copenhagen clock hour on a usual week, cancellations included.`}
+      headline={
+        <Text size="small" leading="compact" weight="plus">
+          {busiestText(busy.busiest)}
+        </Text>
+      }
+      className={className}
+    >
+      <HourHeatmap
+        className="px-6 py-4"
+        columns={HOUR_COLUMNS}
+        rows={busy.days.map(({ weekday, hours }) => ({
+          key: String(weekday),
+          label: WEEKDAY_SHORT[weekday],
+          cells: hours.map(({ local_time, average }) => ({
+            key: local_time,
+            value: average,
+            text: formatAverage(average),
+          })),
+        }))}
+        highlight={
+          busy.busiest && {
+            row: String(busy.busiest.weekday),
+            cell: busy.busiest.local_time,
+          }
+        }
+      />
+      <ChartNumbers
+        caption={`Average Orders placed per weekday and Copenhagen clock hour ${scope.across}, over the 4 complete ISO weeks ${weeks}, ${formatCount(busy.total)} Orders placed in total`}
+        categoryHeader="Weekday"
+        valueHeader={busy.days[0].hours.map(({ local_time }) => local_time)}
+        rows={busy.days.map(({ weekday, hours }) => ({
+          key: String(weekday),
+          label: WEEKDAY_LONG[weekday],
+          values: hours.map(({ average }) => formatAverage(average)),
+        }))}
       />
     </ChartSection>
   )

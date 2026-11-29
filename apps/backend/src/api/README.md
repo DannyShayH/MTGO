@@ -1861,6 +1861,19 @@ period:
   periods, rounded to one decimal (ADR-0015): a period without Orders, a 23-
   or 25-hour day, a week with a clock change and February each count as one.
   ISO week 53 of 2026 (28 December to 3 January) is one week.
+- `busy_hours: { period, weeks, total, days, busiest, exclusions }`: Busy
+  hours (#269), over the 4 complete ISO weeks before the current one,
+  whatever `range` is. `weeks` lists them oldest first as
+  `{ starts_on, ends_on, iso_week }`, and `period` runs from Monday 00:00
+  Copenhagen time starting the first to Monday 00:00 starting the current
+  week. `days` holds Monday to Sunday as `{ weekday, hours }` (`weekday` `1`
+  to `7`), each with 24 `{ hour, local_time, average }`: the Orders placed in
+  that weekday and Copenhagen clock hour across the 4 weeks divided by 4, to
+  one decimal, `0` without Orders and cancellations included. Both 02:00
+  hours of the night the clocks go back count into `02:00`; the missing
+  `02:00` of the night they go forward counts `0` for that week (ADR-0015).
+  `busiest` is `{ weekday, local_time, average }` for the hour with the most
+  placements, the earlier on a tie, or `null` without Orders.
 
 And two average times (#262) for the Orders handed over in the last 24 hours
 (the same `period` as `placements`, selected by handover time), each
@@ -2244,7 +2257,7 @@ statements routes do, runs the one operations read
 (`readOperationsWorkflow`) for `{ type: "restaurant", restaurant_id }` and
 the server's time, and keeps an allow-list of measures
 (`staffOperations`): `as_of`, `scope`, `open_orders`, `placements`,
-`orders_per_hour`, `placements_per_day`, `processing_time`,
+`orders_per_hour`, `placements_per_day`, `busy_hours`, `processing_time`,
 `times_per_day` (its `range`, `unit`, `period`, `processing_time` and each
 period without its `delivery_transit_time`, over the chosen range) and `unfulfilled_orders`, each exactly as `GET /admin/operations`
 describes it. Full refunds, attention items, unassigned deliveries,

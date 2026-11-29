@@ -727,7 +727,10 @@ export async function recognizeAtPlannedTime(
   const outcome = isDelivered
     ? await recognizeDeliveredOrder(container, order_id)
     : await recognizeCancelledOrder(container, order_id)
-  if (outcome !== "recognized")
+  // A running backend's finance sweep may find the Order unaccounted between
+  // the delete and this recognition and book it first, from the same retimed
+  // records; the posting times below overwrite its own.
+  if (outcome !== "recognized" && outcome !== "already_recognized")
     throw refuse(
       MedusaError.Types.UNEXPECTED_STATE,
       `Order ${order_id} (${planned.outcome}) was not recognized again: ${outcome}`,
