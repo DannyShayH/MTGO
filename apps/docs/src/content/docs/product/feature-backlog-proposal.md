@@ -525,7 +525,7 @@ Manual opening decisions are enough for the MVP, but predictable recurring hours
 
 [ADR-0004](/MTGO/architecture/decisions/0004-website-mvp-with-mocked-external-services/), [ADR-0008](/MTGO/architecture/decisions/0008-role-boundaries-and-restaurant-activation/).
 
-**Parked/refinement:** Manual override, overnight and exceptional-closure rules are parked because this optional capability is not part of the agreed MVP; settle them if the team pulls it.
+**Parked/refinement:** Manual override, overnight and exceptional-closure rules are parked because this optional capability is not part of the agreed MVP; settle them if the team pulls it. Discovery [#271](https://github.com/DannyShayH/MTGO/issues/271) settled manual changes and overnight periods and left exceptional closures for later; see [Restaurant opening hours](/MTGO/product/restaurant-opening-hours/).
 
 ### F15: Show estimated arrival times
 

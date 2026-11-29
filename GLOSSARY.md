@@ -36,6 +36,10 @@ _Avoid_: Open Restaurant (when referring to platform participation)
 An active Restaurant currently accepting new Orders within its delivery area.
 _Avoid_: Active Restaurant (when referring to current ordering availability)
 
+**Opening hours**:
+The weekly periods, in Copenhagen time, during which an active Restaurant opens for new Orders by itself. A period belongs to the weekday it starts on, even when it ends after midnight.
+_Avoid_: Schedule, business hours, availability (when referring to the weekly pattern)
+
 **Delivery area**:
 The set of Danish postal codes a Restaurant delivers to. A destination is served when its postal code is in the set.
 _Avoid_: Operating area (that is the Delivery agent's), radius, zone
