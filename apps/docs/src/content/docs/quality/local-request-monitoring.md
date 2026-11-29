@@ -115,7 +115,7 @@ docker compose -f compose.application.yaml up -d backend
 curl --fail --retry 60 --retry-all-errors --retry-delay 2 http://127.0.0.1:9000/health
 docker compose config --quiet
 docker compose run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yaml
-docker compose run --rm --no-deps -v ./tests:/etc/prometheus/tests:ro --entrypoint /bin/promtool prometheus test rules /etc/prometheus/tests/dashboard-queries.test.yaml
+docker compose run --rm --no-deps -v ./tests:/etc/prometheus/tests:ro --entrypoint /bin/promtool prometheus test rules /etc/prometheus/tests/dashboard-queries.test.yaml /etc/prometheus/tests/alert-rules.test.yaml
 docker compose up -d
 ```
 

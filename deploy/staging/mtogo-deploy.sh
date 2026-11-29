@@ -38,6 +38,8 @@
 #       the installed configuration (first time: from the current release).
 #       Needs STAGING_METRICS_ENABLED=1. STAGING_LOGS_ENABLED=1 also starts Loki
 #       and Alloy (#176). Deploys and rollback never change either (#180).
+#       Needs GRAFANA_ALERT_RECIPIENTS for the alert mails (#248), and closes
+#       the alert folder to Viewers.
 #   mtogo-deploy.sh monitoring update [<sha>]  Install deploy/monitoring/ from
 #       that release (default: current), check it, then do what up does.
 #   mtogo-deploy.sh monitoring down    Stop the monitoring stack; history is kept.
@@ -61,6 +63,8 @@ readonly APP_SERVICES_WITHOUT_WORKER=(backend partner storefront)
 readonly MONITORING_DIR=/srv/mtogo-monitoring
 readonly MONITORING_PATH_IN_IMAGE=/app/deploy/monitoring
 readonly GRAFANA_ADMIN_USER=staging-admin
+# Created by Grafana from grafana/provisioning/alerting/rules.yaml (#248).
+readonly ALERT_FOLDER_TITLE="MTOGO alerts"
 
 log() { printf '[mtogo-deploy] %s\n' "$*" >&2; }
 die() {
@@ -569,6 +573,35 @@ check_monitoring_env() {
     die "GRAFANA_ADMIN_PASSWORD must be at least 24 letters and digits (openssl rand -hex 24)"
 }
 
+# The team's addresses for the alert mails (#248), comma-separated. The key is
+# optional: without it Grafana runs and shows the failed delivery.
+check_alert_env() {
+  local address='[^@,[:space:]]+@[^@,[:space:]]+'
+  [[ "$(env_value GRAFANA_ALERT_RECIPIENTS)" =~ ^$address(,$address)*$ ]] ||
+    die "GRAFANA_ALERT_RECIPIENTS must be comma-separated e-mail addresses without spaces"
+}
+
+# Alert rules for the staging admin only (#248): with no folder permissions,
+# only organisation admins see the folder, so Viewers cannot see, edit or
+# silence its rules. Grafana creates the folder while it provisions the rules
+# and may still be starting, hence the retries.
+close_alert_folder() {
+  local folders="" object uid="" attempt
+  for attempt in $(seq 1 30); do
+    if folders=$(grafana_api GET /api/folders 2> /dev/null); then
+      object=$(grep -oE '\{[^{}]*\}' <<< "$folders" | grep -F "\"title\":\"$ALERT_FOLDER_TITLE\"" | head -n 1 || true)
+      uid=$(json_field uid "$object")
+      [[ -n "$uid" ]] && break
+    fi
+    sleep 2
+  done
+  [[ -n "$uid" ]] || die "Grafana has no folder \"$ALERT_FOLDER_TITLE\" (were the alert rules provisioned? see docker logs of grafana)"
+  [[ "$uid" =~ ^[A-Za-z0-9_-]+$ ]] || die "unexpected folder uid from Grafana"
+  grafana_api POST "/api/folders/$uid/permissions" '{"items":[]}' > /dev/null ||
+    die "Grafana did not close the alert folder to Viewers; check its permissions before handing out accounts"
+  log "alert rules visible to $GRAFANA_ADMIN_USER only"
+}
+
 # Checks a monitoring folder with the pinned tools before it is used. Each
 # step returns explicitly: called left of ||, set -e does not apply inside.
 check_monitoring_config() {
@@ -677,6 +710,7 @@ cmd_monitoring() {
         require_sha "$config_sha"
       fi
       check_monitoring_env
+      check_alert_env
       take_lock
       # Creates the internal scrape network and applies the exporter setting;
       # recreates the backend only when its configuration changed. A release
@@ -697,6 +731,7 @@ cmd_monitoring() {
         log "starting Prometheus, Grafana and Node Exporter"
       fi
       monitoring_compose up -d --wait --force-recreate
+      close_alert_folder
       monitoring_compose ps --format 'table {{.Service}}\t{{.Status}}\t{{.Image}}'
       ;;
     down)

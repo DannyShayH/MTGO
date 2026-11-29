@@ -74,6 +74,18 @@ one, to fill it locally. `host-metrics.unit.spec.ts` in the backend guards the
 configuration; the meaning of each panel and the rollback are in
 [staging request monitoring](../../apps/docs/src/content/docs/quality/staging-request-monitoring.md#host-cpu-memory-and-disk).
 
+## Alert mails (#248)
+
+`grafana/provisioning/alerting/` provisions four Grafana rules (host memory
+low, backend down, backend failing requests, disk nearly full), the team's
+e-mail contact point and the notification policy. Grafana sends through
+Resend's SMTP with its own key, `GRAFANA_RESEND_API_KEY`; the recipients are
+`GRAFANA_ALERT_RECIPIENTS`. Neither is in Git. `tests/alert-rules.yaml`
+holds the same rules for `promtool test rules tests/alert-rules.test.yaml`
+only; `alert-rules.unit.spec.ts` in the backend fails when the two differ, or
+when a limit differs from the dashboard's. The runbook is
+[alert mails](../../apps/docs/src/content/docs/quality/staging-request-monitoring.md#alert-mails).
+
 ## Query tests
 
 `tests/dashboard-queries.test.yaml` is a `promtool test rules` file holding

@@ -1,0 +1,14 @@
+# The one place Grafana sends to (#248): the team's addresses over Resend SMTP.
+# The addresses come from GRAFANA_ALERT_RECIPIENTS in .env, never from Git;
+# the SMTP key is in Grafana's server settings, not here (compose files).
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: MTOGO team e-mail
+    receivers:
+      - uid: mtogo-team-email
+        type: email
+        settings:
+          addresses: ${GRAFANA_ALERT_RECIPIENTS}
+          singleEmail: true
+        disableResolveMessage: false

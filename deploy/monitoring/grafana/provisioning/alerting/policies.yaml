@@ -1,0 +1,10 @@
+# Every alert goes to the team, one mail per rule, at most every 4 hours while
+# it keeps firing, and one when it resolves (#248).
+apiVersion: 1
+policies:
+  - orgId: 1
+    receiver: MTOGO team e-mail
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h

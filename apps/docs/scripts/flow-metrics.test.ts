@@ -306,13 +306,13 @@ describe("calculateFlowMetrics", () => {
   it("measures continuous intraday breaches, peak excess, and open periods using close and reopen times", () => {
     const metrics = calculateFlowMetrics(
       board([
-        ...[1, 2, 3].map((number) =>
+        ...[1, 2, 3, 4, 5].map((number) =>
           issue(number, {
             status: "In Progress",
             statusChanges: [{ to: "In Progress", at: "2026-11-07T08:00:00Z" }],
           }),
         ),
-        issue(4, {
+        issue(6, {
           status: "In Progress",
           statusChanges: [{ to: "In Progress", at: "2026-11-07T09:00:00Z" }],
           stateChanges: [
@@ -320,7 +320,7 @@ describe("calculateFlowMetrics", () => {
             { state: "OPEN", at: "2026-11-07T12:00:00Z" },
           ],
         }),
-        issue(5, {
+        issue(7, {
           status: "Ready",
           statusChanges: [
             { to: "In Progress", at: "2026-11-07T10:00:00Z" },
@@ -333,14 +333,14 @@ describe("calculateFlowMetrics", () => {
     expect(metrics.wipBreaches).toEqual([
       {
         column: "In Progress",
-        limit: 3,
+        limit: 5,
         start: "2026-11-07T09:00:00Z",
         end: "2026-11-07T11:00:00Z",
         peakExcess: 2,
       },
       {
         column: "In Progress",
-        limit: 3,
+        limit: 5,
         start: "2026-11-07T12:00:00Z",
         end: null,
         peakExcess: 1,
@@ -713,7 +713,7 @@ describe("calculateFlowMetrics", () => {
       "2026-11-07T18:11:32Z",
     )
 
-    expect(metrics.inProgress).toMatchObject({ count: 1, limit: 3 })
+    expect(metrics.inProgress).toMatchObject({ count: 1, limit: 5 })
     expect(metrics.inProgress.issues.map((item) => item.number)).toEqual([1])
     expect(metrics.deliveryInitiated).toMatchObject({ count: 1, limit: 2 })
     expect(metrics.ready).toMatchObject({ count: 1, limit: 10 })
@@ -883,7 +883,7 @@ describe("calculateFlowMetrics", () => {
       "2026-11-07T18:11:32Z",
     )
 
-    expect(metrics.wip).toEqual({ count: 3, limit: 5 })
+    expect(metrics.wip).toEqual({ count: 3, limit: 7 })
   })
 })
 

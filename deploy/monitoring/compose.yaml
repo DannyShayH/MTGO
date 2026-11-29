@@ -38,11 +38,24 @@ services:
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       # Everyone lands on the request dashboard after signing in (#246).
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/backend-requests.json
+      # Alert mails through Resend's SMTP (#248), STARTTLS required. Without a
+      # key Grafana still runs and shows each failed delivery on the contact point.
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: smtp.resend.com:587
+      GF_SMTP_USER: resend
+      GF_SMTP_PASSWORD: ${GRAFANA_RESEND_API_KEY:-}
+      GF_SMTP_FROM_ADDRESS: monitoring@corral.dk
+      GF_SMTP_FROM_NAME: MTOGO local monitoring
+      GF_SMTP_STARTTLS_POLICY: MandatoryStartTLS
+      GF_SMTP_SKIP_VERIFY: "false"
+      # Read by grafana/provisioning/alerting/contact-points.yaml.
+      GRAFANA_ALERT_RECIPIENTS: ${GRAFANA_ALERT_RECIPIENTS:-alerts@example.invalid}
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/provisioning/alerting:/etc/grafana/provisioning/alerting:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     networks:

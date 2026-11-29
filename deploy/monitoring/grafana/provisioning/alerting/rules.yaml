@@ -1,0 +1,153 @@
+# The four failures that hurt staging when nobody is watching (#248). Each
+# rule reads one Prometheus query (A) and fires when the threshold (B) holds
+# for the whole pending period. The same expressions and periods are in
+# tests/alert-rules.yaml for promtool; alert-rules.unit.spec.ts keeps the two
+# equal. Labels are only what the series carry (job, instance, device,
+# mountpoint, fstype): no Customer, Order or request data.
+#
+# The folder is closed to Viewers by `mtogo-deploy.sh monitoring up`.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: MTOGO staging health
+    folder: MTOGO alerts
+    interval: 30s
+    rules:
+      - uid: mtogo-host-memory-low
+        title: Host memory low
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: mtogo-prometheus
+            model:
+              refId: A
+              expr: node_memory_MemAvailable_bytes{job="mtogo-node"}
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    # 200 MiB: the agreed floor, as `free -m` counts it.
+                    params: [209715200]
+        # Node Exporter down is not low memory; the dashboard shows Unavailable.
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: Host memory available is {{ with .Values.A }}{{ humanize1024 .Value }}B{{ else }}unknown{{ end }}, below the 200 MB floor for 2 minutes.
+          description: The Droplet may start killing containers. During a deploy, wait for it to finish; otherwise follow the runbook.
+          runbook_url: https://dannyshayh.github.io/MTGO/quality/staging-request-monitoring/#when-memory-falls-below-the-floor
+        isPaused: false
+
+      - uid: mtogo-backend-down
+        title: Backend down
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: mtogo-prometheus
+            model:
+              refId: A
+              expr: up{job="mtogo-backend"}
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        # No target at all means nobody watches the backend either.
+        noDataState: Alerting
+        execErrState: Error
+        # Longer than a normal release restart.
+        for: 5m
+        annotations:
+          summary: Prometheus has not reached the backend exporter for 5 minutes.
+          description: The backend is down or its metrics are off. Check `mtogo-deploy.sh status` and the last deploy.
+          runbook_url: https://dannyshayh.github.io/MTGO/quality/staging-request-monitoring/#alert-mails
+        isPaused: false
+
+      - uid: mtogo-backend-failing
+        title: Backend failing requests
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: mtogo-prometheus
+            model:
+              refId: A
+              # The dashboard's 5xx proportion, verbatim: up, but failing, as
+              # when PostgreSQL is gone.
+              expr: '(sum(rate(mtogo_http_requests_total{job="mtogo-backend",status=~"5.."}[5m]) and on(job, instance) (up{job="mtogo-backend"} == 1)) or (0 * sum(rate(mtogo_http_requests_total{job="mtogo-backend"}[5m]) and on(job, instance) (up{job="mtogo-backend"} == 1)))) / (sum(rate(mtogo_http_requests_total{job="mtogo-backend"}[5m]) and on(job, instance) (up{job="mtogo-backend"} == 1)) > 0)'
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.1]
+        # No traffic gives no proportion; that is not a failure.
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: "{{ with .Values.A }}{{ humanizePercentage .Value }}{{ else }}An unknown share{{ end }} of the backend's completed responses were server errors (5xx), above 10 % for 10 minutes."
+          description: The backend answers but fails requests, often because PostgreSQL, Redis or Tigris is unreachable. Look at the approved application events in Grafana.
+          runbook_url: https://dannyshayh.github.io/MTGO/quality/staging-request-monitoring/#alert-mails
+        isPaused: false
+
+      - uid: mtogo-disk-nearly-full
+        title: Disk nearly full
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: mtogo-prometheus
+            model:
+              refId: A
+              expr: node_filesystem_avail_bytes{job="mtogo-node",mountpoint=~"/host/(root|docker-volumes)"} / node_filesystem_size_bytes{job="mtogo-node",mountpoint=~"/host/(root|docker-volumes)"}
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [0.1]
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: Only {{ with .Values.A }}{{ humanizePercentage .Value }}{{ else }}an unknown share{{ end }} of the disk at {{ index .Labels "mountpoint" }} is free, below 10 % for 10 minutes.
+          description: Loki and Prometheus write to the same disk. Follow the runbook before it fills.
+          runbook_url: https://dannyshayh.github.io/MTGO/quality/staging-request-monitoring/#when-a-disk-is-nearly-full
+        isPaused: false

@@ -1,0 +1,21 @@
+# The Grafana alert rules of grafana/provisioning/alerting/rules.yaml (#248) as
+# a Prometheus rule file, only so promtool can show when each fires and
+# resolves (alert-rules.test.yaml). Prometheus never loads it.
+# alert-rules.unit.spec.ts fails when an expression or period differs from
+# Grafana's: Grafana's query A followed by its threshold B.
+groups:
+  - name: MTOGO staging health
+    interval: 30s
+    rules:
+      - alert: Host memory low
+        expr: node_memory_MemAvailable_bytes{job="mtogo-node"} < 209715200
+        for: 2m
+      - alert: Backend down
+        expr: up{job="mtogo-backend"} < 1
+        for: 5m
+      - alert: Backend failing requests
+        expr: '(sum(rate(mtogo_http_requests_total{job="mtogo-backend",status=~"5.."}[5m]) and on(job, instance) (up{job="mtogo-backend"} == 1)) or (0 * sum(rate(mtogo_http_requests_total{job="mtogo-backend"}[5m]) and on(job, instance) (up{job="mtogo-backend"} == 1)))) / (sum(rate(mtogo_http_requests_total{job="mtogo-backend"}[5m]) and on(job, instance) (up{job="mtogo-backend"} == 1)) > 0) > 0.1'
+        for: 10m
+      - alert: Disk nearly full
+        expr: node_filesystem_avail_bytes{job="mtogo-node",mountpoint=~"/host/(root|docker-volumes)"} / node_filesystem_size_bytes{job="mtogo-node",mountpoint=~"/host/(root|docker-volumes)"} < 0.1
+        for: 10m

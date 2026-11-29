@@ -1,0 +1,290 @@
+# promtool unit tests for the alert rules (#248): each fires once after its
+# whole pending period, never for a shorter dip, and resolves when the value
+# recovers. Rules are evaluated every 30s, series scraped every 15s.
+# Run: see apps/docs/src/content/docs/quality/local-request-monitoring.md
+rule_files:
+  - alert-rules.yaml
+evaluation_interval: 30s
+tests:
+  # memory: below the floor from 2m to 6m
+  - interval: 15s
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{instance="node-exporter:9100",job="mtogo-node"}'
+        values: "629145600x7 188743680x15 629145600x20"
+    alert_rule_test:
+      - alertname: Host memory low
+        eval_time: 1m45s
+        exp_alerts: []
+      - alertname: Host memory low
+        eval_time: 2m
+        exp_alerts: []
+      - alertname: Host memory low
+        eval_time: 3m30s
+        exp_alerts: []
+      - alertname: Host memory low
+        eval_time: 4m
+        exp_alerts:
+          - exp_labels:
+              instance: node-exporter:9100
+              job: mtogo-node
+      - alertname: Host memory low
+        eval_time: 5m30s
+        exp_alerts:
+          - exp_labels:
+              instance: node-exporter:9100
+              job: mtogo-node
+      - alertname: Host memory low
+        eval_time: 6m30s
+        exp_alerts: []
+  # memory: a 1m30s dip during a deploy never fires
+  - interval: 15s
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{instance="node-exporter:9100",job="mtogo-node"}'
+        values: "629145600x7 188743680x5 629145600x20"
+    alert_rule_test:
+      - alertname: Host memory low
+        eval_time: 3m
+        exp_alerts: []
+      - alertname: Host memory low
+        eval_time: 4m
+        exp_alerts: []
+  # memory: exactly on the floor is not low (BVA)
+  - interval: 15s
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{instance="node-exporter:9100",job="mtogo-node"}'
+        values: "209715200x40"
+    alert_rule_test:
+      - alertname: Host memory low
+        eval_time: 9m
+        exp_alerts: []
+  # memory: one byte below the floor is low (BVA)
+  - interval: 15s
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{instance="node-exporter:9100",job="mtogo-node"}'
+        values: "209715199x40"
+    alert_rule_test:
+      - alertname: Host memory low
+        eval_time: 9m
+        exp_alerts:
+          - exp_labels:
+              instance: node-exporter:9100
+              job: mtogo-node
+  # memory: Node Exporter absent sends nothing
+  - interval: 15s
+    input_series:
+    alert_rule_test:
+      - alertname: Host memory low
+        eval_time: 9m
+        exp_alerts: []
+  # backend: a 2-minute release restart sends nothing
+  - interval: 15s
+    input_series:
+      - series: 'up{instance="backend-metrics:9464",job="mtogo-backend"}'
+        values: "1x7 0x7 1x30"
+    alert_rule_test:
+      - alertname: Backend down
+        eval_time: 3m
+        exp_alerts: []
+      - alertname: Backend down
+        eval_time: 9m
+        exp_alerts: []
+  # backend: down from 2m for 7 minutes fires after 5 and resolves
+  - interval: 15s
+    input_series:
+      - series: 'up{instance="backend-metrics:9464",job="mtogo-backend"}'
+        values: "1x7 0x27 1x20"
+    alert_rule_test:
+      - alertname: Backend down
+        eval_time: 6m30s
+        exp_alerts: []
+      - alertname: Backend down
+        eval_time: 7m
+        exp_alerts:
+          - exp_labels:
+              instance: backend-metrics:9464
+              job: mtogo-backend
+      - alertname: Backend down
+        eval_time: 8m30s
+        exp_alerts:
+          - exp_labels:
+              instance: backend-metrics:9464
+              job: mtogo-backend
+      - alertname: Backend down
+        eval_time: 9m30s
+        exp_alerts: []
+  # backend: up all along never fires
+  - interval: 15s
+    input_series:
+      - series: 'up{instance="backend-metrics:9464",job="mtogo-backend"}'
+        values: "1x40"
+    alert_rule_test:
+      - alertname: Backend down
+        eval_time: 9m
+        exp_alerts: []
+  # disk: Docker volumes at 5 % free from 2m for 12 minutes; the root disk stays at 50 %
+  - interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{device="/dev/vda1",fstype="ext4",instance="node-exporter:9100",job="mtogo-node",mountpoint="/host/docker-volumes"}'
+        values: "100x80"
+      - series: 'node_filesystem_avail_bytes{device="/dev/vda1",fstype="ext4",instance="node-exporter:9100",job="mtogo-node",mountpoint="/host/docker-volumes"}'
+        values: "50x7 5x47 50x25"
+      - series: 'node_filesystem_size_bytes{device="/dev/vda1",fstype="ext4",instance="node-exporter:9100",job="mtogo-node",mountpoint="/host/root"}'
+        values: "100x80"
+      - series: 'node_filesystem_avail_bytes{device="/dev/vda1",fstype="ext4",instance="node-exporter:9100",job="mtogo-node",mountpoint="/host/root"}'
+        values: "50x80"
+    alert_rule_test:
+      - alertname: Disk nearly full
+        eval_time: 11m30s
+        exp_alerts: []
+      - alertname: Disk nearly full
+        eval_time: 12m
+        exp_alerts:
+          - exp_labels:
+              device: /dev/vda1
+              fstype: ext4
+              instance: node-exporter:9100
+              job: mtogo-node
+              mountpoint: /host/docker-volumes
+      - alertname: Disk nearly full
+        eval_time: 13m30s
+        exp_alerts:
+          - exp_labels:
+              device: /dev/vda1
+              fstype: ext4
+              instance: node-exporter:9100
+              job: mtogo-node
+              mountpoint: /host/docker-volumes
+      - alertname: Disk nearly full
+        eval_time: 14m30s
+        exp_alerts: []
+  # disk: exactly 10 % free is not nearly full (BVA)
+  - interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{device="/dev/vda1",fstype="ext4",instance="node-exporter:9100",job="mtogo-node",mountpoint="/host/root"}'
+        values: "100x60"
+      - series: 'node_filesystem_avail_bytes{device="/dev/vda1",fstype="ext4",instance="node-exporter:9100",job="mtogo-node",mountpoint="/host/root"}'
+        values: "10x60"
+    alert_rule_test:
+      - alertname: Disk nearly full
+        eval_time: 14m
+        exp_alerts: []
+  # disk: just below 10 % free is nearly full (BVA)
+  - interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{device="/dev/vda1",fstype="ext4",instance="node-exporter:9100",job="mtogo-node",mountpoint="/host/root"}'
+        values: "1000x60"
+      - series: 'node_filesystem_avail_bytes{device="/dev/vda1",fstype="ext4",instance="node-exporter:9100",job="mtogo-node",mountpoint="/host/root"}'
+        values: "99x60"
+    alert_rule_test:
+      - alertname: Disk nearly full
+        eval_time: 14m
+        exp_alerts:
+          - exp_labels:
+              device: /dev/vda1
+              fstype: ext4
+              instance: node-exporter:9100
+              job: mtogo-node
+              mountpoint: /host/root
+  # disk: another mount point is never read
+  - interval: 15s
+    input_series:
+      - series: 'node_filesystem_size_bytes{device="/dev/vda1",fstype="ext4",instance="node-exporter:9100",job="mtogo-node",mountpoint="/boot"}'
+        values: "100x60"
+      - series: 'node_filesystem_avail_bytes{device="/dev/vda1",fstype="ext4",instance="node-exporter:9100",job="mtogo-node",mountpoint="/boot"}'
+        values: "1x60"
+    alert_rule_test:
+      - alertname: Disk nearly full
+        eval_time: 14m
+        exp_alerts: []
+  # failing: half of all responses 5xx from 5m to 25m fires once the 5m window and 10m have passed, then resolves
+  - interval: 15s
+    input_series:
+      - series: 'up{instance="backend-metrics:9464",job="mtogo-backend"}'
+        values: "1x140"
+      - series: 'mtogo_http_requests_total{instance="backend-metrics:9464",job="mtogo-backend",method="POST",route="/store/carts/:id/complete",status="200"}'
+        values: "0+2x140"
+      - series: 'mtogo_http_requests_total{instance="backend-metrics:9464",job="mtogo-backend",method="POST",route="/store/carts/:id/complete",status="500"}'
+        values: "0x20 0+2x80 160x40"
+    alert_rule_test:
+      - alertname: Backend failing requests
+        eval_time: 10m
+        exp_alerts: []
+      - alertname: Backend failing requests
+        eval_time: 15m30s
+        exp_alerts: []
+      - alertname: Backend failing requests
+        eval_time: 16m
+        exp_alerts:
+          - exp_labels: {}
+      - alertname: Backend failing requests
+        eval_time: 24m
+        exp_alerts:
+          - exp_labels: {}
+      - alertname: Backend failing requests
+        eval_time: 31m
+        exp_alerts: []
+  # failing: one 5xx in quiet traffic never fires
+  - interval: 15s
+    input_series:
+      - series: 'up{instance="backend-metrics:9464",job="mtogo-backend"}'
+        values: "1x80"
+      - series: 'mtogo_http_requests_total{instance="backend-metrics:9464",job="mtogo-backend",method="POST",route="/store/carts/:id/complete",status="200"}'
+        values: "0+1x80"
+      - series: 'mtogo_http_requests_total{instance="backend-metrics:9464",job="mtogo-backend",method="POST",route="/store/carts/:id/complete",status="500"}'
+        values: "0x20 1x60"
+    alert_rule_test:
+      - alertname: Backend failing requests
+        eval_time: 10m
+        exp_alerts: []
+      - alertname: Backend failing requests
+        eval_time: 19m
+        exp_alerts: []
+  # failing: exactly 10 % 5xx is not above the limit (BVA)
+  - interval: 15s
+    input_series:
+      - series: 'up{instance="backend-metrics:9464",job="mtogo-backend"}'
+        values: "1x120"
+      - series: 'mtogo_http_requests_total{instance="backend-metrics:9464",job="mtogo-backend",method="POST",route="/store/carts/:id/complete",status="200"}'
+        values: "0+9x120"
+      - series: 'mtogo_http_requests_total{instance="backend-metrics:9464",job="mtogo-backend",method="POST",route="/store/carts/:id/complete",status="500"}'
+        values: "0+1x120"
+    alert_rule_test:
+      - alertname: Backend failing requests
+        eval_time: 25m
+        exp_alerts: []
+  # failing: just above 10 % 5xx fires (BVA)
+  - interval: 15s
+    input_series:
+      - series: 'up{instance="backend-metrics:9464",job="mtogo-backend"}'
+        values: "1x120"
+      - series: 'mtogo_http_requests_total{instance="backend-metrics:9464",job="mtogo-backend",method="POST",route="/store/carts/:id/complete",status="200"}'
+        values: "0+899x120"
+      - series: 'mtogo_http_requests_total{instance="backend-metrics:9464",job="mtogo-backend",method="POST",route="/store/carts/:id/complete",status="500"}'
+        values: "0+101x120"
+    alert_rule_test:
+      - alertname: Backend failing requests
+        eval_time: 25m
+        exp_alerts:
+          - exp_labels: {}
+  # failing: no traffic gives no proportion and no mail
+  - interval: 15s
+    input_series:
+      - series: 'up{instance="backend-metrics:9464",job="mtogo-backend"}'
+        values: "1x80"
+      - series: 'mtogo_http_requests_total{instance="backend-metrics:9464",job="mtogo-backend",method="POST",route="/store/carts/:id/complete",status="200"}'
+        values: "0x80"
+    alert_rule_test:
+      - alertname: Backend failing requests
+        eval_time: 19m
+        exp_alerts: []
+  # failing: the backend DOWN is the other rule's mail, not this one
+  - interval: 15s
+    input_series:
+      - series: 'up{instance="backend-metrics:9464",job="mtogo-backend"}'
+        values: "0x80"
+      - series: 'mtogo_http_requests_total{instance="backend-metrics:9464",job="mtogo-backend",method="POST",route="/store/carts/:id/complete",status="500"}'
+        values: "0+5x80"
+    alert_rule_test:
+      - alertname: Backend failing requests
+        eval_time: 19m
+        exp_alerts: []

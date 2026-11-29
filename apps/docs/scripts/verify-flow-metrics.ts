@@ -132,7 +132,7 @@ try {
     await page.goto("http://flow.test/MTGO/flow-metrics/")
     await expect(
       page.getByRole("link", {
-        name: `In Progress: ${metrics.inProgress.count} work items, limit 3. View work items.`,
+        name: `In Progress: ${metrics.inProgress.count} work items, limit 5. View work items.`,
         exact: true,
       }),
     ).toBeVisible()

@@ -67,15 +67,16 @@ the same way in
 
 ## Files
 
-| Repository file                          | Role                                                                                                                                                                                                                                                                       |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deploy/monitoring/compose.staging.yaml` | Project `mtogo-staging-monitoring`: Prometheus, Grafana and Node Exporter with memory caps and fixed-name volumes                                                                                                                                                          |
-| `deploy/monitoring/prometheus.yaml`      | Scrape targets `backend-metrics:9464`, `storefront-metrics:9465` and, for the [log pipeline](/MTGO/quality/approved-application-events/#pipeline-health-and-failures), `alloy:12345` and `loki:3100`, and the host `node-exporter:9100`; the same file the local demo uses |
-| `deploy/monitoring/grafana/`             | Provisioned data source and the read-only dashboard `mtogo-backend-requests`, shared with the local demo                                                                                                                                                                   |
-| `deploy/staging/compose.yaml`            | Creates `mtogo-staging-metrics`, attaches the backend and storefront; `STAGING_METRICS_ENABLED=1` turns both exporters on                                                                                                                                                  |
-| `deploy/staging/.env.template`           | `STAGING_METRICS_ENABLED`, `STAGING_GRAFANA_URL`, `STAGING_GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD`                                                                                                                                                                         |
-| `deploy/staging/mtogo-deploy.sh`         | `monitoring up`, `update`, `down`, `status`, `viewer-add`, `viewer-remove` and `viewers`, for administrators only                                                                                                                                                          |
-| `deploy/staging/Caddyfile.example`       | The Grafana site block                                                                                                                                                                                                                                                     |
+| Repository file                                    | Role                                                                                                                                                                                                                                                                       |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deploy/monitoring/compose.staging.yaml`           | Project `mtogo-staging-monitoring`: Prometheus, Grafana and Node Exporter with memory caps and fixed-name volumes                                                                                                                                                          |
+| `deploy/monitoring/prometheus.yaml`                | Scrape targets `backend-metrics:9464`, `storefront-metrics:9465` and, for the [log pipeline](/MTGO/quality/approved-application-events/#pipeline-health-and-failures), `alloy:12345` and `loki:3100`, and the host `node-exporter:9100`; the same file the local demo uses |
+| `deploy/monitoring/grafana/`                       | Provisioned data source and the read-only dashboard `mtogo-backend-requests`, shared with the local demo                                                                                                                                                                   |
+| `deploy/monitoring/grafana/provisioning/alerting/` | The [alert mails](#alert-mails): four rules, the team's e-mail contact point and the notification policy                                                                                                                                                                   |
+| `deploy/staging/compose.yaml`                      | Creates `mtogo-staging-metrics`, attaches the backend and storefront; `STAGING_METRICS_ENABLED=1` turns both exporters on                                                                                                                                                  |
+| `deploy/staging/.env.template`                     | `STAGING_METRICS_ENABLED`, `STAGING_GRAFANA_URL`, `STAGING_GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD`                                                                                                                                                                         |
+| `deploy/staging/mtogo-deploy.sh`                   | `monitoring up`, `update`, `down`, `status`, `viewer-add`, `viewer-remove` and `viewers`, for administrators only                                                                                                                                                          |
+| `deploy/staging/Caddyfile.example`                 | The Grafana site block                                                                                                                                                                                                                                                     |
 
 The monitoring stack is a separate Compose project. Deploys (`prepare`,
 `release`, `rollback`) never start, stop or recreate it, and the CI identity
@@ -146,7 +147,7 @@ sudo docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPe
 
 ### 2. Values
 
-Add four lines to `/srv/mtogo-staging/.env` (see `deploy/staging/.env.template`).
+Add these lines to `/srv/mtogo-staging/.env` (see `deploy/staging/.env.template`).
 `STAGING_BIND_ADDRESS` is reused for Grafana's port. Store the admin password
 in the team's password manager. Grafana reads it only on its first start.
 
@@ -160,6 +161,8 @@ STAGING_METRICS_ENABLED=1
 STAGING_GRAFANA_URL=https://grafana.staging.example.org
 STAGING_GRAFANA_PORT=3300
 GRAFANA_ADMIN_PASSWORD=<the generated value>
+GRAFANA_ALERT_RECIPIENTS=<team addresses, comma-separated>
+GRAFANA_RESEND_API_KEY=<the Grafana key from Resend, see alert mails>
 ```
 
 ### 3. Start
@@ -168,8 +171,8 @@ GRAFANA_ADMIN_PASSWORD=<the generated value>
 sudo mtogo-deploy.sh monitoring up
 ```
 
-It refuses to run unless `STAGING_METRICS_ENABLED=1` and both Grafana values
-are set. Then it:
+It refuses to run unless `STAGING_METRICS_ENABLED=1`, both Grafana values
+and `GRAFANA_ALERT_RECIPIENTS` are set. Then it:
 
 1. Recreates the backend with the exporter on, if its setting changed. The
    API restarts for about a minute; the storefront and partner app keep running.
@@ -178,7 +181,9 @@ are set. Then it:
 3. Checks the Compose file and `promtool check config` (and Loki's
    configuration with `STAGING_LOGS_ENABLED=1`). On the first install, only a
    passing folder replaces `/srv/mtogo-monitoring/config`.
-4. Starts (or recreates) Prometheus, Grafana and Node Exporter and prints their status.
+4. Starts (or recreates) Prometheus, Grafana and Node Exporter, removes every
+   permission of the `MTOGO alerts` folder so only `staging-admin` sees the
+   alert rules (#248), and prints their status.
 
 Later, `monitoring up` restarts with the installed configuration. When a
 release changes `deploy/monitoring/`, install its files on purpose:
@@ -458,6 +463,75 @@ volumes deletes history and accounts ([rollback](#rollback), step 4). Never
 fill the disk of staging to test the colours; the
 [local check](/MTGO/quality/local-request-monitoring/#host-cpu-memory-and-disk-182)
 uses a disposable volume.
+
+## Alert mails
+
+Issue [#248](https://github.com/DannyShayH/MTGO/issues/248). Grafana e-mails
+the team through Resend when one of four rules holds for its whole period.
+It evaluates them every 30 seconds against Prometheus.
+
+| Mail                     | Fires when                                                     | What it means and what to do                                                                                                                      |
+| ------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host memory low          | Host memory available below 200 MB for 2 minutes               | The floor is breached. During a deploy, let it finish; otherwise [stop monitoring](#when-memory-falls-below-the-floor) and record it on #183      |
+| Backend down             | `up{job="mtogo-backend"}` is 0 for 5 minutes, or has no series | The API is down or its exporter is off. Run `sudo mtogo-deploy.sh status`; after a failed release, [roll back](/MTGO/quality/staging-deployment/) |
+| Backend failing requests | More than 10 % of completed responses are 5xx for 10 minutes   | The API answers but fails, usually because PostgreSQL, Redis or Tigris is gone. Read the approved application events                              |
+| Disk nearly full         | Under 10 % free on either disk of the Host row for 10 minutes  | Loki and Prometheus share that disk. [Find what grew](#when-a-disk-is-nearly-full)                                                                |
+
+Limits are the dashboard's: a mail and a red stat mean the same thing. The
+5xx mail uses the **Server failures (5xx)** query, whose requirement is 0 %;
+10 % for 10 minutes keeps a single failed request out of the inbox. A normal
+release restart (about a minute) sends nothing. Each mail names the rule, its
+value and the series labels (`job`, `instance`, and for a disk `device`,
+`mountpoint`, `fstype`), with a link to this section; no Customer, Order or
+request data. One mail per rule, repeated at most every 4 hours while it
+fires, and one when it resolves. When Grafana cannot query Prometheus, it
+sends one `DatasourceError` mail instead.
+
+**Not covered:** when Grafana itself, or the whole Droplet, is down, nobody is
+mailed. That needs a check from outside the Droplet.
+
+### The Resend key
+
+1. In Resend, **API Keys → Create API key**: name `grafana-staging`,
+   permission **Sending access**, domain **corral.dk**. Never reuse
+   `RESEND_API_KEY`: a leaked Grafana key can then only send from that domain,
+   and replacing it never touches the backend.
+2. Put it in `/srv/mtogo-staging/.env` as `GRAFANA_RESEND_API_KEY`, with
+   the recipients in `GRAFANA_ALERT_RECIPIENTS`, then
+   `sudo mtogo-deploy.sh monitoring up`. Neither value goes into Git, an
+   issue or a chat: the repository and the docs site are public.
+3. To rotate: create the new key, replace the value, run `monitoring up`,
+   test the contact point, then revoke the old key in Resend.
+
+Grafana logs in to `smtp.resend.com:587` as `resend` with the key as password
+and requires STARTTLS. It sends as `monitoring@corral.dk`. Nothing new listens:
+the connection goes out through Grafana's existing `loopback` network.
+Without a key, Grafana and the applications keep running; the delivery fails
+with `535 Missing password`, shown on the contact point.
+
+### Testing the contact point
+
+As `staging-admin`: **Alerting → Contact points → MTOGO team e-mail → Edit
+→ Test**. A test mail arrives within a minute. If it does not, the error is
+shown there; check the key, and with `sudo docker exec` that Grafana reaches
+`smtp.resend.com:587`.
+
+### Silencing during planned work
+
+As `staging-admin`: **Alerting → Silences → New silence**, matcher
+`alertname` equal to the rule (or `grafana_folder = MTOGO alerts` for all),
+with an end time and a comment. Remove it when the work is done. Mails
+already sent for a firing rule are not recalled.
+
+### Who sees the alerts
+
+`monitoring up` removes every permission of the `MTOGO alerts` folder, so only
+`staging-admin` sees, edits or silences its rules. Viewers keep the dashboards,
+and Grafana refuses them silences. Grafana caches a signed-in user's
+permissions for a while, so a Viewer already signed in may still see the rules
+until signing in again. Grafana without Enterprise does not let contact points
+be hidden: a Viewer can read the recipient addresses (never the key, which is a
+server setting).
 
 ## Capacity across deploys
 
@@ -786,3 +860,18 @@ colours of its target, and links to its row in
 Grafana did not run here (no Docker), so the Order submission stat's
 route filter is first seen in the Viewer check on that page. `monitoring update`
 and the team's acceptance are the developer's steps.
+
+Agent verification for #248 on 29 November 2026: `promtool test rules` with
+the pinned v3.16.0 image passes `alert-rules.test.yaml` (and still
+`dashboard-queries.test.yaml`); a shorter pending period or "at or below" for
+each limit was seen failing. `alert-rules.unit.spec.ts` passes. Against a
+disposable Grafana 13.3.1 with fixture metrics, the provisioning loaded
+without error; Host memory low fired after 2 minutes with
+"Host memory available is 143.1MiB" and resolved when the fixture recovered;
+Backend down fired after 5 minutes with an unreachable exporter; the 5xx rule
+stayed quiet without traffic. Without a key, the contact point test and the
+alert delivery failed with `535 Missing password` while Grafana stayed
+healthy. After `close_alert_folder`, a Viewer got 403 on the folder and no
+rules (after signing in again), could not create a silence, and could still
+read the contact point. Delivery to a team address, the `git grep` check and
+the Viewer check on staging are the developer's acceptance steps.
