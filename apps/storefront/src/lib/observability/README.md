@@ -24,15 +24,17 @@ and query string are never labels. `kind` says how the browser asked:
 - `document`: a full page load (GET).
 - `navigation`: a client-side navigation (GET with the `RSC` header).
 - `prefetch`: a link prefetch (`Next-Router-Prefetch`).
-- `action`: a server action, such as a basket change, that answers with a fresh
-  render of the page (POST with `Next-Action`).
+- `action`: a server action that answers with a fresh render of the page (POST
+  with `Next-Action`, answered with Next.js's `x-action-revalidated` header).
+  Since #266 a basket change on the menu answers without a render and is not
+  counted.
 
 Other methods and paths, redirects (3xx, such as the region middleware's),
 renders whose connection closed first and requests on other listeners are not
 observed. Error pages (4xx, 5xx) are renders the Customer waits for and are
 counted. Every kind starts at zero. The page reads the
-menu fresh on every render (ADR-0012), so many `action` renders mean basket
-changes are re-reading the menu.
+menu fresh on every render (ADR-0012), so many `action` renders mean server
+actions are re-reading the menu.
 
 Run `npm test` in `apps/storefront`; the tests drive a real HTTP server and
 scrape the real exporter.

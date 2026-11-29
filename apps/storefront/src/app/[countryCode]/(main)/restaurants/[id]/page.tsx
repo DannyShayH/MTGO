@@ -9,6 +9,7 @@ import {
 import { locationQueryFrom, locationSearch } from "@lib/util/location-query"
 import { retrieveCart } from "@lib/data/cart"
 import { countBasketItems } from "@lib/util/basket"
+import RefreshRestoredPage from "@modules/common/components/refresh-restored-page"
 import MenuTemplate, { MenuNotice } from "@modules/menu/templates"
 
 type Props = {
@@ -65,16 +66,20 @@ export default async function RestaurantMenuPage({
     ),
   )
   return (
-    <MenuTemplate
-      menu={menu}
-      locale={locale}
-      countryCode={countryCode}
-      basket={basket}
-      basketSummary={{
-        count: countBasketItems(cart),
-        total: Number(cart?.total ?? 0),
-      }}
-      backHref={backHref}
-    />
+    <>
+      {/* Back and Forward could bring back an older basket (#266). */}
+      <RefreshRestoredPage />
+      <MenuTemplate
+        menu={menu}
+        locale={locale}
+        countryCode={countryCode}
+        basket={basket}
+        basketSummary={{
+          count: countBasketItems(cart),
+          total: Number(cart?.total ?? 0),
+        }}
+        backHref={backHref}
+      />
+    </>
   )
 }

@@ -12,6 +12,7 @@ import {
 } from "@lib/data/basket-dishes"
 import { deleteLineItem } from "@lib/data/cart"
 import { restaurantIdOfCart } from "@lib/util/basket"
+import { basketChangeRefreshesPage } from "@lib/util/basket-refresh"
 import { beginCartChange, notifyCartUpdated } from "@lib/util/cart-events"
 import { Trash } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
@@ -20,6 +21,7 @@ import { clx, focusRing } from "@modules/common/components/ui"
 import BasketStepper from "@modules/cart/components/basket-stepper"
 import { usePendingCart } from "@lib/hooks/use-pending-cart"
 import { removedLines } from "@lib/util/pending-cart"
+import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
 
 /** How long the browser reuses a Restaurant's dish names and photos. */
@@ -130,19 +132,24 @@ function RemoveLine({
   label: string
   locale: Locale
 }) {
+  // The header basket also sits on the basket page, which renders again (#266).
+  const isPageRefreshed = basketChangeRefreshesPage(usePathname())
   const remove = async () => {
     const pending = beginCartChange(
       { count: -quantity, total: -lineTotal },
       { removesLine: lineId },
     )
-    const refused = await deleteLineItem(lineId).catch(() => ({
-      error: { code: "line_not_removed" as const },
-    }))
-    if (!refused) {
+    const result = await deleteLineItem(lineId, { isPageRefreshed }).catch(
+      () => ({
+        error: { code: "line_not_removed" as const },
+      }),
+    )
+    if (!("error" in result)) {
       pending.settle()
-      notifyCartUpdated()
+      notifyCartUpdated(result.cart)
       return
     }
+    const refused = result
     pending.fail()
     const { title, description } = cartRefusalToast(refused.error.code, locale)
     toast.error(title, { description })

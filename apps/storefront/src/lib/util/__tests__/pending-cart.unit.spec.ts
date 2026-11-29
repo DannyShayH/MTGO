@@ -49,24 +49,35 @@ describe("basket counts at the tap (#203)", () => {
     )
   })
 
-  it("BVA: a cart read started before the server confirmed never drops the count", () => {
+  it("BVA: a cart read that comes back before the server confirmed never drops the count", () => {
     const pending = begin(NO_PENDING, "a")
-    const early = loadToken(pending)
-    const settled = applyCartChange(pending, { type: "settle", id: "a" })
-    // The early read did not see the line yet.
-    assert.equal(withPending(loaded, cartLoaded(settled, early)).count, 3)
+    // A read queued before the add's action (while the basket opens) does
+    // not hold the line yet, and comes back first.
+    const early = cartLoaded(pending, loadToken(pending))
+    assert.equal(withPending(loaded, early).count, 3)
   })
 
-  it("EP: two quick adds stay counted until each one's own read", () => {
+  // #266: Next.js sends server actions one at a time, in order, and the cart
+  // read is one of them. A read started after B was tapped waits behind B's
+  // add, so it holds B too; counting B again made the badge jump 4, 7, 6, 5, 4.
+  it("EP: a read after the first of quick adds holds every add tapped before it", () => {
     let state = begin(begin(NO_PENDING, "a"), "b")
     state = applyCartChange(state, { type: "settle", id: "a" })
     const afterA = loadToken(state)
     state = applyCartChange(state, { type: "settle", id: "b" })
-    // The read after A holds A but not B.
+    state = cartLoaded(state, afterA)
+    assert.equal(withPending({ count: 4, total: 380 }, state).count, 4)
+  })
+
+  it("BVA: an add tapped after the read started still counts when it comes back", () => {
+    let state = applyCartChange(begin(NO_PENDING, "a"), {
+      type: "settle",
+      id: "a",
+    })
+    const afterA = loadToken(state)
+    state = begin(state, "b")
     state = cartLoaded(state, afterA)
     assert.equal(withPending({ count: 3, total: 285 }, state).count, 4)
-    state = cartLoaded(state, loadToken(state))
-    assert.equal(withPending({ count: 4, total: 380 }, state).count, 4)
   })
 
   it("BVA: a removal never shows fewer than zero items", () => {
@@ -117,12 +128,13 @@ describe("removing a dish at the tap (#252)", () => {
     assert.deepEqual(withPending(loaded, failed), loaded)
   })
 
-  it("BVA: a confirmed removal stays hidden until a cart read made after it arrives", () => {
+  it("BVA: a confirmed removal stays hidden until a cart read made after the tap arrives", () => {
     const settled = applyCartChange(remove(NO_PENDING), {
       type: "settle",
       id: "r",
     })
-    const early = cartLoaded(settled, loadToken(remove(NO_PENDING)))
+    // A read started before the tap may still hold the line (#266).
+    const early = cartLoaded(settled, loadToken(NO_PENDING))
     assert.deepEqual([...removedLines(early)], ["line_1"])
     assert.equal(removedLines(cartLoaded(settled, loadToken(settled))).size, 0)
   })

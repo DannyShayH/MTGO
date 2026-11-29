@@ -4,10 +4,18 @@ import { Plus } from "@medusajs/icons"
 import { toast } from "@medusajs/ui"
 import { CUSTOMER_MENU_TEXT, type Locale } from "@dtc/i18n"
 import { addDishToBasket, type AddDishResult } from "@lib/data/basket"
-import { beginCartChange, notifyCartUpdated } from "@lib/util/cart-events"
+import {
+  basketAfter,
+  beginCartChange,
+  CART_UPDATED_EVENT,
+  notifyCartUpdated,
+} from "@lib/util/cart-events"
+import { readBasketCart } from "@lib/util/read-basket-cart"
+import { openBasket } from "@lib/util/open-basket"
 import {
   confirmLine,
   initialLineState,
+  takeBasketLine,
   withLineProp,
   type BasketLine,
   type ConfirmedLine,
@@ -16,7 +24,7 @@ import BasketStepper, {
   basketPressable,
 } from "@modules/cart/components/basket-stepper"
 import { clx } from "@modules/common/components/ui"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 export type { BasketLine }
 
@@ -76,6 +84,27 @@ export default function AddDishButton({
   const confirm = (next: ConfirmedLine) =>
     setState((current) => confirmLine(current, next))
 
+  // A change made elsewhere (the header basket, the basket page, a switch of
+  // Restaurant) no longer renders the menu again, so the dish takes its line
+  // from the basket that change answered with (#266). Events without a basket
+  // share one read.
+  useEffect(() => {
+    const onBasket = (event: Event) =>
+      void basketAfter(event, readBasketCart)()
+        .then((cart) => {
+          const item = cart?.items?.find((i) => i.variant_id === variantId)
+          setState((current) =>
+            takeBasketLine(
+              current,
+              item ? { lineId: item.id, quantity: item.quantity } : null,
+            ),
+          )
+        })
+        .catch(() => {})
+    window.addEventListener(CART_UPDATED_EVENT, onBasket)
+    return () => window.removeEventListener(CART_UPDATED_EVENT, onBasket)
+  }, [variantId])
+
   const add = async (isSwitchConfirmed = false) => {
     setIsPending(true)
     setHasJustAdded(true)
@@ -86,6 +115,8 @@ export default function AddDishButton({
       : beginCartChange({ count: 1, total: price })
     let result: AddDishResult
     try {
+      // A new basket's cookie is set here, not in the add (#266).
+      await openBasket(countryCode)
       result = await addDishToBasket({
         variantId,
         restaurantId,
@@ -98,13 +129,14 @@ export default function AddDishButton({
       result = { status: "error", isBasketCleared: false }
     }
     setIsPending(false)
-    if (isSwitchConfirmed) notifyCartUpdated()
     if (result.status === "added") {
       confirm({ lineId: result.lineId, quantity: result.quantity })
       change?.settle()
-      notifyCartUpdated()
+      notifyCartUpdated(result.cart)
       return
     }
+    // A switch may have emptied the basket even though the add failed.
+    if (isSwitchConfirmed) notifyCartUpdated()
     change?.fail()
     if (result.status === "other_restaurant") {
       toast.warning(text.other_restaurant_title, {

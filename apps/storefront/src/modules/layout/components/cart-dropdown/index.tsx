@@ -8,7 +8,7 @@ import {
 } from "@headlessui/react"
 import { CUSTOMER_CART, formatDkk, type Locale } from "@dtc/i18n"
 import { readBasketCart } from "@lib/util/read-basket-cart"
-import { CART_UPDATED_EVENT } from "@lib/util/cart-events"
+import { basketAfter, CART_UPDATED_EVENT } from "@lib/util/cart-events"
 import { countBasketItems } from "@lib/util/basket"
 import { removedLines, withPending } from "@lib/util/pending-cart"
 import { usePendingCart } from "@lib/hooks/use-pending-cart"
@@ -73,15 +73,18 @@ const CartDropdown = ({
 
   useEffect(() => {
     let isInitialLoad = !hasServerCart
-    const load = () =>
-      track(readBasketCart, (cart) => {
-        if (isInitialLoad) {
-          // Don't auto-open the dropdown for items that were already in the cart.
-          itemRef.current = countBasketItems(cart)
-          isInitialLoad = false
-        }
-        setCartState(cart)
-      }).catch(() => {})
+    const load = (event?: Event) =>
+      track(
+        event ? basketAfter(event, readBasketCart) : readBasketCart,
+        (cart) => {
+          if (isInitialLoad) {
+            // Don't auto-open the dropdown for items that were already in the cart.
+            itemRef.current = countBasketItems(cart)
+            isInitialLoad = false
+          }
+          setCartState(cart)
+        },
+      ).catch(() => {})
 
     if (!hasServerCart) void load()
     window.addEventListener(CART_UPDATED_EVENT, load)

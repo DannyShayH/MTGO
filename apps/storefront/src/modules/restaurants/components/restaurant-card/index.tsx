@@ -86,6 +86,10 @@ export default function RestaurantCard({
           <h3 className="min-w-0 text-balance text-lg font-semibold leading-6 text-mtogo-text-primary">
             <LocalizedClientLink
               href={`/restaurants/${encodeURIComponent(restaurant.id)}${menuSearch}`}
+              // The menu page is dynamic (ADR-0012): a prefetch renders it, menu
+              // read included, and the click renders it again. Prefetching every
+              // card in view cost up to one render per Restaurant (#266).
+              prefetch={false}
               className="after:absolute after:inset-0 after:rounded-card focus-visible:outline-none"
               data-testid="restaurant-card-link"
             >

@@ -14,6 +14,8 @@ import {
   removeCartId,
   setCartId,
 } from "./cookies"
+import { settleBasketChange } from "./basket-cache"
+import { BASKET_CART_FIELDS } from "./cart-fields"
 import { listCartShippingMethods } from "./fulfillment"
 import { getRegion } from "./regions"
 import { explainBasketReview } from "./basket-review"
@@ -39,8 +41,7 @@ export async function retrieveCart(
   options?: { fresh?: boolean },
 ) {
   const id = cartId || (await getCartId())
-  fields ??=
-    "*items, *region, *items.product, *items.variant, *items.thumbnail, *items.metadata, +items.total, *promotions, +shipping_methods.name"
+  fields ??= BASKET_CART_FIELDS
 
   if (!id) {
     return null
@@ -87,16 +88,14 @@ export async function getOrSetCart(countryCode: string) {
     )
     cart = cartResp.cart
 
+    // In a server action, setting the cookie renders the page; the menu opens
+    // the basket through `/[countryCode]/cart/open` first (#266).
     await setCartId(cart.id)
-
-    const cartCacheTag = await getCacheTag("carts")
-    revalidateTag(cartCacheTag, { expire: 0 })
   }
 
   if (cart && cart?.region_id !== region.id) {
+    // The caller settles the basket change (`settleBasketChange`, #266).
     await sdk.store.cart.update(cart.id, { region_id: region.id }, {}, headers)
-    const cartCacheTag = await getCacheTag("carts")
-    revalidateTag(cartCacheTag, { expire: 0 })
   }
 
   return cart
@@ -160,20 +159,21 @@ export async function addToCart({
       {},
       headers,
     )
-    .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag, { expire: 0 })
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag, { expire: 0 })
-    })
+    // The header basket reads the basket again; no page render (#266).
+    .then(() => settleBasketChange())
     .catch(medusaError)
 }
 
-/** Expires the cached basket after a change to its lines. */
+/** Expires the cached basket after a checkout step, rendering the page. */
 async function expireBasket() {
   revalidateTag(await getCacheTag("carts"), { expire: 0 })
 }
+
+/**
+ * A basket line change: the basket as it is now, for the header basket and the
+ * phone basket bar (null when the backend did not send it), or the refusal.
+ */
+export type BasketChange = CartRefusal | { cart: HttpTypes.StoreCart | null }
 
 /**
  * Sets a basket line's quantity. A refusal is returned, not thrown, so the
@@ -182,25 +182,30 @@ async function expireBasket() {
 export async function updateLineItem({
   lineId,
   quantity,
+  isPageRefreshed,
 }: {
   lineId: string
   quantity: number
-}): Promise<CartRefusal | undefined> {
+  /** Only the basket page renders again (`basketChangeRefreshesPage`, #266). */
+  isPageRefreshed?: boolean
+}): Promise<BasketChange> {
   const cartId = await getCartId()
   if (!lineId || !cartId) return { error: { code: "order_not_placed" } }
 
+  let cart: HttpTypes.StoreCart
   try {
-    await sdk.store.cart.updateLineItem(
+    ;({ cart } = await sdk.store.cart.updateLineItem(
       cartId,
       lineId,
       { quantity },
-      {},
+      { fields: BASKET_CART_FIELDS },
       await getAuthHeaders(),
-    )
+    ))
   } catch (error) {
     return refusalOf(error, "order_not_placed")
   }
-  await expireBasket()
+  await settleBasketChange({ isPageRefreshed })
+  return { cart }
 }
 
 /**
@@ -210,21 +215,25 @@ export async function updateLineItem({
  */
 export async function deleteLineItem(
   lineId: string,
-): Promise<CartRefusal | undefined> {
+  /** Only the basket page renders again (`basketChangeRefreshesPage`, #266). */
+  options: { isPageRefreshed?: boolean } = {},
+): Promise<BasketChange> {
   const cartId = await getCartId()
   if (!lineId || !cartId) return { error: { code: "line_not_removed" } }
 
+  let cart: HttpTypes.StoreCart | undefined
   try {
-    await sdk.store.cart.deleteLineItem(
+    ;({ parent: cart } = await sdk.store.cart.deleteLineItem(
       cartId,
       lineId,
-      {},
+      { fields: BASKET_CART_FIELDS },
       await getAuthHeaders(),
-    )
+    ))
   } catch (error) {
     return refusalOf(error, "line_not_removed")
   }
-  await expireBasket()
+  await settleBasketChange(options)
+  return { cart: cart ?? null }
 }
 
 export async function setShippingMethod({
@@ -476,23 +485,4 @@ export async function updateRegion(countryCode: string, currentPath: string) {
   revalidateTag(productsCacheTag, { expire: 0 })
 
   redirect(`/${countryCode}${currentPath}`)
-}
-
-export async function listCartOptions() {
-  const cartId = await getCartId()
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
-  const next = {
-    ...(await getCacheOptions("shippingOptions")),
-  }
-
-  return await sdk.client.fetch<{
-    shipping_options: HttpTypes.StoreCartShippingOption[]
-  }>("/store/shipping-options", {
-    query: { cart_id: cartId },
-    next,
-    headers,
-    cache: "force-cache",
-  })
 }

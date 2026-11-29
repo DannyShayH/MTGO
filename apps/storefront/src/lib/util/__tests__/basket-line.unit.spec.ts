@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { confirmLine, initialLineState, withLineProp } from "../basket-line.ts"
+import {
+  confirmLine,
+  initialLineState,
+  takeBasketLine,
+  withLineProp,
+} from "../basket-line.ts"
 
 const added = { lineId: "line_1", quantity: 1 }
 
@@ -72,5 +77,38 @@ describe("a dish's basket line on the menu (#203)", () => {
       { lineId: removed.lineId, quantity: removed.quantity },
       { lineId: null, quantity: 0 },
     )
+  })
+})
+
+// #266: a basket change no longer renders the menu again, so the dish's line
+// comes from the basket that every change answers with.
+describe("a dish's line from the basket after a change anywhere (#266)", () => {
+  const eleven = { lineId: "line_1", quantity: 11 }
+
+  it("EP: emptying the basket in the header basket brings back the pill", () => {
+    // The dish was added and stepped up on the menu; the page never caught up.
+    const stepped = confirmLine(initialLineState(null), eleven)
+    const emptied = takeBasketLine(stepped, null)
+    assert.deepEqual(
+      { lineId: emptied.lineId, quantity: emptied.quantity },
+      { lineId: null, quantity: 0 },
+    )
+  })
+
+  it("EP: a quantity changed on the basket page reaches the menu", () => {
+    const shown = initialLineState(eleven)
+    const changed = takeBasketLine(shown, { lineId: "line_1", quantity: 4 })
+    assert.equal(changed.quantity, 4)
+  })
+
+  it("EP: the old page line does not undo the basket's line", () => {
+    const emptied = takeBasketLine(initialLineState(eleven), null)
+    // The menu page still passes the line it rendered with.
+    assert.equal(withLineProp(emptied, eleven), emptied)
+  })
+
+  it("BVA: the same line as shown is no change", () => {
+    const shown = confirmLine(initialLineState(null), eleven)
+    assert.equal(takeBasketLine(shown, { ...eleven }), shown)
   })
 })

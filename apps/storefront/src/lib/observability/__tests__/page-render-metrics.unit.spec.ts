@@ -65,6 +65,9 @@ describe("storefront page render metrics HTTP boundary", () => {
       }
       const status = Number(req.headers["test-status"] || 200)
       const delay = Number(req.headers["test-delay"] || 0)
+      // Next.js marks a server action whose answer carries a page render.
+      const revalidated = req.headers["test-action-revalidated"]
+      if (revalidated) res.setHeader("x-action-revalidated", revalidated)
       setTimeout(() => res.writeHead(status).end("page"), delay)
     })
     appPort = await listen(app)
@@ -125,8 +128,19 @@ describe("storefront page render metrics HTTP boundary", () => {
     },
     {
       kind: "action",
-      init: { method: "POST", headers: { "next-action": "abc" } },
-      reason: "EP: a basket action re-renders the page",
+      init: {
+        method: "POST",
+        headers: { "next-action": "abc", "test-action-revalidated": "1" },
+      },
+      reason: "EP: a basket action that re-renders the page",
+    },
+    {
+      kind: "action",
+      init: {
+        method: "POST",
+        headers: { "next-action": "abc", "test-action-revalidated": "2" },
+      },
+      reason: "EP: an action that refreshes only the dynamic data",
     },
   ])
     it(`${reason} is a ${kind} render`, async () => {
@@ -135,6 +149,16 @@ describe("storefront page render metrics HTTP boundary", () => {
       for (const other of KINDS)
         assert.equal(countOf(metrics, other), other === kind ? 1 : 0)
     })
+
+  // #266: a basket change on the menu answers without rendering the page.
+  it("EP: does not observe an action that answers without a page render", async () => {
+    await visit("/dk/restaurants/res_1", {
+      method: "POST",
+      headers: { "next-action": "abc" },
+    })
+    const metrics = await scrape()
+    for (const kind of KINDS) assert.equal(countOf(metrics, kind), 0)
+  })
 
   for (const path of [
     "/dk/restaurants",

@@ -5,6 +5,7 @@ import { retrieveCustomer } from "@lib/data/current-customer"
 import { getCustomerLocale } from "@lib/data/customer-locale"
 import { restaurantIdOfCart } from "@lib/util/basket"
 import CartTemplate from "@modules/cart/templates"
+import RefreshRestoredPage from "@modules/common/components/refresh-restored-page"
 import { Metadata } from "next"
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -24,11 +25,15 @@ export default async function Cart() {
   ])
 
   return (
-    <CartTemplate
-      cart={cart}
-      customer={customer}
-      locale={locale}
-      dishes={dishes}
-    />
+    <>
+      {/* Back and Forward could bring back an older basket (#266). */}
+      <RefreshRestoredPage />
+      <CartTemplate
+        cart={cart}
+        customer={customer}
+        locale={locale}
+        dishes={dishes}
+      />
+    </>
   )
 }

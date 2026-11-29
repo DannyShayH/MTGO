@@ -3,7 +3,7 @@
 import { CUSTOMER_CART, formatDkk, type Locale } from "@dtc/i18n"
 import { readBasketCart } from "@lib/util/read-basket-cart"
 import { countBasketItems } from "@lib/util/basket"
-import { CART_UPDATED_EVENT } from "@lib/util/cart-events"
+import { basketAfter, CART_UPDATED_EVENT } from "@lib/util/cart-events"
 import { withPending } from "@lib/util/pending-cart"
 import { usePendingCart } from "@lib/hooks/use-pending-cart"
 import { ShoppingCart } from "@medusajs/icons"
@@ -32,8 +32,8 @@ export default function BasketBar({
   const summary = withPending(loaded, pending)
 
   useEffect(() => {
-    const load = () =>
-      track(readBasketCart, (cart) =>
+    const load = (event: Event) =>
+      track(basketAfter(event, readBasketCart), (cart) =>
         setLoaded({
           count: countBasketItems(cart),
           total: Number(cart?.total ?? 0),

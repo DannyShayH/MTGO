@@ -3,13 +3,21 @@
 import { httpStatus } from "@dtc/logging"
 import { sdk } from "@lib/config"
 import { logUpstreamFailure } from "@lib/logger"
-import { getAuthHeaders, getCacheTag } from "./cookies"
+import { getAuthHeaders } from "./cookies"
+import { settleBasketChange } from "./basket-cache"
 import { getOrSetCart, retrieveCart } from "./cart"
-import { revalidateTag } from "next/cache"
 import { BASKET_RESTAURANT_METADATA_KEY } from "@lib/util/basket"
+import type { HttpTypes } from "@medusajs/types"
+import { BASKET_CART_FIELDS } from "./cart-fields"
 
 export type AddDishResult =
-  | { status: "added"; lineId: string; quantity: number }
+  | {
+      status: "added"
+      lineId: string
+      quantity: number
+      /** The basket after the add, so the basket displays need no read (#266). */
+      cart: HttpTypes.StoreCart
+    }
   | { status: "other_restaurant" }
   | { status: "unavailable" }
   | { status: "error"; isBasketCleared: boolean }
@@ -65,12 +73,17 @@ export async function addDishToBasket({
           [BASKET_RESTAURANT_METADATA_KEY]: restaurantId,
         },
       },
-      {},
+      { fields: BASKET_CART_FIELDS },
       headers,
     )
     const line = updated.items?.find((item) => item.variant_id === variantId)
     return line
-      ? { status: "added", lineId: line.id, quantity: line.quantity }
+      ? {
+          status: "added",
+          lineId: line.id,
+          quantity: line.quantity,
+          cart: updated,
+        }
       : { status: "error", isBasketCleared: isCleared }
   } catch (error) {
     const code = codeOf(error)
@@ -80,7 +93,8 @@ export async function addDishToBasket({
     if (code === "basket_not_a_dish") return { status: "unavailable" }
     return { status: "error", isBasketCleared: isCleared }
   } finally {
-    // The basket may have changed even when the add failed.
-    revalidateTag(await getCacheTag("carts"), { expire: 0 })
+    // The basket may have changed even when the add failed. The menu keeps
+    // its own basket state, so the page is not rendered again (#266).
+    await settleBasketChange()
   }
 }

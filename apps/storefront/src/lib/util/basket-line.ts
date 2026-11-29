@@ -53,3 +53,24 @@ export const confirmLine = (
   quantity: next.quantity,
   isAhead: true,
 })
+
+/**
+ * The dish's line in the basket after a change made anywhere: on the menu,
+ * in the header basket, on the basket page or by a switch of Restaurant
+ * (#266). A basket change no longer renders the menu again, so this, not the
+ * page's `line`, keeps the control right. The basket comes from the server
+ * after the latest change, so it is taken as it is; the page's older `line`
+ * is then ignored until the page itself changes it.
+ */
+export const takeBasketLine = (
+  state: LineState,
+  line: BasketLine | null,
+): LineState =>
+  sameLine(state, line)
+    ? state
+    : {
+        seen: state.seen,
+        lineId: line?.quantity ? line.lineId : null,
+        quantity: line?.quantity ?? 0,
+        isAhead: true,
+      }

@@ -1,3 +1,4 @@
+import type { HttpTypes } from "@medusajs/types"
 import type { CartChange, CartDelta } from "./pending-cart"
 
 export const CART_UPDATED_EVENT = "medusa:cart-updated"
@@ -5,10 +6,36 @@ export const CART_UPDATED_EVENT = "medusa:cart-updated"
 /** A basket change shown at the tap, before the cart read that holds it (#203). */
 export const CART_CHANGE_EVENT = "mtogo:cart-change"
 
-/** Lets client-loaded cart UI refresh after a mutation on statically rendered pages. */
-export const notifyCartUpdated = () => {
-  window.dispatchEvent(new Event(CART_UPDATED_EVENT))
+let basketVersion = 0
+
+/** Counts the basket changes made in this tab, for `RefreshRestoredPage` (#266). */
+export const currentBasketVersion = () => basketVersion
+
+/**
+ * Lets client-loaded cart UI refresh after a mutation on statically rendered
+ * pages. A basket action that answered with the basket passes it on, so the
+ * listeners show it without reading the cart again (#266).
+ */
+export const notifyCartUpdated = (cart?: HttpTypes.StoreCart | null) => {
+  basketVersion++
+  window.dispatchEvent(
+    new CustomEvent<CartUpdated>(CART_UPDATED_EVENT, {
+      detail: { cart: cart ?? undefined },
+    }),
+  )
 }
+
+type CartUpdated = { cart?: HttpTypes.StoreCart }
+
+/**
+ * The basket after a change: the one the action answered with, or a read of
+ * it when the event came without one.
+ */
+export const basketAfter =
+  (event: Event, read: () => Promise<HttpTypes.StoreCart | null>) => () => {
+    const cart = (event as CustomEvent<CartUpdated>).detail?.cart
+    return cart ? Promise.resolve(cart) : read()
+  }
 
 const announce = (change: CartChange) =>
   window.dispatchEvent(new CustomEvent(CART_CHANGE_EVENT, { detail: change }))

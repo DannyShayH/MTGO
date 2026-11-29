@@ -5,8 +5,10 @@
  *
  * A change begins at the tap, settles when the server confirmed it and fails
  * otherwise (taking its count back). A settled change stays counted until a
- * cart read that started after it settled comes back: an earlier read may not
- * hold it yet, and dropping it then would make the count jump back and forth.
+ * cart read that started after it began comes back. Next.js sends server
+ * actions one at a time, in order, and the cart read is one of them, so such a
+ * read ran after the change and holds it (#266). A read that comes back before
+ * the change settled may not hold it, so the change keeps counting.
  */
 export type CartDelta = { count: number; total: number }
 
@@ -25,6 +27,8 @@ type Pending = {
   id: string
   delta: CartDelta
   removesLine?: string
+  /** The clock when the change began; reads started later hold it. */
+  begunAt: number
   settledAt: number | null
 }
 
@@ -36,19 +40,22 @@ export function applyCartChange(
   state: PendingCart,
   change: CartChange,
 ): PendingCart {
-  if (change.type === "begin")
+  if (change.type === "begin") {
+    const clock = state.clock + 1
     return {
-      ...state,
+      clock,
       changes: [
         ...state.changes,
         {
           id: change.id,
           delta: change.delta,
           removesLine: change.removesLine,
+          begunAt: clock,
           settledAt: null,
         },
       ],
     }
+  }
   if (!state.changes.some(({ id }) => id === change.id)) return state
   if (change.type === "fail")
     return {
@@ -67,10 +74,10 @@ export function applyCartChange(
 /** Taken when a cart read starts; pass it to `cartLoaded` when it returns. */
 export const loadToken = (state: PendingCart) => state.clock
 
-/** A cart read came back: changes settled before it started are in it. */
+/** A cart read came back: settled changes that began before it are in it. */
 export function cartLoaded(state: PendingCart, token: number): PendingCart {
   const changes = state.changes.filter(
-    ({ settledAt }) => settledAt === null || settledAt > token,
+    ({ begunAt, settledAt }) => settledAt === null || begunAt > token,
   )
   return changes.length === state.changes.length ? state : { ...state, changes }
 }

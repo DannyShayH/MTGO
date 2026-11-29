@@ -2,11 +2,13 @@
 
 import { CUSTOMER_MENU_TEXT, cartRefusalToast, type Locale } from "@dtc/i18n"
 import { deleteLineItem, updateLineItem } from "@lib/data/cart"
+import { basketChangeRefreshesPage } from "@lib/util/basket-refresh"
 import { beginCartChange, notifyCartUpdated } from "@lib/util/cart-events"
 import { Minus, Plus, Trash } from "@medusajs/icons"
 import { toast } from "@medusajs/ui"
 import { clx } from "@modules/common/components/ui"
-import { useState } from "react"
+import { usePathname } from "next/navigation"
+import { useRef, useState } from "react"
 
 export const MAX_DISH_QUANTITY = 99
 
@@ -49,11 +51,18 @@ export default function BasketStepper({
 }) {
   const text = CUSTOMER_MENU_TEXT[locale]
   const label = (key: string) => text[key].replace("{dish}", dishName)
+  // Only the basket page shows the basket from its server render (#266).
+  const isPageRefreshed = basketChangeRefreshesPage(usePathname())
   const [shown, setShown] = useState(quantity)
   const [saved, setSaved] = useState(quantity)
+  // Taps still on their way. Until the last one is answered, a quantity from
+  // an earlier tap (or the basket page's render of it) must not replace the
+  // count the Customer tapped to, or it would tick back and forth.
+  const [tapsOnTheirWay, setTapsOnTheirWay] = useState(0)
+  const lastTap = useRef<number | null>(null)
   if (saved !== quantity) {
     setSaved(quantity)
-    setShown(quantity)
+    if (tapsOnTheirWay === 0) setShown(quantity)
   }
 
   const isAdding = lineId === null
@@ -61,24 +70,32 @@ export default function BasketStepper({
     if (!lineId) return
     const step = next - shown
     setShown(next)
+    lastTap.current = next
+    setTapsOnTheirWay((count) => count + 1)
     const pending = beginCartChange(
       { count: step, total: step * unitPrice },
       // At zero the line goes, so the basket hides it at the tap (#252).
       { removesLine: next === 0 ? lineId : undefined },
     )
-    const refused = await (
+    const result = await (
       next === 0
-        ? deleteLineItem(lineId)
-        : updateLineItem({ lineId, quantity: next })
+        ? deleteLineItem(lineId, { isPageRefreshed })
+        : updateLineItem({ lineId, quantity: next, isPageRefreshed })
     ).catch(() => ({ error: { code: "order_not_placed" as const } }))
-    if (!refused) {
-      onSettled?.(next)
+    setTapsOnTheirWay((count) => count - 1)
+    if (!("error" in result)) {
+      // Only the last tap's quantity is the one to keep.
+      if (lastTap.current === next) onSettled?.(next)
       pending.settle()
-      notifyCartUpdated()
+      notifyCartUpdated(result.cart)
       return
     }
+    const refused = result
     pending.fail()
     setShown(saved)
+    // The basket may have changed elsewhere (a line removed in the header
+    // basket, another tab), so every basket display reads it again (#266).
+    notifyCartUpdated()
     // A basket held by another change says so; anything else keeps the
     // stepper's own explanation (#252).
     const { title, description } =

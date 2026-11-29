@@ -27,8 +27,9 @@ const KINDS: RenderKind[] = ["document", "navigation", "prefetch", "action"]
 
 /**
  * A full page load, a client-side navigation (React Server Components
- * payload), a link prefetch, or a server action (basket changes) that
- * answers with a fresh render of the page. Anything else is not observed.
+ * payload), a link prefetch, or a server action (basket changes); an action
+ * is observed only when it answers with a fresh render of the page. Anything
+ * else is not observed.
  */
 function kindOf(request: IncomingMessage): RenderKind | undefined {
   if (request.method === "POST")
@@ -37,6 +38,9 @@ function kindOf(request: IncomingMessage): RenderKind | undefined {
   if (request.headers["next-router-prefetch"]) return "prefetch"
   return request.headers.rsc ? "navigation" : "document"
 }
+
+/** Set by Next.js on a server action's answer that carries a page render. */
+const ACTION_REVALIDATED_HEADER = "x-action-revalidated"
 
 /** Same buckets as the backend route histogram, so the panels compare. */
 const DURATION_BUCKETS_SECONDS = [
@@ -102,6 +106,10 @@ export function startPageRenderMetrics({
       if (isStopped || !response.writableFinished) return
       // A redirect, such as the region middleware's, renders no page.
       if (response.statusCode >= 300 && response.statusCode < 400) return
+      // Next.js renders the page in an action's answer only when the action
+      // revalidated it, and then says so in this header (#266).
+      if (kind === "action" && !response.hasHeader(ACTION_REVALIDATED_HEADER))
+        return
       duration.observe(
         { route: page.route, kind },
         Number(process.hrtime.bigint() - startedAt) / 1e9,
