@@ -17,6 +17,7 @@ import {
   DELIVERY_CONTACT_ATTEMPT_ERROR_CODES,
   DELIVERY_CONTACT_ATTEMPT_ERRORS,
   isDeliveryContactAttemptErrorCode,
+  formatBonusPoints,
 } from "../delivery-agent.ts"
 
 test("Danish and English have the same Delivery agent texts, none of them blank", () => {
@@ -114,4 +115,17 @@ test("only known arrival and contact-attempt refusal codes are recognised", () =
     false,
   )
   assert.equal(isDeliveryContactAttemptErrorCode(undefined), false)
+})
+
+test("Bonus points show two decimals in the reader's language, from the exact string", () => {
+  assert.equal(formatBonusPoints("83.6", "da"), "83,60")
+  assert.equal(formatBonusPoints("83.6", "en"), "83.60")
+  assert.equal(formatBonusPoints("1697530.848", "da"), "1.697.530,85")
+  assert.equal(formatBonusPoints("1697530.848", "en"), "1,697,530.85")
+  assert.equal(formatBonusPoints("76", "da"), "76,00")
+  // Beyond float precision: formatted from the decimal string, not a number.
+  assert.equal(
+    formatBonusPoints("9007199254740993.125", "en"),
+    "9,007,199,254,740,993.13",
+  )
 })

@@ -3,6 +3,7 @@ import {
   calculateBonusAwards,
   calculateBonusFunding,
   calculateBonusPoints,
+  calculateFinalizedDeliveryAmount,
   latestMonthDueForFinalization,
   monthsFrom,
 } from "../calculation"
@@ -426,6 +427,14 @@ describe("Bonus awards for a month", () => {
   ])("$reason", ({ pool, deliveries, expected }) => {
     expect(calculateBonusAwards(pool, deliveries)).toMatchObject(expected)
   })
+
+  it("keeps with each award exactly the deliveries it counts, so the count never differs from them", () => {
+    const counted = delivered("agent_a", "50")
+    const refunded = delivered("agent_a", "30", true)
+    const [award] = calculateBonusAwards("100", [counted, refunded]).awards
+    expect(award.deliveries).toEqual([counted])
+    expect(award.delivery_count).toBe(award.deliveries.length)
+  })
 })
 
 describe("the latest month due for finalization", () => {
@@ -487,5 +496,24 @@ describe("the months to finalize", () => {
     },
   ])("$reason", ({ from, to, expected }) => {
     expect(monthsFrom(from, to)).toEqual(expected)
+  })
+})
+
+describe("a finalized delivery's amount", () => {
+  it("is its points at the month's stored DKK per point, rounded down to DKK 0.01", () => {
+    // A DKK 100.00 pool over 300 points: 0.3333… per point.
+    expect(
+      calculateFinalizedDeliveryAmount("0.33333333333333333333", "100"),
+    ).toBe("33.33")
+    expect(
+      calculateFinalizedDeliveryAmount("0.33333333333333333333", "300"),
+    ).toBe("99.99")
+    expect(calculateFinalizedDeliveryAmount("0.0074", "200")).toBe("1.48")
+  })
+
+  it("is DKK 0.00 below one øre and none without a pool or points", () => {
+    expect(calculateFinalizedDeliveryAmount("0.00001", "1")).toBe("0")
+    expect(calculateFinalizedDeliveryAmount(null, "76")).toBeNull()
+    expect(calculateFinalizedDeliveryAmount("0.5", "0")).toBeNull()
   })
 })

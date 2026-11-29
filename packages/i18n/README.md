@@ -106,4 +106,6 @@ timestamp; it is intentionally separate from the later paid-Order model.
 `DELIVERY_AGENT_TEXT` includes the bilingual provisional Bonus points page,
 its calculation reasons and the empty, failed and unavailable states (#236),
 and the month-so-far estimate, delivery count, per-delivery amount and "no
-Bonus pool so far" texts (#237).
+Bonus pool so far" texts (#237). `formatBonusPoints` shows exact Bonus points
+with two decimals in the reader's language, formatted from the decimal string
+(#240).

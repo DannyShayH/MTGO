@@ -558,7 +558,8 @@ only the Restaurant Finance module's journal entries whose original month is
 the current month: commission, negative commission (reversals) and
 MTOGO-funded food credits (compensation). Service fees, Customer-funded food
 credits and refund obligations are never read, so a refund reduces funding
-only through the commission reversal it causes. The carried loss stays zero until issue #239.
+only through the commission reversal it causes. Once last month is finalized, its Carried loss out and
+the facts recorded since its cut-off count here (#239).
 The month's facts are read by `src/workflows/agent-bonus/month-facts.ts`,
 which the monthly finalization in the [Agent Bonus module](../agent-bonus/README.md)
 (#238) shares. The rules live in `src/workflows/agent-bonus/calculation.ts`
@@ -570,6 +571,24 @@ to a few øre less than the estimate. MTOGO retains what rounding leaves. `pool`
 zero or negative; `estimate` is null then or when the agent has no points, and
 every `amount` is null. Other agents' points and the funding inputs are never
 returned.
+
+The same response carries the agent's finalized months (#240) in `finalized`,
+newest first: the agent's latest twelve months with a stored Bonus award, read
+from the [Agent Bonus module](../agent-bonus/README.md). Each shows `status`
+`finalized`, `finalized_at`, `pool` (`none` when the month had no pool) and the
+stored `award` (`amount`, rounded down to DKK 0.01 and possibly `"0"`,
+`points` and `delivery_count`), and explains each delivery as above. Its
+deliveries are exactly the ones the award counts, as finalization stored them
+(`delivery_count` of them), priced at the month's stored DKK per point,
+rounded down, so neither the explanation nor its count changes after
+finalization, whatever delivery or Feedback facts change later. A month
+finalized before its deliveries were stored is scored again with only the
+Feedback recorded before its cut-off. `final_total` is
+the sum of the agent's final awards for months of the current Copenhagen
+calendar year: a month counts in the year it was earned, so December's award,
+finalized on 8 January, belongs to December's year. Provisional amounts never
+enter it. An agent whose access ended keeps the stored award but is refused the
+read.
 
 **Actor:** authorized Delivery agent. No request parameters are required.
 
@@ -596,7 +615,32 @@ returned.
       },
       "amount": "1.58"
     }
-  ]
+  ],
+  "finalized": [
+    {
+      "month": "2026-10",
+      "status": "finalized",
+      "finalized_at": "2026-11-08T00:05:01.000Z",
+      "pool": "funded",
+      "award": { "amount": "47.61", "points": "76", "delivery_count": 1 },
+      "deliveries": [
+        {
+          "id": "del_120",
+          "order_reference": 40,
+          "handover_at": "2026-10-14T18:32:00.000Z",
+          "picked_up_at": "2026-10-14T18:05:00.000Z",
+          "calculation": {
+            "food_value": "76",
+            "time_bonus": false,
+            "rating_bonus": false,
+            "points": "76"
+          },
+          "amount": "47.61"
+        }
+      ]
+    }
+  ],
+  "final_total": { "year": 2026, "amount": "47.61" }
 }
 ```
 

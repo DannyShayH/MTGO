@@ -30,6 +30,9 @@ export function calculateBonusPoints(
   }
 }
 
+/** One delivery's food value, multiplier flags and points, as agents see them. */
+export type BonusCalculation = ReturnType<typeof calculateBonusPoints>
+
 /** The bonus share of a positive funding balance (ADR-0010). */
 const POOL_RATE = "0.2"
 
@@ -116,6 +119,20 @@ export function calculateBonusAmount(
   return roundDown(MathBN.div(MathBN.mult(pool, points), allPoints))
 }
 
+/**
+ * A finalized delivery's amount (spec #53 §3): its points at the month's
+ * stored DKK per point, rounded down to DKK 0.01, so its explanation never
+ * changes. The award is authoritative; these may add up to a few øre less.
+ * A month without a pool stores no DKK per point and gives no amount.
+ */
+export function calculateFinalizedDeliveryAmount(
+  dkkPerPoint: string | null,
+  points: string,
+) {
+  if (dkkPerPoint === null || !MathBN.gt(points, 0)) return null
+  return roundDown(MathBN.mult(dkkPerPoint, points))
+}
+
 /** One delivered Order's points, as finalization shares them (spec #53 §2). */
 export type ScoredDelivery = {
   agent_id: string
@@ -135,22 +152,25 @@ export type ScoredDelivery = {
  * when that is DKK 0.00 or there is no pool. MTOGO retains the remainder.
  * The exact DKK per point is kept so per-delivery explanations never change.
  */
-export function calculateBonusAwards(
+export function calculateBonusAwards<Delivery extends ScoredDelivery>(
   pool: string | null,
-  deliveries: ScoredDelivery[],
+  deliveries: Delivery[],
 ) {
-  const byAgent = new Map<string, { points: string[]; count: number }>()
+  const byAgent = new Map<string, Delivery[]>()
   for (const delivery of deliveries) {
     if (delivery.fully_refunded) continue
-    const agent = byAgent.get(delivery.agent_id) ?? { points: [], count: 0 }
-    agent.points.push(delivery.points)
-    agent.count += 1
-    byAgent.set(delivery.agent_id, agent)
+    byAgent.set(delivery.agent_id, [
+      ...(byAgent.get(delivery.agent_id) ?? []),
+      delivery,
+    ])
   }
-  const agents = [...byAgent].map(([agent_id, { points, count }]) => ({
+  // Each award keeps the deliveries it counts, so its count and their
+  // stored explanation never differ.
+  const agents = [...byAgent].map(([agent_id, counted]) => ({
     agent_id,
-    points: sumPoints(points),
-    delivery_count: count,
+    points: sumPoints(counted.map(({ points }) => points)),
+    delivery_count: counted.length,
+    deliveries: counted,
   }))
   const allPoints = sumPoints(agents.map(({ points }) => points))
   const awards = agents.map((agent) => ({

@@ -36,6 +36,83 @@ export async function readPreviousBonusMonth(
     : null
 }
 
+/** The delivered work a Bonus explanation shows and scores. */
+export const DELIVERY_FIELDS = [
+  "id",
+  "order_id",
+  "order_reference",
+  "assigned_agent_id",
+  "picked_up_at",
+  "terminal_at",
+]
+
+/** A delivered Order's facts as `DELIVERY_FIELDS` reads them. */
+export type DeliveryFacts = {
+  id: string
+  order_id: string
+  order_reference: number
+  assigned_agent_id: string | null
+  picked_up_at: Date | string | null
+  terminal_at: Date | string | null
+}
+
+/**
+ * Scores delivered Orders (spec #53 §2) from their preserved food value,
+ * recorded pickup and the agent rating. Only Feedback recorded before a
+ * delivery's `recordedBefore` counts, when it has one: finalization's
+ * cut-off, which a finalized month's explanation reuses so its points never
+ * change. A delivery without a preserved basis or pickup has no calculation.
+ */
+export async function scoreDeliveries<Delivery extends DeliveryFacts>(
+  container: MedusaContainer,
+  deliveries: Delivery[],
+  recordedBefore: (delivery: Delivery) => Date | undefined,
+) {
+  const query = container.resolve(ContainerRegistrationKeys.QUERY)
+  const orderIds = deliveries.map((delivery) => delivery.order_id)
+  if (!orderIds.length) return []
+  const [{ data: operations }, { data: feedback }] = await Promise.all([
+    query.graph({
+      entity: "order_operation",
+      fields: ["order_id", "restaurant_id", "placed_at", "financial_basis"],
+      filters: { order_id: orderIds },
+    }),
+    query.graph({
+      entity: "feedback",
+      fields: ["order_id", "agent_id", "agent_rating", "created_at"],
+      filters: { order_id: orderIds },
+    }),
+  ])
+  const operationsByOrder = new Map(
+    operations.map((operation) => [operation.order_id, operation]),
+  )
+  const feedbackByOrderAndAgent = new Map(
+    feedback.map((entry) => [`${entry.order_id}:${entry.agent_id}`, entry]),
+  )
+  return deliveries.map((delivery) => {
+    const operation = operationsByOrder.get(delivery.order_id)
+    const basis =
+      operation && financialBasisView(operation.financial_basis, operation)
+    const entry = feedbackByOrderAndAgent.get(
+      `${delivery.order_id}:${delivery.assigned_agent_id}`,
+    )
+    const cutOff = recordedBefore(delivery)
+    const rating =
+      entry && (!cutOff || new Date(entry.created_at) < cutOff)
+        ? entry.agent_rating
+        : null
+    const calculation =
+      basis?.status === "preserved" && delivery.picked_up_at
+        ? calculateBonusPoints(
+            basis.food_value_including_vat,
+            delivery.picked_up_at,
+            rating,
+          )
+        : null
+    return { delivery, calculation }
+  })
+}
+
 const JOURNAL_FIELDS = [
   "kind",
   "commission",
@@ -73,40 +150,15 @@ export async function readBonusMonthFacts(
     recordedBefore ? { [field]: { $lt: recordedBefore } } : {}
   const { data: deliveries } = await query.graph({
     entity: "intended_delivery",
-    fields: [
-      "id",
-      "order_id",
-      "order_reference",
-      "assigned_agent_id",
-      "picked_up_at",
-      "terminal_at",
-    ],
+    fields: DELIVERY_FIELDS,
     filters: {
       terminal_outcome: "delivered",
       terminal_at: { $gte: period.starts_at, $lt: period.ends_at },
     },
     pagination: { order: { terminal_at: "DESC", id: "DESC" } },
   })
-  const orderIds = deliveries.map((delivery) => delivery.order_id)
-  /** Rows about the delivered Orders; none to look up without any. */
-  const readForDeliveredOrders = async <Row>(
-    read: (order_id: string[]) => Promise<{ data: Row[] }>,
-  ) => (orderIds.length ? (await read(orderIds)).data : [])
-  const [operations, feedback, entries] = await Promise.all([
-    readForDeliveredOrders((order_id) =>
-      query.graph({
-        entity: "order_operation",
-        fields: ["order_id", "restaurant_id", "placed_at", "financial_basis"],
-        filters: { order_id },
-      }),
-    ),
-    readForDeliveredOrders((order_id) =>
-      query.graph({
-        entity: "feedback",
-        fields: ["order_id", "agent_id", "agent_rating"],
-        filters: { order_id, ...recorded("created_at") },
-      }),
-    ),
+  const [scored, entries] = await Promise.all([
+    scoreDeliveries(container, deliveries, () => recordedBefore),
     // Funding reads only #52's journal (spec #53 §3).
     Promise.all([
       query.graph({
@@ -129,31 +181,6 @@ export async function readBonusMonthFacts(
         : { data: [] },
     ]).then(([own, late]) => [...own.data, ...late.data]),
   ])
-  const operationsByOrder = new Map(
-    operations.map((operation) => [operation.order_id, operation]),
-  )
-  const ratingsByOrderAndAgent = new Map(
-    feedback.map((entry) => [
-      `${entry.order_id}:${entry.agent_id}`,
-      entry.agent_rating,
-    ]),
-  )
-  const scored = deliveries.map((delivery) => {
-    const operation = operationsByOrder.get(delivery.order_id)
-    const basis =
-      operation && financialBasisView(operation.financial_basis, operation)
-    const calculation =
-      basis?.status === "preserved" && delivery.picked_up_at
-        ? calculateBonusPoints(
-            basis.food_value_including_vat,
-            delivery.picked_up_at,
-            ratingsByOrderAndAgent.get(
-              `${delivery.order_id}:${delivery.assigned_agent_id}`,
-            ) ?? null,
-          )
-        : null
-    return { delivery, calculation }
-  })
   const funding = calculateBonusFunding(
     entries.map((entry) => ({
       kind: entry.kind,

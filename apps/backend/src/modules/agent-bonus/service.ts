@@ -9,6 +9,7 @@ import {
 } from "@medusajs/framework/utils"
 import BonusMonth from "./models/bonus-month"
 import BonusAward from "./models/bonus-award"
+import BonusDelivery from "./models/bonus-delivery"
 
 /**
  * The #52 evidence that was incomplete at a month's cut-off (spec #53 §4):
@@ -17,6 +18,19 @@ import BonusAward from "./models/bonus-award"
  */
 export type BonusEvidenceWarning = {
   problems: { code: string; count: number }[]
+}
+
+/** One delivered Order an award counts, as finalization scored it. */
+export type FinalizedDelivery = {
+  delivery_id: string
+  order_reference: number
+  handover_at: Date
+  picked_up_at: Date
+  /** Exact decimal strings in DKK, or points. */
+  food_value: string
+  time_bonus: boolean
+  rating_bonus: boolean
+  points: string
 }
 
 /** Exact decimal strings in DKK, or points. */
@@ -35,11 +49,12 @@ export type MonthFinalization = {
   retained_remainder: string
   carried_loss_out: string
   evidence_warning: BonusEvidenceWarning | null
+  /** Each award's delivery count is the number of deliveries it counts. */
   awards: {
     agent_id: string
     points: string
-    delivery_count: number
     amount: string
+    deliveries: FinalizedDelivery[]
   }[]
 }
 
@@ -65,9 +80,11 @@ const refuse = async (): Promise<never> => {
 class AgentBonusModuleService extends MedusaService({
   BonusMonth,
   BonusAward,
+  BonusDelivery,
 }) {
   /**
-   * Stores a month and all its awards in one transaction, once. A month
+   * Stores a month, all its awards and the deliveries each counts in one
+   * transaction, once. A month
    * already finalized is returned unchanged, so a repeat or restart never
    * finalizes twice. When a concurrent run without the caller's lock stored
    * it first, the unique month refuses this insert and the stored month is
@@ -123,14 +140,26 @@ class AgentBonusModuleService extends MedusaService({
     )
     if (awards.length)
       await super.createBonusAwards(
-        awards.map((award) => ({
-          ...award,
+        awards.map(({ agent_id, points, amount, deliveries }) => ({
           month: month.month,
-          points: exact(award.points),
-          amount: exact(award.amount),
+          agent_id,
+          points: exact(points),
+          delivery_count: deliveries.length,
+          amount: exact(amount),
         })),
         context,
       )
+    const deliveries = awards.flatMap(({ agent_id, deliveries }) =>
+      deliveries.map((delivery) => ({
+        ...delivery,
+        month: month.month,
+        agent_id,
+        food_value: exact(delivery.food_value),
+        points: exact(delivery.points),
+      })),
+    )
+    if (deliveries.length)
+      await super.createBonusDeliveries(deliveries, context)
     return { outcome: "finalized" as const, month: created }
   }
 
@@ -155,6 +184,16 @@ class AgentBonusModuleService extends MedusaService({
     refuse as unknown as AgentBonusModuleService["softDeleteBonusAwards"]
   restoreBonusAwards =
     refuse as unknown as AgentBonusModuleService["restoreBonusAwards"]
+  createBonusDeliveries =
+    refuse as unknown as AgentBonusModuleService["createBonusDeliveries"]
+  updateBonusDeliveries =
+    refuse as unknown as AgentBonusModuleService["updateBonusDeliveries"]
+  deleteBonusDeliveries =
+    refuse as unknown as AgentBonusModuleService["deleteBonusDeliveries"]
+  softDeleteBonusDeliveries =
+    refuse as unknown as AgentBonusModuleService["softDeleteBonusDeliveries"]
+  restoreBonusDeliveries =
+    refuse as unknown as AgentBonusModuleService["restoreBonusDeliveries"]
 }
 
 export default AgentBonusModuleService

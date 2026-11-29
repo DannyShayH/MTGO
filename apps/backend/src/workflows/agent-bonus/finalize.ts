@@ -95,15 +95,23 @@ async function finalizeBonusMonth(
         cutOffAt,
         deliveries.map(({ delivery }) => delivery.order_id),
       )
-      const sharing = calculateBonusAwards(
+      const { awards, ...sharing } = calculateBonusAwards(
         funding.pool,
         deliveries.flatMap(({ delivery, calculation }) =>
-          calculation && delivery.assigned_agent_id
+          calculation && delivery.assigned_agent_id && delivery.picked_up_at
             ? {
                 agent_id: delivery.assigned_agent_id,
                 points: calculation.points,
                 // Nothing refunds a delivered Order yet (#49, #52).
                 fully_refunded: false,
+                counted: {
+                  delivery_id: delivery.id,
+                  order_reference: delivery.order_reference,
+                  // A delivered Order always has its handover time.
+                  handover_at: new Date(delivery.terminal_at as Date | string),
+                  picked_up_at: new Date(delivery.picked_up_at),
+                  ...calculation,
+                },
               }
             : [],
         ),
@@ -120,6 +128,14 @@ async function finalizeBonusMonth(
         carried_loss_out: funding.carried_loss_out,
         evidence_warning: evidenceWarning,
         ...sharing,
+        // Each award stores the deliveries it counts, so their explanation
+        // never changes (spec #53 §5).
+        awards: awards.map(({ agent_id, points, amount, deliveries }) => ({
+          agent_id,
+          points,
+          amount,
+          deliveries: deliveries.map(({ counted }) => counted),
+        })),
       })
       return finalizedMonth(result.outcome, result.month)
     },

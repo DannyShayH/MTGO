@@ -132,6 +132,7 @@ export {
   DELIVERY_CONTACT_ATTEMPT_ERRORS,
   isDeliveryContactAttemptErrorCode,
   type DeliveryContactAttemptErrorCode,
+  formatBonusPoints,
 } from "./delivery-agent.ts"
 export {
   CUSTOMER_FEEDBACK_TEXT,

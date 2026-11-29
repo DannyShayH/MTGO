@@ -213,6 +213,18 @@ medusaIntegrationTestRunner({
       const [record] = await bonus().listBonusMonths({ month })
       return record
     }
+    let countedDeliveries = 0
+    /** A delivered Order an award counts, as finalization stores it. */
+    const counted = (points: string) => ({
+      delivery_id: `idel_counted_${++countedDeliveries}`,
+      order_reference: countedDeliveries,
+      handover_at: new Date("2026-01-15T18:30:00Z"),
+      picked_up_at: new Date("2026-01-15T18:00:00Z"),
+      food_value: points,
+      time_bonus: false,
+      rating_bonus: false,
+      points,
+    })
     const storedAwards = async (month: string) =>
       (await bonus().listBonusAwards({ month })).map((award) => ({
         agent_id: award.agent_id,
@@ -644,7 +656,7 @@ medusaIntegrationTestRunner({
       expect(await storedAwards(month)).toEqual(before)
 
       // Not even a direct database write changes or removes them.
-      for (const table of ["bonus_month", "bonus_award"]) {
+      for (const table of ["bonus_month", "bonus_award", "bonus_delivery"]) {
         await expect(
           dbConnection.raw(`update "${table}" set deleted_at = now()`),
         ).rejects.toThrow(/bonus_month_finalized/)
@@ -653,6 +665,296 @@ medusaIntegrationTestRunner({
         ).rejects.toThrow(/bonus_month_finalized/)
       }
       expect(await storedAwards(month)).toEqual(before)
+    })
+
+    describe("GET /partner/delivery-agent/bonus finalized months", () => {
+      /** The agent's Bonus read with the `agent_bonus` flag on, at `at`; signed out without one. */
+      const readBonus = (agent: Agent | null, at: Date) =>
+        atClock(at, async () => {
+          const flags = getContainer().resolve<FlagRouter>(
+            ContainerRegistrationKeys.FEATURE_FLAG_ROUTER,
+          )
+          flags.setFlag("agent_bonus", true)
+          try {
+            // Signed at the clock's time, so the token is valid then.
+            return await api.get("/partner/delivery-agent/bonus", {
+              headers: agent ? { authorization: tokenFor(agent.id) } : {},
+              validateStatus: () => true,
+            })
+          } finally {
+            flags.setFlag("agent_bonus", false)
+          }
+        })
+
+      it("shows a finalized award without approximation and each delivery's amount from the stored rate, unchanged by later Feedback and funding", async () => {
+        const month = copenhagenMonthOf(new Date())
+        const eighth = eighthAfter(month)
+        const rated = await agentFor()
+        const other = await agentFor()
+        await rate(await handOver(rated), rated, 5)
+        const otherOrder = await handOver(other)
+        // Commission DKK 500.00: pool 100, shared 52.38 and 47.61.
+        await recordFact(month, {
+          kind: "delivered_order",
+          commission: "490.88",
+        })
+        await finalize(eighth)
+        // After the cut-off: a 5-star rating and more commission for the
+        // finalized month. Neither changes what was decided.
+        await atClock(new Date(eighth.getTime() + 5 * 60 * 1000), async () => {
+          await rate(otherOrder, other, 5)
+          await recordFact(month, {
+            kind: "delivered_order",
+            commission: "5000",
+          })
+        })
+        // Nor does a delivery handed over in the finalized month after its
+        // cut-off: the explanation is the one stored, matching the award's
+        // count, where scoring live facts would show two deliveries.
+        await handOver(other)
+
+        const later = new Date(eighth.getTime() + 60 * 60 * 1000)
+        const response = await readBonus(other, later)
+        expect(response.status).toBe(200)
+        // The current month is still provisional and separate.
+        expect(response.data).toMatchObject({
+          month: monthAfter(month),
+          status: "provisional",
+        })
+        expect(response.data.finalized).toEqual([
+          {
+            month,
+            status: "finalized",
+            finalized_at: expect.any(String),
+            pool: "funded",
+            award: {
+              amount: "47.61",
+              points: expect.stringMatching(/^(76|95)$/),
+              delivery_count: 1,
+            },
+            deliveries: [
+              expect.objectContaining({
+                calculation: expect.objectContaining({
+                  food_value: "76",
+                  rating_bonus: false,
+                }),
+                amount: "47.61",
+              }),
+            ],
+          },
+        ])
+        // The rating recorded after the cut-off changed neither the stored
+        // points nor their explanation.
+        const [{ award, deliveries }] = response.data.finalized
+        expect(deliveries[0].calculation.points).toBe(award.points)
+        expect((await readBonus(rated, later)).data.finalized[0]).toMatchObject(
+          {
+            award: { amount: "52.38" },
+            deliveries: [
+              expect.objectContaining({
+                calculation: expect.objectContaining({ rating_bonus: true }),
+                amount: "52.38",
+              }),
+            ],
+          },
+        )
+        expect(JSON.stringify(response.data)).not.toMatch(
+          /commission|compensation|balance|all_points|dkk_per_point|agent_id|agent_rating|customer/,
+        )
+      })
+
+      it("totals only the signed-in agent's final awards earned this year, showing a month without a pool and a DKK 0.00 award with their points", async () => {
+        const agent = await agentFor()
+        const other = await agentFor()
+        /** A finalized month stored as finalization would, with its awards. */
+        const store = (
+          month: string,
+          pool: string | null,
+          awards: [Agent, string, string][],
+        ) =>
+          bonus().finalizeMonth({
+            month,
+            cut_off_at: new Date("2026-01-01T00:00:00Z"),
+            commission: "0",
+            reversals: "0",
+            compensation: "0",
+            carried_loss_in: "0",
+            balance: "0",
+            pool,
+            all_points: "1000",
+            dkk_per_point: pool === null ? null : String(Number(pool) / 1000),
+            total_awarded: "0",
+            retained_remainder: "0",
+            carried_loss_out: "0",
+            evidence_warning: null,
+            awards: awards.map(([{ id }, points, amount]) => ({
+              agent_id: id,
+              points,
+              amount,
+              deliveries: [counted(points)],
+            })),
+          })
+        await store("2025-12", "100", [
+          [agent, "200", "20"],
+          [other, "800", "80"],
+        ])
+        await store("2026-01", null, [[agent, "76", "0"]])
+        // A share below one øre.
+        await store("2026-02", "0.01", [
+          [agent, "1", "0"],
+          [other, "999", "0"],
+        ])
+        await store("2026-03", "100", [
+          [agent, "123.4", "12.34"],
+          [other, "876.6", "87.66"],
+        ])
+        await store("2026-04", "100", [[other, "1000", "100"]])
+
+        const response = await readBonus(agent, copenhagenMidnight(2026, 6, 15))
+        expect(response.status).toBe(200)
+        expect(response.data).toMatchObject({
+          month: "2026-06",
+          status: "provisional",
+          // Only 2026 months; the provisional June never counts.
+          final_total: { year: 2026, amount: "12.34" },
+        })
+        expect(
+          response.data.finalized.map(
+            ({ month, pool, award }: Record<string, unknown>) => ({
+              month,
+              pool,
+              award,
+            }),
+          ),
+        ).toEqual([
+          {
+            month: "2026-03",
+            pool: "funded",
+            award: { amount: "12.34", points: "123.4", delivery_count: 1 },
+          },
+          {
+            month: "2026-02",
+            pool: "funded",
+            award: { amount: "0", points: "1", delivery_count: 1 },
+          },
+          {
+            month: "2026-01",
+            pool: "none",
+            award: { amount: "0", points: "76", delivery_count: 1 },
+          },
+          {
+            month: "2025-12",
+            pool: "funded",
+            award: { amount: "20", points: "200", delivery_count: 1 },
+          },
+        ])
+        expect(
+          (await readBonus(other, copenhagenMidnight(2026, 6, 15))).data
+            .final_total,
+        ).toEqual({ year: 2026, amount: "187.66" })
+      })
+
+      it("explains a finalized month without a pool by its points, with no amount for any delivery", async () => {
+        const month = copenhagenMonthOf(new Date())
+        const eighth = eighthAfter(month)
+        const agent = await agentFor()
+        await handOver(agent)
+        // DKK 4.56 commission against DKK 300 compensation: no pool.
+        await recordFact(month, {
+          kind: "prepared_food_compensation",
+          food_credit: "300",
+          funded_by: "mtogo",
+        })
+        await finalize(eighth)
+        const response = await readBonus(
+          agent,
+          new Date(eighth.getTime() + 60 * 60 * 1000),
+        )
+        const [finalized] = response.data.finalized
+        expect(finalized).toMatchObject({
+          month,
+          pool: "none",
+          award: { amount: "0", delivery_count: 1 },
+          deliveries: [expect.objectContaining({ amount: null })],
+        })
+        expect(finalized.deliveries[0].calculation.points).toBe(
+          finalized.award.points,
+        )
+      })
+
+      it("explains a month finalized before its deliveries were stored from the Feedback recorded before its cut-off", async () => {
+        const month = copenhagenMonthOf(new Date())
+        const eighth = eighthAfter(month)
+        const agent = await agentFor()
+        await rate(await handOver(agent), agent, 5)
+        // Stored as #240's first release did: the award, without deliveries.
+        await bonus().finalizeMonth({
+          month,
+          cut_off_at: eighth,
+          commission: "0",
+          reversals: "0",
+          compensation: "0",
+          carried_loss_in: "0",
+          balance: "0",
+          pool: "100",
+          all_points: "83.6",
+          dkk_per_point: "1",
+          total_awarded: "83.6",
+          retained_remainder: "16.4",
+          carried_loss_out: "0",
+          evidence_warning: null,
+          awards: [],
+        })
+        await dbConnection.raw(
+          `insert into "bonus_award" ("id", "month", "agent_id", "points", "raw_points", "delivery_count", "amount", "raw_amount") values ('baward_legacy', ?, ?, 83.6, '{"value":"83.6","precision":20}', 1, 83.6, '{"value":"83.6","precision":20}')`,
+          [month, agent.id],
+        )
+        const response = await readBonus(
+          agent,
+          new Date(eighth.getTime() + 60 * 60 * 1000),
+        )
+        expect(response.status).toBe(200)
+        const [finalized] = response.data.finalized
+        expect(finalized.award).toEqual({
+          amount: "83.6",
+          points: "83.6",
+          delivery_count: 1,
+        })
+        // Scored again from live facts, priced at the stored DKK 1 per point.
+        expect(finalized.deliveries).toEqual([
+          expect.objectContaining({
+            calculation: expect.objectContaining({
+              food_value: "76",
+              rating_bonus: true,
+            }),
+          }),
+        ])
+        expect(finalized.deliveries[0].amount).toBe(
+          finalized.deliveries[0].calculation.points,
+        )
+      })
+
+      it("keeps the award of an agent whose access ended, which they can no longer read", async () => {
+        const month = copenhagenMonthOf(new Date())
+        const eighth = eighthAfter(month)
+        const agent = await agentFor()
+        await handOver(agent)
+        await recordFact(month, {
+          kind: "delivered_order",
+          commission: "495.44",
+        })
+        await delivery().updateDeliveryAgents({
+          id: agent.id,
+          status: "revoked",
+        })
+        await finalize(eighth)
+        expect(await storedAwards(month)).toEqual([
+          expect.objectContaining({ agent_id: agent.id, amount: "100" }),
+        ])
+        const later = new Date(eighth.getTime() + 60 * 60 * 1000)
+        expect((await readBonus(agent, later)).status).toBe(403)
+        expect((await readBonus(null, later)).status).toBe(401)
+      })
     })
 
     it("returns the month another worker stored when finalizations race without the lock, and stores nothing that fails", async () => {
@@ -673,7 +975,12 @@ medusaIntegrationTestRunner({
         carried_loss_out: "0",
         evidence_warning: null,
         awards: [
-          { agent_id: "agent_a", points: "1", delivery_count: 1, amount: "-1" },
+          {
+            agent_id: "agent_a",
+            points: "1",
+            amount: "-1",
+            deliveries: [counted("1")],
+          },
         ],
       }
       // A negative award breaks a database check: nothing is stored.

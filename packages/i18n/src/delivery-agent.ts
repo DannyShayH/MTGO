@@ -1,3 +1,5 @@
+import type { Locale } from "./locale.ts"
+
 export const PROBLEM_CATEGORIES = [
   "restaurant_unavailable",
   "food_missing_or_wrong",
@@ -236,8 +238,23 @@ export const DELIVERY_AGENT_TEXT = {
     bonusRatingYes: "Bedømmelsesbonus: ×1,10",
     bonusRatingNo: "Ingen bedømmelsesbonus",
     bonusPoints: "point",
-    bonusSoFar: "Denne måned indtil nu ≈ {amount}",
+    bonusSoFar: "Denne måned indtil nu (foreløbig)",
+    bonusApproximate: "≈ {amount}",
+    bonusYearTotal: "Endelige bonusser i år",
+    bonusOnTopOfSalary:
+      "Bonussen kommer oven i din løn. Den er ikke betaling pr. levering.",
+    bonusFinalMonths: "Endelige måneder",
+    bonusFinal: "Endelig",
+    bonusFinalized: "Gjort endelig",
+    bonusAward: "Bonus {amount}",
+    bonusFinalNoPool: "Ingen bonuspulje denne måned",
+    bonusFinalNoPoolReason:
+      "MTOGO's bonusfinansiering var ikke positiv den måned, så der var ingen pulje at dele. Dine point blev stadig talt med.",
+    bonusFinalDeliveryAmount: "{amount} for denne levering",
+    bonusRounding:
+      "Bonussen rundes ned til nærmeste 0,01 kr., så den kan afvige nogle få øre fra summen af beløbene pr. levering.",
     bonusDeliveryCount: "Leveringer: {count}",
+    bonusShowDeliveries: "Vis leveringerne",
     bonusNoPool: "Ingen bonuspulje indtil videre denne måned",
     bonusNoPoints: "Du har ingen bonuspoint endnu denne måned",
     bonusDeliveryAmount: "≈ {amount} for denne levering",
@@ -471,8 +488,23 @@ export const DELIVERY_AGENT_TEXT = {
     bonusRatingYes: "Rating bonus: ×1.10",
     bonusRatingNo: "No rating bonus",
     bonusPoints: "points",
-    bonusSoFar: "This month so far ≈ {amount}",
+    bonusSoFar: "This month so far (provisional)",
+    bonusApproximate: "≈ {amount}",
+    bonusYearTotal: "Final awards this year",
+    bonusOnTopOfSalary:
+      "Your bonus comes on top of your salary. It is not pay per delivery.",
+    bonusFinalMonths: "Final months",
+    bonusFinal: "Final",
+    bonusFinalized: "Finalized",
+    bonusAward: "Award {amount}",
+    bonusFinalNoPool: "No bonus pool this month",
+    bonusFinalNoPoolReason:
+      "MTOGO's bonus funding was not positive that month, so there was no pool to share. Your points were still counted.",
+    bonusFinalDeliveryAmount: "{amount} for this delivery",
+    bonusRounding:
+      "The award is rounded down to DKK 0.01, so it can differ by a few øre from the sum of the amounts per delivery.",
     bonusDeliveryCount: "Deliveries: {count}",
+    bonusShowDeliveries: "Show the deliveries",
     bonusNoPool: "No bonus pool so far this month",
     bonusNoPoints: "You have no bonus points yet this month",
     bonusDeliveryAmount: "≈ {amount} for this delivery",
@@ -497,6 +529,26 @@ export const DELIVERY_AGENT_TEXT = {
 } as const
 
 /** Codes a claim can be refused with; `unknown_error` covers the rest. */
+const BONUS_POINTS: Record<Locale, Intl.NumberFormat> = {
+  da: new Intl.NumberFormat("da-DK", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }),
+  en: new Intl.NumberFormat("en", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }),
+}
+
+/**
+ * Exact Bonus points as the backend sent them, shown with two decimals in the
+ * reader's language (`1.697.530,85`, `83.60`). Formatted from the string, so
+ * no binary float rounding occurs; points stay exact everywhere else
+ * (spec #53, Q2).
+ */
+export const formatBonusPoints = (points: string, locale: Locale) =>
+  BONUS_POINTS[locale].format(points as Intl.StringNumericLiteral)
+
 export const DELIVERY_CLAIM_ERROR_CODES = [
   "delivery_already_assigned",
   "delivery_agent_has_active_delivery",

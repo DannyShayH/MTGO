@@ -953,7 +953,29 @@ export async function getDeliveryFilter(agentId: string, approved: string[]) {
   }
 }
 
-/** Current provisional Bonus points, or null when the backend flag is off. */
+/** One explained delivery of a Bonus month. */
+export type AgentBonusDelivery = {
+  id: string
+  order_reference: number
+  handover_at: string
+  picked_up_at: string | null
+  calculation: {
+    food_value: string
+    points: string
+    time_bonus: boolean
+    rating_bonus: boolean
+  } | null
+  /**
+   * DKK at the month's DKK per point, or null: approximate while
+   * provisional, from the stored rate once finalized.
+   */
+  amount: string | null
+}
+
+/**
+ * The current provisional month's Bonus points, the finalized months and
+ * this year's final awards, or null when the backend flag is off.
+ */
 export async function getAgentBonus() {
   const bearer = (await cookies()).get(PARTNER_TOKEN_COOKIE)?.value
   if (!bearer) redirect("/delivery-sign-in")
@@ -967,20 +989,19 @@ export async function getAgentBonus() {
       pool: "funded" | "none"
       /** The agent's own share so far, or null without pool or points. */
       estimate: { amount: string; delivery_count: number } | null
-      deliveries: {
-        id: string
-        order_reference: number
-        handover_at: string
-        picked_up_at: string | null
-        calculation: {
-          food_value: string
-          points: string
-          time_bonus: boolean
-          rating_bonus: boolean
-        } | null
-        /** Approximate DKK at the current DKK per point, or null. */
-        amount: string | null
+      deliveries: AgentBonusDelivery[]
+      /** The agent's finalized months with an award, newest first (#240). */
+      finalized: {
+        month: string
+        status: "finalized"
+        finalized_at: string
+        pool: "funded" | "none"
+        /** Rounded down to DKK 0.01; DKK 0.00 still shows its points. */
+        award: { amount: string; points: string; delivery_count: number }
+        deliveries: AgentBonusDelivery[]
       }[]
+      /** Final awards earned this Copenhagen calendar year. */
+      final_total: { year: number; amount: string }
     }>("/partner/delivery-agent/bonus", {
       headers: {
         authorization: `Bearer ${bearer}`,

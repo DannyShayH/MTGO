@@ -10,26 +10,28 @@ module's journal; this module never copies them as its own truth.
 
 ## Data model
 
-| Model        | Owns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BonusMonth` | One finalized month (`month` `YYYY-MM`, unique): `status` (`finalized`), `cut_off_at` (the run's start; only facts recorded before it count), `finalized_at` (when it actually committed), the funding inputs `commission`, `reversals`, `compensation` and `carried_loss_in`, `balance`, `pool` (null without a positive balance), `all_points`, `dkk_per_point` (exact pool ÷ all points, null without pool or points), `total_awarded`, `retained_remainder`, `carried_loss_out` and `evidence_warning` (JSON, null when the #52 evidence was complete) |
-| `BonusAward` | One Delivery agent's award for a finalized month (`month` and `agent_id` unique together): exact `points`, `delivery_count` and `amount`, rounded down to DKK 0.01 and possibly DKK 0.00 (never negative)                                                                                                                                                                                                                                                                                                                                                  |
+| Model           | Owns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BonusMonth`    | One finalized month (`month` `YYYY-MM`, unique): `status` (`finalized`), `cut_off_at` (the run's start; only facts recorded before it count), `finalized_at` (when it actually committed), the funding inputs `commission`, `reversals`, `compensation` and `carried_loss_in`, `balance`, `pool` (null without a positive balance), `all_points`, `dkk_per_point` (exact pool ÷ all points, null without pool or points), `total_awarded`, `retained_remainder`, `carried_loss_out` and `evidence_warning` (JSON, null when the #52 evidence was complete) |
+| `BonusAward`    | One Delivery agent's award for a finalized month (`month` and `agent_id` unique together): exact `points`, `delivery_count` and `amount`, rounded down to DKK 0.01 and possibly DKK 0.00 (never negative)                                                                                                                                                                                                                                                                                                                                                  |
+| `BonusDelivery` | One delivered Order an award counts (`month` and `delivery_id` unique together): `agent_id`, `delivery_id`, `order_reference`, `handover_at`, `picked_up_at`, the exact `food_value` excluding VAT, `time_bonus`, `rating_bonus` and exact `points`, as finalization scored them. An award's `delivery_count` is the number of these                                                                                                                                                                                                                       |
 
 Amounts and points are exact decimals (`raw_*` holds the exact string).
 `agent_id` is not linked, so an agent whose access ended keeps the award.
 
-- **Finalized once.** `finalizeMonth` stores the month and all its awards in
-  one transaction. A month already stored is returned unchanged
+- **Finalized once.** `finalizeMonth` stores the month, all its awards and the
+  deliveries each counts in one transaction. A month already stored is returned unchanged
   (`already_finalized`), and the unique month in storage refuses a second
   insert from a run that raced past the workflow's lock.
 - **No other write path.** The generated create, update, delete, soft-delete
   and restore methods refuse with `NOT_ALLOWED` and code
   `bonus_month_finalized`, and a database trigger refuses any `UPDATE` or
-  `DELETE` on both tables with the message `bonus_month_finalized`, so no direct write changes or frees a finalized month. A
+  `DELETE` on all three tables with the message `bonus_month_finalized`, so no direct write changes or frees a finalized month. A
   later correction follows ADR-0014 as a separate, linked record.
 - **DKK per point.** `dkk_per_point` keeps the division to 20 decimal places.
-  An exact per-delivery explanation is `pool × points ÷ all_points`, from the
-  stored `pool` and `all_points`, as `calculateBonusAmount` does.
+  A finalized delivery's amount is its points × the stored `dkk_per_point`,
+  rounded down to DKK 0.01 (`calculateFinalizedDeliveryAmount`), so it never
+  changes; the award stays the authoritative amount.
 - **Provisional months are never stored.** The agent's current-month
   estimate (#237) is calculated when read.
 
@@ -130,4 +132,12 @@ from their stored balance. It fills only these new columns and changes no
 stored figure. Catch-up continues from the latest stored month, so months
 before one that #238 finalized are never finalized.
 
-Agents see finalized months in #240, and operators in the Admin page.
+Agents see their finalized months and this year's total of final awards on
+the partner Bonus page (#240, `GET /partner/delivery-agent/bonus`, see the
+[Delivery module](../delivery/README.md)). Its per-delivery explanation reads
+the month's stored `BonusDelivery` rows and prices each at the stored
+`dkk_per_point`, so it and the award's `delivery_count` never change or
+differ. Months finalized before those rows were stored have none; their
+explanation still scores the agent's deliveries again with the Feedback
+recorded before the month's `cut_off_at`.
+Operators will see months in the Admin page.

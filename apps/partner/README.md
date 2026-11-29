@@ -1051,17 +1051,31 @@ points from the header menu and the history page; the workspace itself keeps
 to the active work (#270). The current Copenhagen month
 shows delivered Orders only, with their recorded handover and pickup, the
 unrounded VAT-exclusive food value, points and the applicable time and rating
-bonuses. Missing purchase or pickup evidence is shown as unavailable. Low and
+bonuses. Points stay exact in every calculation and are shown with two
+decimals in the reader's language (`formatBonusPoints`, `83,60` / `83.60`). Missing purchase or pickup evidence is shown as unavailable. Low and
 missing agent ratings use the same wording, and the page never exposes ratings
 or Customer details. The figures are provisional and include a calculation time.
 
 The page also shows the agent's estimate for the month so far (#237): "This
-month so far ≈ DKK …" with the number of deliveries counted, and "≈ DKK … for
-this delivery" on each delivery, from the backend's current DKK per point. When
-funding so far is not positive it says "No bonus pool so far this month"
-instead of an amount, and when there is a pool but the agent has no points yet
-it says "You have no bonus points yet this month". Other agents' points and the funding inputs never reach
-the page.
+month so far (provisional)" with "≈ DKK …" and the number of deliveries
+counted, and "≈ DKK … for this delivery" on each delivery, from the backend's
+current DKK per point. When funding so far is not positive it says "No bonus
+pool so far this month" instead of an amount, and when there is a pool but the
+agent has no points yet it says "You have no bonus points yet this month".
+Other agents' points and the funding inputs never reach the page.
+
+Finalized months (#240) follow under "Final months", newest first, each
+labelled "Final" with its award without "≈", its points, delivery count and
+finalization time. Its deliveries open from a disclosure and show each amount
+from the month's stored rate, without "≈". A month without a pool says "No
+bonus pool this month", says MTOGO's bonus funding was not positive that
+month (without any funding figures) and shows the agent's points, and an award below one øre
+reads "Award DKK 0.00" with its points. A footnote explains that the award is
+rounded down to DKK 0.01. Next to "This month so far (provisional)", the
+header shows "Final awards this year", the sum of the final awards earned in
+this Copenhagen calendar year; provisional amounts never enter it. The page
+states that the bonus comes on top of the agent's salary and is not pay per
+delivery.
 
 Closed statements (#230) retain their boundary amounts and warnings, including
 incomplete and processing-pending states. Later postings link the original
