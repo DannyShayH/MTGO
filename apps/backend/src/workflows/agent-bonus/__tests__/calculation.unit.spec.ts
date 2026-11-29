@@ -1,7 +1,9 @@
 import {
   calculateBonusAmount,
+  calculateBonusAwards,
   calculateBonusFunding,
   calculateBonusPoints,
+  monthDueForFinalization,
 } from "../calculation"
 import { copenhagenMonthPeriod } from "../../shared/copenhagen-time"
 
@@ -258,5 +260,164 @@ describe("Bonus amounts", () => {
     },
   ])("$reason", ({ pool, allPoints, points, expected }) => {
     expect(calculateBonusAmount(pool, allPoints, points)).toBe(expected)
+  })
+})
+
+describe("Bonus awards for a month", () => {
+  const delivered = (agent_id: string, points: string, refunded = false) => ({
+    agent_id,
+    points,
+    fully_refunded: refunded,
+  })
+
+  it.each([
+    {
+      pool: "100",
+      deliveries: [
+        delivered("agent_a", "10"),
+        delivered("agent_b", "10"),
+        delivered("agent_c", "5"),
+        delivered("agent_c", "5"),
+      ],
+      expected: {
+        all_points: "30",
+        dkk_per_point: "3.33333333333333333333",
+        total_awarded: "99.99",
+        retained_remainder: "0.01",
+        awards: [
+          {
+            agent_id: "agent_a",
+            points: "10",
+            delivery_count: 1,
+            amount: "33.33",
+          },
+          {
+            agent_id: "agent_b",
+            points: "10",
+            delivery_count: 1,
+            amount: "33.33",
+          },
+          {
+            agent_id: "agent_c",
+            points: "10",
+            delivery_count: 2,
+            amount: "33.33",
+          },
+        ],
+      },
+      reason: "EP: shared by points, each rounded down, MTOGO retains the rest",
+    },
+    {
+      pool: "1",
+      deliveries: [delivered("agent_a", "1000"), delivered("agent_b", "1")],
+      expected: {
+        all_points: "1001",
+        total_awarded: "0.99",
+        retained_remainder: "0.01",
+        awards: [
+          expect.objectContaining({ agent_id: "agent_a", amount: "0.99" }),
+          { agent_id: "agent_b", points: "1", delivery_count: 1, amount: "0" },
+        ],
+      },
+      reason: "BVA: a share below one øre keeps a DKK 0.00 award",
+    },
+    {
+      pool: null,
+      deliveries: [delivered("agent_a", "40.248")],
+      expected: {
+        all_points: "40.248",
+        dkk_per_point: null,
+        total_awarded: "0",
+        retained_remainder: "0",
+        awards: [
+          {
+            agent_id: "agent_a",
+            points: "40.248",
+            delivery_count: 1,
+            amount: "0",
+          },
+        ],
+      },
+      reason: "EP: no pool gives every agent with points a DKK 0.00 award",
+    },
+    {
+      pool: "200",
+      deliveries: [],
+      expected: {
+        all_points: "0",
+        dkk_per_point: null,
+        total_awarded: "0",
+        retained_remainder: "200",
+        awards: [],
+      },
+      reason: "BVA: no points, so MTOGO retains the whole pool",
+    },
+    {
+      pool: "100",
+      deliveries: [
+        delivered("agent_a", "50"),
+        delivered("agent_a", "30", true),
+        delivered("agent_b", "50"),
+        delivered("agent_c", "20", true),
+      ],
+      expected: {
+        all_points: "100",
+        awards: [
+          {
+            agent_id: "agent_a",
+            points: "50",
+            delivery_count: 1,
+            amount: "50",
+          },
+          {
+            agent_id: "agent_b",
+            points: "50",
+            delivery_count: 1,
+            amount: "50",
+          },
+        ],
+      },
+      reason:
+        "EP: a delivered Order fully refunded before finalization earns no points",
+    },
+  ])("$reason", ({ pool, deliveries, expected }) => {
+    expect(calculateBonusAwards(pool, deliveries)).toMatchObject(expected)
+  })
+})
+
+describe("the month due for finalization", () => {
+  it.each([
+    {
+      now: "2026-03-07T22:59:59Z",
+      expected: null,
+      reason: "BVA: one second before 00:00 Copenhagen on the 8th (winter)",
+    },
+    {
+      now: "2026-03-07T23:00:00Z",
+      expected: "2026-02",
+      reason: "BVA: exactly 00:00 Copenhagen on the 8th (winter)",
+    },
+    {
+      now: "2026-07-07T21:59:59Z",
+      expected: null,
+      reason: "BVA: one second before 00:00 Copenhagen on the 8th (summer)",
+    },
+    {
+      now: "2026-07-07T22:00:00Z",
+      expected: "2026-06",
+      reason: "BVA: exactly 00:00 Copenhagen on the 8th (summer)",
+    },
+    {
+      now: "2026-01-20T12:00:00Z",
+      expected: "2025-12",
+      reason: "EP: later in the month, across the year boundary",
+    },
+    {
+      now: "2026-01-01T00:30:00Z",
+      expected: null,
+      reason: "EP: the first days of a month finalize nothing new",
+    },
+  ])("$reason", ({ now, expected }) => {
+    expect(monthDueForFinalization(new Date(now))).toBe(expected)
   })
 })

@@ -1,0 +1,429 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
+import {
+  ContainerRegistrationKeys,
+  generateJwtToken,
+} from "@medusajs/framework/utils"
+import type { FlagRouter } from "@medusajs/framework/utils"
+import { AGENT_BONUS_MODULE } from "../../src/modules/agent-bonus"
+import type AgentBonusModuleService from "../../src/modules/agent-bonus/service"
+import { DELIVERY_MODULE } from "../../src/modules/delivery"
+import type DeliveryModuleService from "../../src/modules/delivery/service"
+import { FEEDBACK_MODULE } from "../../src/modules/feedback"
+import type FeedbackModuleService from "../../src/modules/feedback/service"
+import { RESTAURANT_FINANCE_MODULE } from "../../src/modules/restaurant-finance"
+import type RestaurantFinanceModuleService from "../../src/modules/restaurant-finance/service"
+import { finalizeAgentBonusesWorkflow } from "../../src/workflows/agent-bonus/finalize"
+import {
+  copenhagenMidnight,
+  copenhagenMonthOf,
+  copenhagenMonthPeriod,
+  copenhagenParts,
+} from "../../src/workflows/shared/copenhagen-time"
+import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
+
+jest.setTimeout(240000)
+
+/** Fakes only the clock, so the database driver's timers keep running. */
+const atClock = async <T>(now: Date, run: () => Promise<T>) => {
+  jest.useFakeTimers({
+    now,
+    doNotFake: [
+      "nextTick",
+      "setImmediate",
+      "clearImmediate",
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "performance",
+      "queueMicrotask",
+    ],
+  })
+  try {
+    return await run()
+  } finally {
+    jest.useRealTimers()
+  }
+}
+
+medusaIntegrationTestRunner({
+  dbName: "medusa_ci_agent_bonus_finalization_http",
+  env: { JWT_SECRET: "ci-only-agent-bonus-finalization", REDIS_URL: "" },
+  testSuite: ({ api, getContainer, dbUtils, dbConnection }) => {
+    const harness = restaurantOrdersHarness({ api, getContainer, dbUtils })
+    const {
+      placePaidOrder,
+      signInAsStaffOf,
+      accept,
+      startPreparation,
+      markReady,
+    } = harness
+    let pizzeriaId: string
+    let staff: Record<string, string>
+    beforeEach(async () => {
+      ;({ pizzeriaId } = harness.seeded())
+      staff = (await signInAsStaffOf(pizzeriaId, "bonus-staff@example.test"))
+        .headers
+    })
+
+    const delivery = () =>
+      getContainer().resolve<DeliveryModuleService>(DELIVERY_MODULE)
+    const bonus = () =>
+      getContainer().resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
+    const finance = () =>
+      getContainer().resolve<RestaurantFinanceModuleService>(
+        RESTAURANT_FINANCE_MODULE,
+      )
+    const tokenFor = (actor_id: string) =>
+      `Bearer ${generateJwtToken(
+        {
+          actor_id,
+          actor_type: "delivery_agent",
+          auth_identity_id: "auth_test",
+        },
+        {
+          secret: getContainer().resolve(
+            ContainerRegistrationKeys.CONFIG_MODULE,
+          ).projectConfig.http.jwtSecret,
+          expiresIn: "1h",
+        },
+      )}`
+    let agents = 0
+    const agentFor = async () => {
+      agents += 1
+      const agent = await delivery().createDeliveryAgents({
+        name: `Bonus agent ${agents}`,
+        email: `bonus-agent-${agents}@example.test`,
+        status: "authorized",
+        invited_by: "operator",
+      })
+      await delivery().createDeliveryAgentAreas([
+        { agent_id: agent.id, postal_code: "2200" },
+      ])
+      return { id: agent.id, headers: { authorization: tokenFor(agent.id) } }
+    }
+    type Agent = Awaited<ReturnType<typeof agentFor>>
+    let requests = 0
+    const post = (path: string, headers: Record<string, string>) =>
+      api.post(
+        path,
+        { request_id: `bonus-${++requests}` },
+        { headers, validateStatus: () => true },
+      )
+    /** A delivered Order handed over now by the agent: DKK 76 food value. */
+    const handOver = async (agent: Agent) => {
+      const order = await placePaidOrder(pizzeriaId)
+      expect((await accept(staff, order.id)).status).toBe(200)
+      expect(
+        (
+          await post(
+            `/partner/delivery-agent/available/${order.id}/claim`,
+            agent.headers,
+          )
+        ).status,
+      ).toBe(200)
+      expect((await startPreparation(staff, order.id)).status).toBe(200)
+      expect((await markReady(staff, order.id)).status).toBe(200)
+      for (const step of ["pickup", "deliver"])
+        expect(
+          (await post(`/partner/deliveries/${order.id}/${step}`, agent.headers))
+            .status,
+        ).toBe(200)
+      return order.id
+    }
+    const rate = (order_id: string, agent: Agent, agent_rating: number) =>
+      getContainer()
+        .resolve<FeedbackModuleService>(FEEDBACK_MODULE)
+        .createFeedbacks({
+          order_id,
+          customer_id: harness.seeded().customerId,
+          restaurant_id: pizzeriaId,
+          agent_id: agent.id,
+          delivered_at: new Date(),
+          food_rating: 3,
+          experience_rating: 3,
+          agent_rating,
+        })
+    let facts = 0
+    /** One #52 journal fact, recorded through the finance module's API. */
+    const recordFact = (
+      original_month: string,
+      entry: {
+        kind: "delivered_order" | "prepared_food_compensation"
+        commission?: string
+        food_credit?: string
+        funded_by?: "customer" | "mtogo"
+      },
+    ) =>
+      finance().recognizeSource({
+        receipt: {
+          source_kind:
+            entry.kind === "delivered_order"
+              ? "order_delivered"
+              : "prepared_food_credit",
+          source_id: `finalization-fact-${++facts}`,
+          restaurant_id: pizzeriaId,
+          order_id: null,
+          outcome: "delivered",
+          occurred_at: new Date(),
+          original_month,
+          posted_at: new Date(),
+          posting_month: original_month,
+          terms_version: "common_mvp_v1",
+          currency_code: "dkk",
+          evidence: {},
+          payload_digest: `finalization-fact-${facts}`,
+        },
+        entry: {
+          food_credit: "0",
+          commission: "0",
+          funded_by: "customer",
+          ...entry,
+        },
+      })
+    const finalize = (now: Date) =>
+      finalizeAgentBonusesWorkflow(getContainer())
+        .run({ input: { now } })
+        .then(({ result }) => result.finalized)
+    /** 00:00 Copenhagen time on the 8th of the month after `month`. */
+    const eighthAfter = (month: string) => {
+      const next = copenhagenParts(copenhagenMonthPeriod(month).ends_at)
+      return copenhagenMidnight(next.year, next.month, 8)
+    }
+    const storedMonth = async (month: string) => {
+      const [record] = await bonus().listBonusMonths({ month })
+      return record
+    }
+    const storedAwards = async (month: string) =>
+      (await bonus().listBonusAwards({ month })).map((award) => ({
+        agent_id: award.agent_id,
+        delivery_count: award.delivery_count,
+        points: award.raw_points.value,
+        amount: award.raw_amount.value,
+      }))
+    /** A stored bigNumber's exact decimal string. */
+    const exact = (raw: Record<string, unknown> | null | undefined) =>
+      (raw?.value as string | undefined) ?? null
+    const agentBonusFlag = () =>
+      getContainer()
+        .resolve<FlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
+        .isFeatureEnabled("agent_bonus")
+
+    it("finalizes nothing before 00:00 Copenhagen on the 8th, then the previous month once with its funding, pool and awards, while the flag is off", async () => {
+      expect(agentBonusFlag()).toBe(false)
+      const month = copenhagenMonthOf(new Date())
+      const eighth = eighthAfter(month)
+      const rated = await agentFor()
+      const other = await agentFor()
+      await rate(await handOver(rated), rated, 5)
+      await handOver(other)
+      // The handovers booked DKK 9.12; commission DKK 1,000.00, a DKK 100
+      // reversal and DKK 400 MTOGO-funded compensation: balance 500, pool 100.
+      await recordFact(month, { kind: "delivered_order", commission: "990.88" })
+      await recordFact(month, { kind: "delivered_order", commission: "-100" })
+      await recordFact(month, {
+        kind: "prepared_food_compensation",
+        food_credit: "400",
+        funded_by: "mtogo",
+      })
+
+      expect(await finalize(new Date(eighth.getTime() - 1000))).toEqual([])
+      expect(await storedMonth(month)).toBeUndefined()
+
+      const started = Date.now()
+      const [finalized] = await finalize(eighth)
+      expect(finalized).toMatchObject({ outcome: "finalized", month })
+      const record = await storedMonth(month)
+      expect(record).toMatchObject({ status: "finalized" })
+      expect(new Date(record.cut_off_at)).toEqual(eighth)
+      // The actual finalization time, not the run's notion of now.
+      expect(new Date(record.finalized_at).getTime()).toBeGreaterThanOrEqual(
+        started,
+      )
+      expect({
+        commission: exact(record.raw_commission),
+        reversals: exact(record.raw_reversals),
+        compensation: exact(record.raw_compensation),
+        balance: exact(record.raw_balance),
+        pool: exact(record.raw_pool),
+        total_awarded: exact(record.raw_total_awarded),
+        retained_remainder: exact(record.raw_retained_remainder),
+      }).toEqual({
+        commission: "1000",
+        reversals: "100",
+        compensation: "400",
+        balance: "500",
+        pool: "100",
+        total_awarded: "99.99",
+        retained_remainder: "0.01",
+      })
+      // 83.6 and 76 points (each times 1.25 for an early or late pickup):
+      // 100 × 83.6 / 159.6 = 52.38… and 47.61…, rounded down.
+      const awards = await storedAwards(month)
+      expect(awards).toHaveLength(2)
+      expect(awards).toEqual(
+        expect.arrayContaining([
+          {
+            agent_id: rated.id,
+            delivery_count: 1,
+            points: expect.stringMatching(/^(83\.6|104\.5)$/),
+            amount: "52.38",
+          },
+          {
+            agent_id: other.id,
+            delivery_count: 1,
+            points: expect.stringMatching(/^(76|95)$/),
+            amount: "47.61",
+          },
+        ]),
+      )
+      expect(exact(record.raw_all_points)).toMatch(/^(159\.6|199\.5)$/)
+      expect(Number(exact(record.raw_dkk_per_point))).toBeCloseTo(
+        100 / Number(exact(record.raw_all_points)),
+        12,
+      )
+    })
+
+    it("stores a DKK 0.00 award for every agent with points when the month has no pool", async () => {
+      const month = copenhagenMonthOf(new Date())
+      const agent = await agentFor()
+      await handOver(agent)
+      // DKK 4.56 commission against DKK 300 compensation: no pool.
+      await recordFact(month, {
+        kind: "prepared_food_compensation",
+        food_credit: "300",
+        funded_by: "mtogo",
+      })
+      await finalize(eighthAfter(month))
+      const record = await storedMonth(month)
+      expect({
+        balance: exact(record.raw_balance),
+        pool: exact(record.raw_pool),
+        dkk_per_point: exact(record.raw_dkk_per_point),
+        total_awarded: exact(record.raw_total_awarded),
+      }).toEqual({
+        balance: "-295.44",
+        pool: null,
+        dkk_per_point: null,
+        total_awarded: "0",
+      })
+      expect(await storedAwards(month)).toEqual([
+        {
+          agent_id: agent.id,
+          delivery_count: 1,
+          points: expect.stringMatching(/^(76|95)$/),
+          amount: "0",
+        },
+      ])
+    })
+
+    it("uses exactly the finance facts and Feedback recorded before the cut-off", async () => {
+      const month = copenhagenMonthOf(new Date())
+      const eighth = eighthAfter(month)
+      const agent = await agentFor()
+      const orderId = await handOver(agent)
+      // Commission DKK 500.00 before the cut-off: pool 100.
+      await recordFact(month, { kind: "delivered_order", commission: "495.44" })
+      // The run starts at 00:00; five minutes later, before it reads them, a
+      // late commission and the agent's 5-star Feedback are recorded.
+      await atClock(new Date(eighth.getTime() + 5 * 60 * 1000), async () => {
+        await recordFact(month, { kind: "delivered_order", commission: "5000" })
+        await rate(orderId, agent, 5)
+      })
+      await finalize(eighth)
+      const record = await storedMonth(month)
+      expect(exact(record.raw_commission)).toBe("500")
+      expect(exact(record.raw_pool)).toBe("100")
+      expect(await storedAwards(month)).toEqual([
+        expect.objectContaining({
+          agent_id: agent.id,
+          // No rating multiplier: the Feedback came after the cut-off.
+          points: expect.stringMatching(/^(76|95)$/),
+          amount: "100",
+        }),
+      ])
+    })
+
+    it("returns the same single result for repeated, concurrent and later runs, whatever was recorded since", async () => {
+      const month = copenhagenMonthOf(new Date())
+      const eighth = eighthAfter(month)
+      const agent = await agentFor()
+      await handOver(agent)
+      await recordFact(month, { kind: "delivered_order", commission: "495.44" })
+
+      const concurrent = await Promise.all([finalize(eighth), finalize(eighth)])
+      const ids = concurrent.map(([result]) => result.id)
+      expect(new Set(ids).size).toBe(1)
+      expect(concurrent.map(([result]) => result.outcome).sort()).toEqual([
+        "already_finalized",
+        "finalized",
+      ])
+      const before = await storedAwards(month)
+
+      // New facts and work after finalization, then later runs, as after a
+      // restart: the stored month and awards stay as they were.
+      await recordFact(month, { kind: "delivered_order", commission: "1000" })
+      await handOver(await agentFor())
+      for (const later of [eighth, new Date(eighth.getTime() + 86400000 * 10)])
+        expect(await finalize(later)).toEqual([
+          expect.objectContaining({ outcome: "already_finalized", id: ids[0] }),
+        ])
+      expect(await bonus().listBonusMonths({})).toHaveLength(1)
+      expect(exact((await storedMonth(month)).raw_pool)).toBe("100")
+      expect(await storedAwards(month)).toEqual(before)
+
+      // Not even a direct database write changes or removes them.
+      for (const table of ["bonus_month", "bonus_award"]) {
+        await expect(
+          dbConnection.raw(`update "${table}" set deleted_at = now()`),
+        ).rejects.toThrow(/bonus_month_finalized/)
+        await expect(
+          dbConnection.raw(`delete from "${table}"`),
+        ).rejects.toThrow(/bonus_month_finalized/)
+      }
+      expect(await storedAwards(month)).toEqual(before)
+    })
+
+    it("returns the month another worker stored when finalizations race without the lock, and stores nothing that fails", async () => {
+      const month = copenhagenMonthOf(new Date())
+      const finalization = {
+        month,
+        cut_off_at: eighthAfter(month),
+        commission: "0",
+        reversals: "0",
+        compensation: "0",
+        balance: "0",
+        pool: null,
+        all_points: "1",
+        dkk_per_point: null,
+        total_awarded: "0",
+        retained_remainder: "0",
+        awards: [
+          { agent_id: "agent_a", points: "1", delivery_count: 1, amount: "-1" },
+        ],
+      }
+      // A negative award breaks a database check: nothing is stored.
+      await expect(bonus().finalizeMonth(finalization)).rejects.toThrow(
+        /bonus_award_amount_non_negative/,
+      )
+      expect(await storedMonth(month)).toBeUndefined()
+
+      const valid = {
+        ...finalization,
+        awards: [{ ...finalization.awards[0], amount: "0" }],
+      }
+      const results = await Promise.all([
+        bonus().finalizeMonth(valid),
+        bonus().finalizeMonth(valid),
+      ])
+      expect(new Set(results.map((result) => result.month.id)).size).toBe(1)
+      expect(results.map(({ outcome }) => outcome).sort()).toEqual([
+        "already_finalized",
+        "finalized",
+      ])
+      await expect(
+        bonus().updateBonusMonths({ id: results[0].month.id, pool: 1 }),
+      ).rejects.toMatchObject({ code: "bonus_month_finalized" })
+    })
+  },
+})

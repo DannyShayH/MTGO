@@ -148,6 +148,7 @@ module.exports = defineConfig({
     { resolve: "./src/modules/delivery" },
     { resolve: "./src/modules/feedback" },
     { resolve: "./src/modules/restaurant-finance" },
+    { resolve: "./src/modules/agent-bonus" },
     {
       // Trip and pickup distances (#191). Without a key every distance is
       // unavailable and nothing is sent to openrouteservice.

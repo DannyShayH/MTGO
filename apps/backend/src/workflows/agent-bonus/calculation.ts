@@ -1,6 +1,6 @@
 import { MathBN } from "@medusajs/framework/utils"
 import type { JournalEntryKind } from "../../modules/restaurant-finance/models/finance-journal-entry"
-import { copenhagenParts } from "../shared/copenhagen-time"
+import { copenhagenMidnight, copenhagenParts } from "../shared/copenhagen-time"
 
 /** Exact points from the purchased food value and recorded pickup (ADR-0010). */
 export function calculateBonusPoints(
@@ -103,4 +103,76 @@ export function calculateBonusAmount(
   if (pool === null || !MathBN.gt(points, 0) || !MathBN.gt(allPoints, 0))
     return null
   return roundDown(MathBN.div(MathBN.mult(pool, points), allPoints))
+}
+
+/** One delivered Order's points, as finalization shares them (spec #53 §2). */
+export type ScoredDelivery = {
+  agent_id: string
+  /** Exact points from `calculateBonusPoints`. */
+  points: string
+  /**
+   * Whether the delivered Order was fully refunded before finalization: it
+   * then earns no points. Nothing refunds a delivered Order yet (#49, #52),
+   * so this is a calculation rule until they do.
+   */
+  fully_refunded: boolean
+}
+
+/**
+ * A month's Bonus awards (spec #53 §3): each agent with points gets the pool
+ * times their points divided by all points, rounded down to DKK 0.01, even
+ * when that is DKK 0.00 or there is no pool. MTOGO retains the remainder.
+ * The exact DKK per point is kept so per-delivery explanations never change.
+ */
+export function calculateBonusAwards(
+  pool: string | null,
+  deliveries: ScoredDelivery[],
+) {
+  const byAgent = new Map<string, { points: string[]; count: number }>()
+  for (const delivery of deliveries) {
+    if (delivery.fully_refunded) continue
+    const agent = byAgent.get(delivery.agent_id) ?? { points: [], count: 0 }
+    agent.points.push(delivery.points)
+    agent.count += 1
+    byAgent.set(delivery.agent_id, agent)
+  }
+  const agents = [...byAgent].map(([agent_id, { points, count }]) => ({
+    agent_id,
+    points: sumPoints(points),
+    delivery_count: count,
+  }))
+  const allPoints = sumPoints(agents.map(({ points }) => points))
+  const awards = agents.map((agent) => ({
+    ...agent,
+    amount: calculateBonusAmount(pool, allPoints, agent.points) ?? "0",
+  }))
+  const totalAwarded = awards
+    .reduce((sum, { amount }) => MathBN.add(sum, amount), MathBN.convert(0))
+    .toString()
+  return {
+    all_points: allPoints,
+    dkk_per_point:
+      pool !== null && MathBN.gt(allPoints, 0)
+        ? MathBN.div(pool, allPoints).toString()
+        : null,
+    total_awarded: totalAwarded,
+    retained_remainder: MathBN.sub(pool ?? "0", totalAwarded).toString(),
+    awards,
+  }
+}
+
+/** The day of the month from whose Copenhagen midnight the previous month finalizes. */
+const FINALIZATION_DAY = 8
+
+/**
+ * The month a finalization run at `now` is due to finalize (spec #53 §4):
+ * the previous Copenhagen month, from 00:00 Copenhagen time on the 8th
+ * (Europe/Copenhagen), or none before then.
+ */
+export function monthDueForFinalization(now: Date) {
+  const { year, month } = copenhagenParts(now)
+  if (now < copenhagenMidnight(year, month, FINALIZATION_DAY)) return null
+  const previous =
+    month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 }
+  return `${previous.year}-${String(previous.month).padStart(2, "0")}`
 }

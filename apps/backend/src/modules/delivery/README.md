@@ -558,8 +558,10 @@ only the Restaurant Finance module's journal entries whose original month is
 the current month: commission, negative commission (reversals) and
 MTOGO-funded food credits (compensation). Service fees, Customer-funded food
 credits and refund obligations are never read, so a refund reduces funding
-only through the commission reversal it causes. The carried loss is zero until
-finalization exists. The rules live in `src/workflows/agent-bonus/calculation.ts`
+only through the commission reversal it causes. The carried loss stays zero until issue #239.
+The month's facts are read by `src/workflows/agent-bonus/month-facts.ts`,
+which the monthly finalization in the [Agent Bonus module](../agent-bonus/README.md)
+(#238) shares. The rules live in `src/workflows/agent-bonus/calculation.ts`
 (`calculateBonusFunding`, `calculateBonusAmount`): a positive balance funds a
 pool of 20%; the agent's estimate is pool x own points / all agents' points so
 far, rounded down to DKK 0.01, and each delivery's `amount` is its points at the
