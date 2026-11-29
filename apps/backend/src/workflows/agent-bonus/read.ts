@@ -7,7 +7,7 @@ import {
 import { requireAuthorizedDeliveryAgent } from "../delivery/agent-access"
 import { copenhagenMonthOf } from "../shared/copenhagen-time"
 import { calculateBonusAmount, sumPoints } from "./calculation"
-import { readBonusMonthFacts } from "./month-facts"
+import { readBonusMonthFacts, readPreviousBonusMonth } from "./month-facts"
 
 const readAgentBonusStep = createStep(
   "read-agent-bonus",
@@ -20,7 +20,12 @@ const readAgentBonusStep = createStep(
     const {
       deliveries: scoredDeliveries,
       funding: { pool },
-    } = await readBonusMonthFacts(container, month)
+    } = await readBonusMonthFacts(container, month, {
+      // Once last month is finalized, its Carried loss and the facts
+      // recorded since its cut-off count here. Until its 8th they still
+      // count there.
+      previous: await readPreviousBonusMonth(container, month),
+    })
     const sumDeliveryPoints = (rows: typeof scoredDeliveries) =>
       sumPoints(rows.flatMap(({ calculation }) => calculation?.points ?? []))
     const allPoints = sumDeliveryPoints(scoredDeliveries)

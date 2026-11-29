@@ -10,10 +10,10 @@ module's journal; this module never copies them as its own truth.
 
 ## Data model
 
-| Model        | Owns                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BonusMonth` | One finalized month (`month` `YYYY-MM`, unique): `status` (`finalized`), `cut_off_at` (the run's start; only facts recorded before it count), `finalized_at` (when it actually committed), the funding inputs `commission`, `reversals` and `compensation`, `balance`, `pool` (null without a positive balance), `all_points`, `dkk_per_point` (exact pool ÷ all points, null without pool or points), `total_awarded` and `retained_remainder` |
-| `BonusAward` | One Delivery agent's award for a finalized month (`month` and `agent_id` unique together): exact `points`, `delivery_count` and `amount`, rounded down to DKK 0.01 and possibly DKK 0.00 (never negative)                                                                                                                                                                                                                                       |
+| Model        | Owns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BonusMonth` | One finalized month (`month` `YYYY-MM`, unique): `status` (`finalized`), `cut_off_at` (the run's start; only facts recorded before it count), `finalized_at` (when it actually committed), the funding inputs `commission`, `reversals`, `compensation` and `carried_loss_in`, `balance`, `pool` (null without a positive balance), `all_points`, `dkk_per_point` (exact pool ÷ all points, null without pool or points), `total_awarded`, `retained_remainder`, `carried_loss_out` and `evidence_warning` (JSON, null when the #52 evidence was complete) |
+| `BonusAward` | One Delivery agent's award for a finalized month (`month` and `agent_id` unique together): exact `points`, `delivery_count` and `amount`, rounded down to DKK 0.01 and possibly DKK 0.00 (never negative)                                                                                                                                                                                                                                                                                                                                                  |
 
 Amounts and points are exact decimals (`raw_*` holds the exact string).
 `agent_id` is not linked, so an agent whose access ended keeps the award.
@@ -36,28 +36,83 @@ Amounts and points are exact decimals (`raw_*` holds the exact string).
 ## Finalization
 
 `src/workflows/agent-bonus/finalize.ts`: `finalizeAgentBonusesWorkflow` takes
-the current time as input (`{ now }`). From 00:00 Copenhagen time on the 8th
-(`monthDueForFinalization`) it finalizes the previous month under the lock
-`agent-bonus:<month>` (across workers with Redis, else within the process; the unique month backs it either way); before the 8th it does nothing. `now` is the month's
-cut-off: only Restaurant Finance journal entries with `posted_at` before it,
-and Feedback with `created_at` before it, count. Deliveries count by the
-handover time in the month, as in the provisional read. Both read through
-`month-facts.ts`, so provisional and final figures use the same method. The
-pure rules live in `calculation.ts`: `calculateBonusFunding` (20% of a
-positive balance) and `calculateBonusAwards` (each agent's points share,
-rounded down; a delivered Order fully refunded before finalization earns no
-points, a rule that only takes effect once #49 and #52 refund delivered
-Orders).
+the current time as input (`{ now }`). It finalizes every month whose 8th has
+passed at 00:00 Copenhagen time (`latestMonthDueForFinalization`), oldest
+first, each under the lock `agent-bonus:<month>` (across workers with Redis,
+else within the process; the unique month backs it either way). It starts
+from the latest stored month, returned as `already_finalized`, or in a fresh
+environment from the first bonus month: the earliest month with a #52 journal
+fact recorded before `now`. Earlier months are never finalized. A missed day,
+a restart or a new environment therefore catches up on the next run.
+
+Under its lock, a month waits for the month before it. When that month is
+not stored although an earlier month or #52 journal fact exists, or was
+finalized with a later cut-off than this run's, the run stops there and
+leaves it to the run that finalized the earlier month. A concurrent run that
+started from another month, or earlier, therefore never skips a Carried loss
+or counts a late fact twice.
+
+`now` is each month's cut-off: only Restaurant Finance journal entries with
+`posted_at` before it, and Feedback with `created_at` before it, count.
+Deliveries count by the handover time in the month, as in the provisional
+read. Both read through `month-facts.ts`, so provisional and final figures
+use the same method. The pure rules live in `calculation.ts`:
+`calculateBonusFunding` (20% of a positive balance, and the Carried loss out)
+and `calculateBonusAwards` (each agent's points share, rounded down; a
+delivered Order fully refunded before finalization earns no points, a rule
+that only takes effect once #49 and #52 refund delivered Orders).
+
+- **Carried loss.** The balance is commission − reversals − compensation −
+  the Carried loss in, which is the previous month's `carried_loss_out`, or
+  zero for the first bonus month. A negative balance gives no pool and its
+  amount is the month's `carried_loss_out`; a zero or positive balance
+  carries nothing. January with DKK 100 commission and DKK 300 compensation
+  carries 200; February with 1,000 and 300 then has a balance of 500 and a
+  pool of 100.
+- **Late facts.** A journal entry counts in its `original_month` when that
+  month was not finalized when the entry was posted. Otherwise it counts in
+  the earliest month not yet finalized: the month whose previous month's
+  cut-off it was posted on or after. A January compensation posted on
+  5 February reduces January; posted on 9 February, after January was
+  finalized on the 8th, it reduces February. A finalized month never changes.
+- **Evidence warning.** A month whose #52 evidence was incomplete at its
+  cut-off still finalizes on schedule and stores the warning
+  (`evidence-warning.ts`): each standing finance problem of the month's
+  sources by code, judged as the Restaurant statements do (a source
+  recognized before the cut-off no longer counts, except a conflict), and
+  `recognition_pending` for delivered Orders finance had not accounted for.
+
+  ```json
+  {
+    "problems": [
+      { "code": "missing_terms_evidence", "count": 2 },
+      { "code": "recognition_pending", "count": 1 }
+    ]
+  }
+  ```
+
+The provisional current-month estimate (#237) uses the same rules: once the
+previous month is finalized, its Carried loss out and the facts recorded
+since its cut-off count in the current month. Until then (the 1st to the 7th)
+they still belong to the previous month, and the estimate uses no Carried
+loss.
 
 The job `finalize-agent-bonuses` runs it daily at 00:05 UTC (01:05 or 02:05 in
 Copenhagen), whether or not the `agent_bonus` flag is on (ADR-0022), so
 release timing never changes earned awards. A repeat, concurrent or
-post-restart run returns the stored month. The result lists the months it
-touched:
+post-restart run returns the stored months. The result lists the months it
+touched, oldest first:
 
 ```json
 {
   "finalized": [
+    {
+      "outcome": "already_finalized",
+      "id": "bmonth_122",
+      "month": "2026-09",
+      "cut_off_at": "2026-10-08T00:05:00.000Z",
+      "finalized_at": "2026-10-08T00:05:01.000Z"
+    },
     {
       "outcome": "finalized",
       "id": "bmonth_123",
@@ -69,6 +124,10 @@ touched:
 }
 ```
 
-Carried loss, catch-up of missed months oldest first, late facts moving to
-the next month not yet finalized and #52 evidence warnings follow in #239.
+Months finalized before #239 stored no Carried loss; its migration gives them
+a Carried loss in of zero, as they were calculated, and a Carried loss out
+from their stored balance. It fills only these new columns and changes no
+stored figure. Catch-up continues from the latest stored month, so months
+before one that #238 finalized are never finalized.
+
 Agents see finalized months in #240, and operators in the Admin page.

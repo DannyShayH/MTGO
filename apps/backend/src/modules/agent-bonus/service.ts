@@ -10,6 +10,15 @@ import {
 import BonusMonth from "./models/bonus-month"
 import BonusAward from "./models/bonus-award"
 
+/**
+ * The #52 evidence that was incomplete at a month's cut-off (spec #53 §4):
+ * each problem code with the number of sources it affects, such as
+ * `recognition_pending` for a handover finance had not yet accounted for.
+ */
+export type BonusEvidenceWarning = {
+  problems: { code: string; count: number }[]
+}
+
 /** Exact decimal strings in DKK, or points. */
 export type MonthFinalization = {
   month: string
@@ -17,12 +26,15 @@ export type MonthFinalization = {
   commission: string
   reversals: string
   compensation: string
+  carried_loss_in: string
   balance: string
   pool: string | null
   all_points: string
   dkk_per_point: string | null
   total_awarded: string
   retained_remainder: string
+  carried_loss_out: string
+  evidence_warning: BonusEvidenceWarning | null
   awards: {
     agent_id: string
     points: string
@@ -97,12 +109,15 @@ class AgentBonusModuleService extends MedusaService({
         commission: exact(month.commission),
         reversals: exact(month.reversals),
         compensation: exact(month.compensation),
+        carried_loss_in: exact(month.carried_loss_in),
         balance: exact(month.balance),
         pool: exactOrNull(month.pool),
         all_points: exact(month.all_points),
         dkk_per_point: exactOrNull(month.dkk_per_point),
         total_awarded: exact(month.total_awarded),
         retained_remainder: exact(month.retained_remainder),
+        carried_loss_out: exact(month.carried_loss_out),
+        evidence_warning: month.evidence_warning,
       },
       context,
     )

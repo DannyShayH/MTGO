@@ -181,6 +181,9 @@ medusaIntegrationTestRunner({
           ...entry,
         },
       })
+    // The months are relative to the real clock: deliveries go through the
+    // HTTP routes, which stamp the server's time, and finance facts default to
+    // it. Each test then sets the run's current time explicitly from them.
     const finalize = (now: Date) =>
       finalizeAgentBonusesWorkflow(getContainer())
         .run({ input: { now } })
@@ -189,6 +192,22 @@ medusaIntegrationTestRunner({
     const eighthAfter = (month: string) => {
       const next = copenhagenParts(copenhagenMonthPeriod(month).ends_at)
       return copenhagenMidnight(next.year, next.month, 8)
+    }
+    /** The calendar month after `month`. */
+    const monthAfter = (month: string) =>
+      copenhagenMonthOf(copenhagenMonthPeriod(month).ends_at)
+    const DAY = 86400000
+    /** A stored month's funding and Carried loss, as exact strings. */
+    const fundingOf = async (month: string) => {
+      const record = await storedMonth(month)
+      return {
+        commission: exact(record.raw_commission),
+        compensation: exact(record.raw_compensation),
+        carried_loss_in: exact(record.raw_carried_loss_in),
+        balance: exact(record.raw_balance),
+        pool: exact(record.raw_pool),
+        carried_loss_out: exact(record.raw_carried_loss_out),
+      }
     }
     const storedMonth = async (month: string) => {
       const [record] = await bonus().listBonusMonths({ month })
@@ -344,6 +363,258 @@ medusaIntegrationTestRunner({
       ])
     })
 
+    it("carries a negative balance as the next month's loss, catching up every due month oldest first from the first bonus month", async () => {
+      const january = copenhagenMonthOf(new Date())
+      const february = monthAfter(january)
+      // January: 100 commission, 300 compensation. February: 1,000 and 300.
+      await recordFact(january, { kind: "delivered_order", commission: "100" })
+      await recordFact(january, {
+        kind: "prepared_food_compensation",
+        food_credit: "300",
+        funded_by: "mtogo",
+      })
+      await recordFact(february, {
+        kind: "delivered_order",
+        commission: "1000",
+      })
+      await recordFact(february, {
+        kind: "prepared_food_compensation",
+        food_credit: "300",
+        funded_by: "mtogo",
+      })
+
+      // A fresh environment's first run, after February's 8th: both months,
+      // January first, because February needs January's Carried loss.
+      const cutOff = eighthAfter(february)
+      const finalized = await finalize(cutOff)
+      expect(finalized.map(({ month, outcome }) => [month, outcome])).toEqual([
+        [january, "finalized"],
+        [february, "finalized"],
+      ])
+      expect(new Date(finalized[0].finalized_at).getTime()).toBeLessThanOrEqual(
+        new Date(finalized[1].finalized_at).getTime(),
+      )
+      expect(new Date(finalized[1].cut_off_at)).toEqual(cutOff)
+      expect(await fundingOf(january)).toEqual({
+        commission: "100",
+        compensation: "300",
+        carried_loss_in: "0",
+        balance: "-200",
+        pool: null,
+        carried_loss_out: "200",
+      })
+      expect(await fundingOf(february)).toEqual({
+        commission: "1000",
+        compensation: "300",
+        carried_loss_in: "200",
+        balance: "500",
+        pool: "100",
+        carried_loss_out: "0",
+      })
+      expect((await storedMonth(february)).evidence_warning).toBeNull()
+    })
+
+    it("starts from the earliest month with a finance fact and finalizes no earlier month", async () => {
+      const empty = copenhagenMonthOf(new Date())
+      const first = monthAfter(empty)
+      await recordFact(first, { kind: "delivered_order", commission: "50" })
+      expect(
+        (await finalize(eighthAfter(first))).map(({ month }) => month),
+      ).toEqual([first])
+      expect(await storedMonth(empty)).toBeUndefined()
+      expect((await fundingOf(first)).carried_loss_in).toBe("0")
+    })
+
+    it("counts a fact in its own month until that month is finalized, then in the next month not yet finalized", async () => {
+      const january = copenhagenMonthOf(new Date())
+      const february = monthAfter(january)
+      const januaryCutOff = eighthAfter(january)
+      await recordFact(january, {
+        kind: "delivered_order",
+        commission: "1000",
+      })
+      // A January compensation processed on 5 February reduces January.
+      await atClock(new Date(januaryCutOff.getTime() - 3 * DAY), () =>
+        recordFact(january, {
+          kind: "prepared_food_compensation",
+          food_credit: "100",
+          funded_by: "mtogo",
+        }),
+      )
+      await finalize(januaryCutOff)
+      // One processed on 9 February reduces February instead.
+      await atClock(new Date(januaryCutOff.getTime() + DAY), () =>
+        recordFact(january, {
+          kind: "prepared_food_compensation",
+          food_credit: "40",
+          funded_by: "mtogo",
+        }),
+      )
+      await recordFact(february, {
+        kind: "delivered_order",
+        commission: "200",
+      })
+      await finalize(eighthAfter(february))
+      expect(await fundingOf(january)).toMatchObject({
+        commission: "1000",
+        compensation: "100",
+        balance: "900",
+      })
+      expect(await fundingOf(february)).toMatchObject({
+        commission: "200",
+        compensation: "40",
+        carried_loss_in: "0",
+        balance: "160",
+        pool: "32",
+      })
+    })
+
+    it("after missed runs, finalizes the remaining months oldest first from the stored month's Carried loss", async () => {
+      const january = copenhagenMonthOf(new Date())
+      const february = monthAfter(january)
+      const march = monthAfter(february)
+      await recordFact(january, {
+        kind: "prepared_food_compensation",
+        food_credit: "200",
+        funded_by: "mtogo",
+      })
+      await recordFact(february, { kind: "delivered_order", commission: "50" })
+      await recordFact(march, { kind: "delivered_order", commission: "1000" })
+      await finalize(eighthAfter(january))
+      // The server was down on February's and March's 8th; it restarts later.
+      const restarted = await finalize(
+        new Date(eighthAfter(march).getTime() + 2 * DAY),
+      )
+      expect(restarted.map(({ month, outcome }) => [month, outcome])).toEqual([
+        [january, "already_finalized"],
+        [february, "finalized"],
+        [march, "finalized"],
+      ])
+      expect(await fundingOf(january)).toMatchObject({
+        carried_loss_out: "200",
+      })
+      expect(await fundingOf(february)).toMatchObject({
+        carried_loss_in: "200",
+        balance: "-150",
+        pool: null,
+        carried_loss_out: "150",
+      })
+      expect(await fundingOf(march)).toMatchObject({
+        carried_loss_in: "150",
+        balance: "850",
+        pool: "170",
+        carried_loss_out: "0",
+      })
+    })
+
+    it("finalizes a month with incomplete #52 evidence on schedule and stores the warning", async () => {
+      const month = copenhagenMonthOf(new Date())
+      await recordFact(month, { kind: "delivered_order", commission: "500" })
+      const problem = (
+        source_id: string,
+        code: "missing_terms_evidence" | "missing_financial_basis",
+      ) =>
+        finance().recordProblem({
+          source_kind: "order_delivered",
+          source_id,
+          restaurant_id: pizzeriaId,
+          order_id: null,
+          code,
+          original_month: month,
+          detected_at: new Date(),
+        })
+      await problem("finalization-unverifiable-1", "missing_terms_evidence")
+      await problem("finalization-unverifiable-2", "missing_terms_evidence")
+      // A problem whose source was recognized since no longer stands.
+      await problem(`finalization-fact-${facts}`, "missing_financial_basis")
+      // A generic problem later named specifically is counted once.
+      await problem("finalization-unverifiable-1", "missing_financial_basis")
+      // A handover finance never accounted for, as if recognition was lost.
+      const now = new Date()
+      await delivery().createIntendedDeliveries({
+        order_id: "order_finalization_unrecognized",
+        restaurant_id: pizzeriaId,
+        restaurant_name: "Pizzeria",
+        pickup_address: "Nørrebrogade 1",
+        pickup_postal_code: "2200",
+        destination_postal_code: "2200",
+        order_reference: 990001,
+        accepted_at: now,
+        claim_deadline: now,
+        terminal_outcome: "delivered",
+        terminal_at: now,
+      })
+
+      const [finalized] = await finalize(eighthAfter(month))
+      expect(finalized).toMatchObject({ outcome: "finalized", month })
+      const record = await storedMonth(month)
+      expect(exact(record.raw_pool)).toBe("100")
+      expect(record.evidence_warning).toEqual({
+        problems: [
+          { code: "missing_terms_evidence", count: 2 },
+          { code: "recognition_pending", count: 1 },
+        ],
+      })
+    })
+
+    it("leaves a month to the run that finalizes the month before it, so a concurrent run never skips a Carried loss", async () => {
+      const january = copenhagenMonthOf(new Date())
+      const february = monthAfter(january)
+      const due = eighthAfter(february)
+      await recordFact(february, {
+        kind: "delivered_order",
+        commission: "1000",
+      })
+      // January's first fact is recorded just after a run started at `due`:
+      // that run saw only February, but February needs January's loss.
+      await atClock(new Date(due.getTime() + 1000), () =>
+        recordFact(january, {
+          kind: "prepared_food_compensation",
+          food_credit: "300",
+          funded_by: "mtogo",
+        }),
+      )
+      expect(await finalize(due)).toEqual([])
+      expect(await storedMonth(february)).toBeUndefined()
+
+      const next = await finalize(new Date(due.getTime() + DAY))
+      expect(next.map(({ month }) => month)).toEqual([january, february])
+      expect(await fundingOf(february)).toMatchObject({
+        carried_loss_in: "300",
+        balance: "700",
+        pool: "140",
+      })
+    })
+
+    it("leaves a month to a later run when the month before it was finalized after this run started", async () => {
+      const january = copenhagenMonthOf(new Date())
+      const february = monthAfter(january)
+      const due = eighthAfter(february)
+      await recordFact(february, { kind: "delivered_order", commission: "10" })
+      // A later run already finalized January, with a cut-off after `due`.
+      await bonus().finalizeMonth({
+        month: january,
+        cut_off_at: new Date(due.getTime() + DAY),
+        commission: "0",
+        reversals: "0",
+        compensation: "0",
+        carried_loss_in: "0",
+        balance: "0",
+        pool: null,
+        all_points: "0",
+        dkk_per_point: null,
+        total_awarded: "0",
+        retained_remainder: "0",
+        carried_loss_out: "0",
+        evidence_warning: null,
+        awards: [],
+      })
+      expect(
+        (await finalize(due)).map(({ month, outcome }) => [month, outcome]),
+      ).toEqual([[january, "already_finalized"]])
+      expect(await storedMonth(february)).toBeUndefined()
+    })
+
     it("returns the same single result for repeated, concurrent and later runs, whatever was recorded since", async () => {
       const month = copenhagenMonthOf(new Date())
       const eighth = eighthAfter(month)
@@ -392,12 +663,15 @@ medusaIntegrationTestRunner({
         commission: "0",
         reversals: "0",
         compensation: "0",
+        carried_loss_in: "0",
         balance: "0",
         pool: null,
         all_points: "1",
         dkk_per_point: null,
         total_awarded: "0",
         retained_remainder: "0",
+        carried_loss_out: "0",
+        evidence_warning: null,
         awards: [
           { agent_id: "agent_a", points: "1", delivery_count: 1, amount: "-1" },
         ],

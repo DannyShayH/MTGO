@@ -2,9 +2,10 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { finalizeAgentBonusesWorkflow } from "../workflows/agent-bonus/finalize"
 
 /**
- * The daily Bonus finalization (spec #53 §4): from 00:00 Copenhagen time on
- * the 8th it finalizes the previous month once; later runs that month return
- * the stored result. It runs whether or not the `agent_bonus` flag is on, so
+ * The daily Bonus finalization (spec #53 §4): every month whose 8th has
+ * passed at 00:00 Copenhagen time is finalized once, oldest first, so a
+ * missed day is caught up on the next run; later runs return the stored
+ * result. It runs whether or not the `agent_bonus` flag is on, so
  * release timing never changes earned awards (ADR-0022).
  */
 export default async function finalizeAgentBonuses(container: MedusaContainer) {

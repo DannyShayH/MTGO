@@ -1,6 +1,11 @@
 import { MathBN } from "@medusajs/framework/utils"
 import type { JournalEntryKind } from "../../modules/restaurant-finance/models/finance-journal-entry"
-import { copenhagenMidnight, copenhagenParts } from "../shared/copenhagen-time"
+import {
+  addCopenhagenMonths,
+  copenhagenMidnight,
+  copenhagenMonthOf,
+  copenhagenParts,
+} from "../shared/copenhagen-time"
 
 /** Exact points from the purchased food value and recorded pickup (ADR-0010). */
 export function calculateBonusPoints(
@@ -41,7 +46,8 @@ export type FundingEntry = {
 }
 
 /**
- * A month's funding balance and Bonus pool (spec #53 §3). Commission counts
+ * A month's funding balance, Bonus pool and Carried loss out (spec #53 §3):
+ * the balance is the month's facts less the Carried loss in. Commission counts
  * as booked; a refund reaches funding only through the negative commission
  * that reverses it, and only MTOGO-funded food credits are compensation.
  * Service-fee entries and Customer-funded credits are never read. A zero or
@@ -49,7 +55,7 @@ export type FundingEntry = {
  */
 export function calculateBonusFunding(
   entries: FundingEntry[],
-  carriedLoss = "0",
+  carriedLossIn = "0",
 ) {
   let commission = MathBN.convert(0)
   let reversals = MathBN.convert(0)
@@ -64,17 +70,22 @@ export function calculateBonusFunding(
   }
   const balance = MathBN.sub(
     MathBN.sub(MathBN.sub(commission, reversals), compensation),
-    carriedLoss,
+    carriedLossIn,
   )
   return {
     commission: commission.toString(),
     reversals: reversals.toString(),
     compensation: compensation.toString(),
-    carried_loss: MathBN.convert(carriedLoss).toString(),
+    carried_loss_in: MathBN.convert(carriedLossIn).toString(),
     balance: balance.toString(),
     pool: MathBN.gt(balance, 0)
       ? MathBN.mult(balance, POOL_RATE).toString()
       : null,
+    // A negative balance is the next month's Carried loss; a zero or
+    // positive one carries nothing (spec #53 §3).
+    carried_loss_out: MathBN.lt(balance, 0)
+      ? MathBN.mult(balance, -1).toString()
+      : "0",
   }
 }
 
@@ -164,15 +175,31 @@ export function calculateBonusAwards(
 /** The day of the month from whose Copenhagen midnight the previous month finalizes. */
 const FINALIZATION_DAY = 8
 
+/** The calendar month `months` after a `YYYY-MM` month, or before it. */
+const shiftMonth = (month: string, months: number) =>
+  addCopenhagenMonths(`${month}-01`, months).slice(0, 7)
+
+/** The calendar month before a `YYYY-MM` month. */
+export const previousMonth = (month: string) => shiftMonth(month, -1)
+
+/** The `YYYY-MM` months from `first` to `last`, oldest first. */
+export function monthsFrom(first: string, last: string) {
+  const months: string[] = []
+  for (let month = first; month <= last; month = shiftMonth(month, 1))
+    months.push(month)
+  return months
+}
+
 /**
- * The month a finalization run at `now` is due to finalize (spec #53 §4):
- * the previous Copenhagen month, from 00:00 Copenhagen time on the 8th
- * (Europe/Copenhagen), or none before then.
+ * The latest month whose finalization is due at `now` (spec #53 §4): the
+ * previous Copenhagen month from 00:00 Copenhagen time on the 8th
+ * (Europe/Copenhagen), else the month before it. Every month up to it is
+ * due, so a missed day is caught up on the next run.
  */
-export function monthDueForFinalization(now: Date) {
+export function latestMonthDueForFinalization(now: Date) {
   const { year, month } = copenhagenParts(now)
-  if (now < copenhagenMidnight(year, month, FINALIZATION_DAY)) return null
-  const previous =
-    month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 }
-  return `${previous.year}-${String(previous.month).padStart(2, "0")}`
+  const previous = previousMonth(copenhagenMonthOf(now))
+  return now < copenhagenMidnight(year, month, FINALIZATION_DAY)
+    ? previousMonth(previous)
+    : previous
 }

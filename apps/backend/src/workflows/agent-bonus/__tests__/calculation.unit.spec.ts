@@ -3,7 +3,8 @@ import {
   calculateBonusAwards,
   calculateBonusFunding,
   calculateBonusPoints,
-  monthDueForFinalization,
+  latestMonthDueForFinalization,
+  monthsFrom,
 } from "../calculation"
 import { copenhagenMonthPeriod } from "../../shared/copenhagen-time"
 
@@ -116,7 +117,7 @@ describe("Bonus funding and pool", () => {
         commission: "1000",
         reversals: "0",
         compensation: "300",
-        carried_loss: "0",
+        carried_loss_in: "0",
         balance: "700",
         pool: "140",
       },
@@ -176,21 +177,63 @@ describe("Bonus funding and pool", () => {
 
   it.each([
     {
-      carriedLoss: "1000",
+      carriedLossIn: "1000",
       expected: null,
       reason: "BVA: loss equals commission",
     },
     {
-      carriedLoss: "999.99",
+      carriedLossIn: "999.99",
       expected: "0.002",
       reason: "BVA: one øre earned back",
     },
-    { carriedLoss: "400", expected: "120", reason: "EP: part earned back" },
-  ])("subtracts a carried loss first: $reason", ({ carriedLoss, expected }) => {
-    expect(calculateBonusFunding([commission("1000")], carriedLoss).pool).toBe(
-      expected,
-    )
-  })
+    { carriedLossIn: "400", expected: "120", reason: "EP: part earned back" },
+  ])(
+    "subtracts a carried loss first: $reason",
+    ({ carriedLossIn, expected }) => {
+      expect(
+        calculateBonusFunding([commission("1000")], carriedLossIn).pool,
+      ).toBe(expected)
+    },
+  )
+
+  it.each([
+    {
+      entries: [commission("100"), compensation("300")],
+      carriedLossIn: "0",
+      expected: { balance: "-200", pool: null, carried_loss_out: "200" },
+      reason: "EP: January, 100 commission and 300 compensation, carries 200",
+    },
+    {
+      entries: [commission("1000"), compensation("300")],
+      carriedLossIn: "200",
+      expected: {
+        carried_loss_in: "200",
+        balance: "500",
+        pool: "100",
+        carried_loss_out: "0",
+      },
+      reason: "EP: February earns the 200 back first, then pools 100",
+    },
+    {
+      entries: [commission("120"), compensation("120")],
+      carriedLossIn: "0",
+      expected: { balance: "0", pool: null, carried_loss_out: "0" },
+      reason: "BVA: a zero balance carries nothing",
+    },
+    {
+      entries: [commission("120"), compensation("120.01")],
+      carriedLossIn: "0",
+      expected: { pool: null, carried_loss_out: "0.01" },
+      reason: "BVA: one øre below zero carries one øre",
+    },
+  ])(
+    "carries a negative balance to the next month: $reason",
+    ({ entries, carriedLossIn, expected }) => {
+      expect(calculateBonusFunding(entries, carriedLossIn)).toMatchObject(
+        expected,
+      )
+    },
+  )
 })
 
 describe("Bonus amounts", () => {
@@ -385,11 +428,11 @@ describe("Bonus awards for a month", () => {
   })
 })
 
-describe("the month due for finalization", () => {
+describe("the latest month due for finalization", () => {
   it.each([
     {
       now: "2026-03-07T22:59:59Z",
-      expected: null,
+      expected: "2026-01",
       reason: "BVA: one second before 00:00 Copenhagen on the 8th (winter)",
     },
     {
@@ -399,7 +442,7 @@ describe("the month due for finalization", () => {
     },
     {
       now: "2026-07-07T21:59:59Z",
-      expected: null,
+      expected: "2026-05",
       reason: "BVA: one second before 00:00 Copenhagen on the 8th (summer)",
     },
     {
@@ -414,10 +457,35 @@ describe("the month due for finalization", () => {
     },
     {
       now: "2026-01-01T00:30:00Z",
-      expected: null,
-      reason: "EP: the first days of a month finalize nothing new",
+      expected: "2025-11",
+      reason: "EP: before the 8th, the month before the previous one",
     },
   ])("$reason", ({ now, expected }) => {
-    expect(monthDueForFinalization(new Date(now))).toBe(expected)
+    expect(latestMonthDueForFinalization(new Date(now))).toBe(expected)
+  })
+})
+
+describe("the months to finalize", () => {
+  it.each([
+    {
+      from: "2026-03",
+      to: "2026-03",
+      expected: ["2026-03"],
+      reason: "EP: one month",
+    },
+    {
+      from: "2025-11",
+      to: "2026-02",
+      expected: ["2025-11", "2025-12", "2026-01", "2026-02"],
+      reason: "EP: oldest first, across the year boundary",
+    },
+    {
+      from: "2026-04",
+      to: "2026-03",
+      expected: [],
+      reason: "BVA: nothing due yet",
+    },
+  ])("$reason", ({ from, to, expected }) => {
+    expect(monthsFrom(from, to)).toEqual(expected)
   })
 })

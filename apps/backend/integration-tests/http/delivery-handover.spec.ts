@@ -13,7 +13,13 @@ import type FeedbackModuleService from "../../src/modules/feedback/service"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
 import { RESTAURANT_FINANCE_MODULE } from "../../src/modules/restaurant-finance"
 import type RestaurantFinanceModuleService from "../../src/modules/restaurant-finance/service"
-import { copenhagenMonthOf } from "../../src/workflows/shared/copenhagen-time"
+import { AGENT_BONUS_MODULE } from "../../src/modules/agent-bonus"
+import type AgentBonusModuleService from "../../src/modules/agent-bonus/service"
+import {
+  copenhagenMonthOf,
+  copenhagenMonthPeriod,
+} from "../../src/workflows/shared/copenhagen-time"
+import { previousMonth } from "../../src/workflows/agent-bonus/calculation"
 import { endDeliveryWorkflow } from "../../src/workflows/delivery/terminal"
 import { recoverDeliveryFulfillmentsWorkflow } from "../../src/workflows/delivery/native-fulfillment"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
@@ -738,6 +744,57 @@ medusaIntegrationTestRunner({
               amount: "33.33",
               delivery_count: 1,
             })
+        })
+      })
+
+      it("counts last month's Carried loss and late facts only once last month is finalized", async () => {
+        const month = copenhagenMonthOf(new Date())
+        const lastMonth = previousMonth(month)
+        const agent = await agentFor()
+        await withBonusFlag(async () => {
+          await handOver(agent)
+          // The handover's DKK 4.56 brings commission to DKK 1,000.00.
+          await recordFact(month, {
+            kind: "delivered_order",
+            commission: "995.44",
+          })
+          // Last month's compensation, recorded after its cut-off below.
+          await recordFact(lastMonth, {
+            kind: "prepared_food_compensation",
+            food_credit: "100",
+            funded_by: "mtogo",
+          })
+          // Until its 8th, last month's facts and loss stay there: pool 200.
+          expect((await request(agent.headers)).data.estimate).toEqual({
+            amount: "200",
+            delivery_count: 1,
+          })
+
+          await getContainer()
+            .resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
+            .finalizeMonth({
+              month: lastMonth,
+              cut_off_at: copenhagenMonthPeriod(month).starts_at,
+              commission: "100",
+              reversals: "0",
+              compensation: "500",
+              carried_loss_in: "0",
+              balance: "-400",
+              pool: null,
+              all_points: "0",
+              dkk_per_point: null,
+              total_awarded: "0",
+              retained_remainder: "0",
+              carried_loss_out: "400",
+              evidence_warning: null,
+              awards: [],
+            })
+          // Balance 1,000 - 100 late compensation - 400 Carried loss = 500,
+          // pool 100.
+          expect((await request(agent.headers)).data.estimate).toEqual({
+            amount: "100",
+            delivery_count: 1,
+          })
         })
       })
     })

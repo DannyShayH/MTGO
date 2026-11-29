@@ -13,13 +13,16 @@ const finalization = (
   cut_off_at: new Date("2026-11-07T23:00:00Z"),
   commission: "1000",
   reversals: "0",
-  compensation: "500",
+  compensation: "300",
+  carried_loss_in: "200",
   balance: "500",
   pool: "100",
   all_points: "1001",
   dkk_per_point: "0.0999000999000999001",
   total_awarded: "99.9",
   retained_remainder: "0.1",
+  carried_loss_out: "0",
+  evidence_warning: { problems: [{ code: "recognition_pending", count: 1 }] },
   awards: [
     { agent_id: "agent_a", points: "1000", delivery_count: 9, amount: "99.9" },
     { agent_id: "agent_b", points: "0.001", delivery_count: 1, amount: "0" },
@@ -39,7 +42,12 @@ moduleIntegrationTestRunner<AgentBonusModuleService>({
         month: "2026-10",
         status: "finalized",
         finalized_at: expect.any(Date),
+        evidence_warning: {
+          problems: [{ code: "recognition_pending", count: 1 }],
+        },
       })
+      expect(first.month.raw_carried_loss_in.value).toBe("200")
+      expect(first.month.raw_carried_loss_out.value).toBe("0")
       const awards = await service.listBonusAwards(
         { month: "2026-10" },
         { order: { agent_id: "ASC" } },
