@@ -11,7 +11,9 @@ const ITEM = `text-mtogo-text-primary hover:bg-ui-bg-subtle focus-visible:ring-m
 /**
  * The Delivery agent header: the MTOGO Partner logo (`brand`, rendered on
  * the server) and a burger menu with the agent's active delivery, available
- * work, recent completed deliveries and sign-out. The menu is a plain
+ * work, recent completed deliveries, Bonus points when the agent has them
+ * (#270: earnings stay out of the way of the active work) and sign-out. The
+ * menu is a plain
  * disclosure: Escape or a tap on an item closes it, focus returns to the
  * button, and nothing relies on hover.
  */
@@ -20,11 +22,14 @@ export function DeliveryHeader({
   agentName,
   copy,
   signOut,
+  hasBonus = false,
 }: Readonly<{
   brand: React.ReactNode
   agentName: string
   copy: DeliveryCopy
   signOut: () => Promise<void>
+  /** The agent Bonus feature is on for this agent. */
+  hasBonus?: boolean
 }>) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -46,7 +51,7 @@ export function DeliveryHeader({
           prefetch={false}
           href="/delivery"
           aria-label={copy.title}
-          className="min-w-0"
+          className="focus-visible:ring-mtogo-focus-ring flex min-h-11 min-w-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2"
         >
           {brand}
         </Link>
@@ -109,6 +114,16 @@ export function DeliveryHeader({
           >
             {copy.history}
           </Link>
+          {hasBonus && (
+            <Link
+              prefetch={false}
+              href="/delivery/bonus"
+              onClick={close}
+              className={ITEM}
+            >
+              {copy.bonus}
+            </Link>
+          )}
           <form action={signOut} className="pt-1">
             <Button
               variant="secondary"

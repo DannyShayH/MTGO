@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
+import { ExclamationCircle } from "@medusajs/icons"
 import { Alert, Button } from "@medusajs/ui"
 import {
   PROBLEM_CATEGORIES,
@@ -38,7 +39,7 @@ export function ProblemReportForm({
     <form
       id="delivery-problem-form"
       onSubmit={onSubmit}
-      className="flex min-w-0 flex-col gap-3"
+      className="bg-ui-bg-subtle flex min-w-0 flex-col gap-3 rounded-lg p-3"
     >
       <label
         htmlFor="problem-category"
@@ -166,16 +167,18 @@ export function ReportProblem({
   if (!orderId) return null
 
   return (
-    <section className="bg-ui-bg-subtle flex min-w-0 flex-col gap-3 rounded-lg p-3">
+    <section className="flex min-w-0 flex-col gap-3">
+      {/* Rare and never in the way: a quiet text button until it is needed. */}
       <Button
         type="button"
         size="large"
-        variant="secondary"
+        variant="transparent"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-controls="delivery-problem-form"
-        className={`focus-visible:ring-mtogo-focus-ring min-h-12 w-full whitespace-normal text-base focus-visible:ring-2 focus-visible:ring-offset-2 ${PRESSABLE}`}
+        className={`text-mtogo-text-secondary focus-visible:ring-mtogo-focus-ring min-h-12 w-full whitespace-normal text-base focus-visible:ring-2 focus-visible:ring-offset-2 ${PRESSABLE}`}
       >
+        <ExclamationCircle aria-hidden />
         {copy.reportProblem}
       </Button>
       {outcome && (

@@ -19,7 +19,7 @@ export default async function DeliverySignInPage({
   const { locale, messages } = await getMessages()
   const copy = DELIVERY_AGENT_TEXT[locale]
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-12">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-12">
       {/* Top, so the phone keyboard never covers an error. */}
       <Toaster position="top-center" />
       {/* Other tabs of this browser end their open delivery feed (#165). */}
@@ -43,7 +43,7 @@ export default async function DeliverySignInPage({
         <Link
           prefetch={false}
           href="/sign-in"
-          className="text-ui-fg-interactive"
+          className="text-ui-fg-interactive inline-flex min-h-11 items-center"
         >
           {copy.staff}
         </Link>

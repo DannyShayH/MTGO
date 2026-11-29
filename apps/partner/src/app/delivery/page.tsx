@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { cookies } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { unstable_rethrow } from "next/navigation"
 import Link from "next/link"
 import {
@@ -28,6 +28,7 @@ import {
   SHARE_CHOICE_COOKIE,
 } from "@modules/delivery/copy"
 import { CurrentDeliveryCard } from "@modules/delivery/current-delivery"
+import { phoneMapsApp } from "@modules/delivery/route-links"
 import { recentlyCancelled } from "@modules/delivery/cancelled-notice"
 import { BrandMark } from "@modules/common/components/brand-mark"
 import { DeliveryHeader } from "@modules/delivery/delivery-header"
@@ -41,6 +42,7 @@ import {
 
 const SECTION_TITLE =
   "text-mtogo-text-primary text-lg font-semibold tracking-tight"
+const PAGER_LINK = `text-mtogo-text-link focus-visible:ring-mtogo-focus-ring flex min-h-11 items-center rounded-md px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 ${PRESSABLE}`
 
 /**
  * The Delivery agent workspace on a phone (#156, #157): the current
@@ -63,20 +65,24 @@ export default async function DeliveryPage({
   const params = await searchParams
   const rawPage = Number(params.page ?? "1")
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1
-  // `undefined` is a failed read: claims stay hidden rather than guessed.
-  const current = await getCurrentDelivery().catch((error) => {
-    // A signed-out or revoked agent is redirected, not shown an error.
-    unstable_rethrow(error)
-    return undefined
-  })
-  // Only the agent's own completed work is shown; anything else shows nothing.
-  const completed =
+  // The independent reads run side by side, so a render waits for the
+  // slowest one instead of their sum (#270).
+  const [current, completed, deliveries] = await Promise.all([
+    // `undefined` is a failed read: claims stay hidden rather than guessed.
+    getCurrentDelivery().catch((error) => {
+      // A signed-out or revoked agent is redirected, not shown an error.
+      unstable_rethrow(error)
+      return undefined
+    }),
+    // Only the agent's own completed work is shown; anything else shows nothing.
     typeof params.completed === "string" && params.completed
-      ? await getCompletedDelivery(params.completed).catch((error) => {
+      ? getCompletedDelivery(params.completed).catch((error) => {
           unstable_rethrow(error)
           return null
         })
-      : null
+      : null,
+    getAvailableDeliveries(selected, (page - 1) * 20).catch(() => null),
+  ])
   // Work an operator cancelled under the agent (#199) leaves the current
   // section; the newest ended delivery, when it was cancelled recently, says
   // why, so the agent stops travelling.
@@ -90,10 +96,6 @@ export default async function DeliveryPage({
           })
       : null
   const cancelledNotice = recentlyCancelled(cancelled, new Date())
-  const deliveries = await getAvailableDeliveries(
-    selected,
-    (page - 1) * 20,
-  ).catch(() => null)
   const towns = new Map(
     agent.areas.map(({ postal_code, name }) => [postal_code, name]),
   )
@@ -131,6 +133,7 @@ export default async function DeliveryPage({
         agentName={agent.agent.name}
         copy={copy}
         signOut={signOutDeliveryAgent}
+        hasBonus={hasBonus}
       />
       <h1 className="text-mtogo-text-primary -mt-4 break-words text-2xl font-semibold leading-tight tracking-tight">
         {agent.agent.name}
@@ -142,16 +145,7 @@ export default async function DeliveryPage({
         transitOrderId={current?.picked_up_at ? current.order_id : null}
         remembered={(await cookies()).get(SHARE_CHOICE_COOKIE)?.value === "on"}
       >
-        {hasBonus && (
-          <Link
-            prefetch={false}
-            href="/delivery/bonus"
-            className="text-mtogo-text-link focus-visible:ring-mtogo-focus-ring inline-flex min-h-11 items-center rounded-md px-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2"
-          >
-            {copy.bonus}
-          </Link>
-        )}
-        <DeliveryFeed copy={copy} />
+        <DeliveryFeed copy={copy} renderId={randomUUID()} />
         <LocationSwitch copy={copy} locale={locale} />
         <section
           id="current"
@@ -216,6 +210,7 @@ export default async function DeliveryPage({
               locale={locale}
               actionRetryIdentity={randomUUID()}
               formatTime={formatTime}
+              mapsApp={phoneMapsApp((await headers()).get("user-agent"))}
             />
           ) : (
             message(copy.noCurrent)
@@ -229,8 +224,10 @@ export default async function DeliveryPage({
           </Link>
         </section>
 
+        {/* The header menu's "Available deliveries" item lands here. */}
         <section
-          className="flex flex-col gap-3"
+          id="available"
+          className="flex scroll-mt-4 flex-col gap-3"
           aria-labelledby="available-title"
         >
           {/* Refresh wraps below the title at high zoom instead of leaving the screen. */}
@@ -245,13 +242,15 @@ export default async function DeliveryPage({
                 </span>
               )}
             </h2>
-            <a
+            {/* A soft navigation rereads the page without reloading the app or reopening the feed. */}
+            <Link
+              prefetch={false}
               href={`/delivery?page=${page}`}
               className={`text-mtogo-text-link focus-visible:ring-mtogo-focus-ring flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 ${PRESSABLE}`}
             >
               <ArrowPath aria-hidden />
               {copy.refresh}
-            </a>
+            </Link>
           </div>
           <AreaFilter areas={agent.areas} selected={selected} copy={copy} />
           <SortControl copy={copy} />
@@ -295,20 +294,22 @@ export default async function DeliveryPage({
               aria-label={copy.available}
             >
               {page > 1 && (
-                <a
+                <Link
+                  prefetch={false}
                   href={`/delivery?page=${page - 1}`}
-                  className="text-mtogo-text-link flex min-h-11 items-center text-sm font-medium"
+                  className={PAGER_LINK}
                 >
                   {copy.previous}
-                </a>
+                </Link>
               )}
               {deliveries.has_more && (
-                <a
+                <Link
+                  prefetch={false}
                   href={`/delivery?page=${page + 1}`}
-                  className="text-mtogo-text-link ml-auto flex min-h-11 items-center text-sm font-medium"
+                  className={`${PAGER_LINK} ml-auto`}
                 >
                   {copy.next}
-                </a>
+                </Link>
               )}
             </nav>
           )}

@@ -1,16 +1,17 @@
-import { CheckCircleSolid, Clock, MapPin, Phone } from "@medusajs/icons"
+import { CheckCircleSolid, Clock, House, Phone } from "@medusajs/icons"
 import { Button } from "@medusajs/ui"
 import { formatText, type Locale } from "@dtc/i18n"
 import type { CurrentDelivery } from "@lib/data/delivery-agent"
 import { ConfirmMilestone } from "./confirm-milestone"
 import { CARD, PRESSABLE, type DeliveryCopy } from "./copy"
+import { DeliveryProgress } from "./delivery-progress"
 import { TripLeg } from "./distance-facts"
 import { PickupDistance } from "./location-sharing"
 import { PreparationBadge } from "./preparation-badge"
 import { RecordContactAttempt } from "./record-contact-attempt"
 import { ReportProblem } from "./report-problem"
-import { streetLine } from "./route-links"
-import { RouteLinksPanel } from "./route-links-panel"
+import { routeLinks, streetLine, type MapsApp } from "./route-links"
+import { NavigateTo } from "./route-links-panel"
 import { RouteStops } from "./route-stops"
 
 /**
@@ -32,6 +33,7 @@ export function CurrentDeliveryCard({
   locale,
   actionRetryIdentity,
   formatTime,
+  mapsApp,
 }: {
   delivery: CurrentDelivery
   copy: DeliveryCopy
@@ -42,8 +44,13 @@ export function CurrentDeliveryCard({
    */
   actionRetryIdentity: string
   formatTime: (value: string) => string
+  /** The phone's own maps app, from its user agent. */
+  mapsApp: MapsApp
 }) {
   const { customer } = delivery
+  const routes = routeLinks(delivery)
+  // Before pickup the agent heads to the Restaurant, then to the Customer.
+  const nextStop = delivery.picked_up_at ? "customer" : "pickup"
   const canPickUp = delivery.allowed_actions.includes("confirm_pickup")
   const canHandOver = delivery.allowed_actions.includes("confirm_handover")
   const canArrive = delivery.allowed_actions.includes("record_arrival")
@@ -97,6 +104,7 @@ export function CurrentDeliveryCard({
             />
           )}
         </header>
+        <DeliveryProgress delivery={delivery} copy={copy} />
         <RouteStops
           pickupLabel={copy.pickupAt}
           pickup={delivery.pickup_address}
@@ -107,14 +115,35 @@ export function CurrentDeliveryCard({
               locale={locale}
             />
           }
-          leg={
-            <TripLeg
-              tripDistanceKm={delivery.trip_distance_km}
+          pickupAction={
+            <NavigateTo
+              stop="pickup"
+              links={routes.pickup}
+              app={mapsApp}
+              isNext={nextStop === "pickup"}
               copy={copy}
-              locale={locale}
             />
           }
+          // Only a known trip length: one card, so no height to keep even.
+          leg={
+            delivery.trip_distance_km !== null && (
+              <TripLeg
+                tripDistanceKm={delivery.trip_distance_km}
+                copy={copy}
+                locale={locale}
+              />
+            )
+          }
           dropoffLabel={copy.deliverTo}
+          dropoffAction={
+            <NavigateTo
+              stop="customer"
+              links={routes.customer}
+              app={mapsApp}
+              isNext={nextStop === "customer"}
+              copy={copy}
+            />
+          }
           dropoff={
             <>
               <span className="block font-medium">{customer.name}</span>
@@ -125,7 +154,6 @@ export function CurrentDeliveryCard({
             </>
           }
         />
-        <RouteLinksPanel delivery={delivery} copy={copy} />
         {notice && (
           <div
             role="status"
@@ -158,7 +186,7 @@ export function CurrentDeliveryCard({
                 className="bg-ui-bg-subtle flex flex-col gap-3 rounded-lg p-3"
               >
                 <div className="flex items-start gap-2">
-                  <MapPin
+                  <House
                     aria-hidden
                     className="text-mtogo-text-secondary mt-0.5 shrink-0"
                   />
@@ -225,7 +253,6 @@ export function CurrentDeliveryCard({
                 retryIdentity={`${actionRetryIdentity}:handover`}
                 locale={locale}
                 copy={copy}
-                donePath={`/delivery?completed=${encodeURIComponent(delivery.order_id)}`}
               />
             )}
           </>

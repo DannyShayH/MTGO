@@ -20,7 +20,7 @@ export default async function PasswordRecoveryPage({
   return (
     <main
       lang={locale}
-      className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-12"
+      className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-12"
     >
       <div className="bg-ui-bg-base shadow-elevation-card-rest rounded-card flex w-full max-w-sm flex-col gap-6 p-6 sm:p-8">
         <BrandMark name={messages.text.app_name} />

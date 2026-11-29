@@ -16,7 +16,7 @@ export default async function DeliveryInvitePage({
   const { locale, messages } = await getMessages()
   const copy = DELIVERY_AGENT_TEXT[locale]
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-12">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-12">
       {/* Top, so the phone keyboard never covers an error. */}
       <Toaster position="top-center" />
       <div className="bg-ui-bg-base shadow-elevation-card-rest rounded-card flex w-full max-w-sm flex-col gap-6 p-6 sm:p-8">

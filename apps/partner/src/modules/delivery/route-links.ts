@@ -46,3 +46,16 @@ export function routeLinks(delivery: RouteDelivery) {
     },
   }
 }
+
+export type MapsApp = "apple" | "google"
+
+/**
+ * The maps app the agent's phone opens by default: Apple Maps on an iPhone
+ * or iPad (an iPad reports itself as a Mac), Google Maps everywhere else.
+ * The other app stays one tap away beside each Navigate button.
+ */
+export function phoneMapsApp(userAgent: string | null): MapsApp {
+  return userAgent && /iPhone|iPad|iPod|Macintosh/.test(userAgent)
+    ? "apple"
+    : "google"
+}

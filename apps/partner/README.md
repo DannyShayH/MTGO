@@ -50,9 +50,18 @@ operator's assignment. There is no release control. Pickup (#160) and
 handover (#161) are described below. **View completed deliveries** under the
 current section opens the agent's history.
 
-Under the two stops, **Route to pickup** and **Route to the Customer** (#190)
-open the phone's own maps app through plain Google Maps directions links
-(`travelmode=bicycling`), each with a smaller **Apple Maps** link beside it.
+Under the title, `DeliveryProgress` shows the four steps **Claimed**,
+**Picked up**, **Arrived** and **Delivered** from the recorded milestones (#270):
+done steps carry a check, the next one is outlined in teal. Each action button
+carries the icon of its step.
+
+Each stop has its own **Navigate** control (`NavigateTo`, #190, #270). It
+opens the phone's own maps app: Apple Maps on an iPhone or iPad, Google Maps
+elsewhere (`phoneMapsApp` reads the user agent on the server), with the other
+app as a quiet link beside it. The stop the agent heads to next (the
+Restaurant before pickup, then the Customer) gets the prominent **Navigate to
+pickup** or **Navigate to the Customer** button; the other stays a compact
+**Navigate**. Google links use `travelmode=bicycling`.
 `routeLinks` in `modules/delivery/route-links.ts` builds them from the
 current-delivery projection only, so available cards and the detail page never
 show them. Route to pickup sends no origin: the maps app starts from the
@@ -82,8 +91,10 @@ the filter cookie, so it never widens the agent's areas.
 `claimDelivery` in `src/lib/data/delivery-agent.ts` posts the card's retry
 identity, created on the server when the page renders, so a second tap or a
 retry recovers the original claim. While pending the button is disabled.
-A refusal shows its Danish or English text from `DELIVERY_CLAIM_ERRORS` and
-refreshes the list. A missing answer or server failure shows **Checking
+A recorded claim redirects on the server to `/delivery#current`, from the
+list or the detail page, so the workspace renders once in the action's answer.
+A refusal shows its Danish or English text from `DELIVERY_CLAIM_ERRORS`, and
+its answer already carries the refreshed list. A missing answer or server failure shows **Checking
 status…** and `checkDeliveryClaim` reads the current delivery after 2, 5, 10
 and then every 30 seconds, when the page becomes visible again (after a call
 or screen lock) and when the browser is back online; only the server's
@@ -181,7 +192,8 @@ counts as handover: no arrival, location, timer, photo or code.
 `confirmHandover` posts the card's retry identity; refusals show
 `DELIVERY_HANDOVER_ERRORS`, and a missing answer shows **Checking status…**
 while `checkHandover` reconciles from the agent's own history. Once the server
-records the handover the app goes to `/delivery?completed={order_id}`, which
+records the handover, the action (or the check that finds it) redirects to
+`/delivery?completed={order_id}`, which
 reads that entry back from the history and shows **Delivery completed**,
 the Restaurant, reference and handover time above the now empty current
 section; available work becomes claimable again. A `completed` value that is
@@ -208,12 +220,65 @@ card shows **No handover 10 minutes after arrival** with a note that the
 delivery is still the agent's. Handover stays available throughout and never
 requires arrival.
 
+### How the screens refresh their data (#270)
+
+Each screen load or tap renders the page once. The rules that keep it so:
+
+- **Actions return the new page.** The milestone, claim, contact-attempt and
+  problem-report server actions in `src/lib/data/delivery-agent.ts` call
+  `revalidatePath("/delivery", "layout")`, and Next.js then puts the
+  re-rendered page in the action's own answer. A client component never calls
+  `router.refresh()` after such an answer; that rendered the page a second
+  time.
+- **Success that changes the page redirects on the server.** A recorded
+  claim redirects to `/delivery#current` and a recorded handover to
+  `/delivery?completed={order_id}`, so the destination is the one render.
+  `settleAction` (`src/modules/delivery/action-settle.ts`) reads the
+  rejected promise of a redirect as `navigating`: the button stays pending
+  until the new page shows, and only a lost answer is **Checking status**.
+- **Checks render only what changed.** `checkDeliveryClaim`, `checkPickup`,
+  `checkArrival` and `checkHandover` read without revalidating, unless they
+  find the action recorded. When a check settles as not recorded, the
+  component calls `router.refresh()` once.
+- **The feed rereads what others change.** `DeliveryFeed` rereads on hints,
+  reconnects, focus and its 60-second reconcile, but not on its first
+  `ready` right after mount. The reread after the agent's own action, when its
+  hint comes back through the feed, is #265.
+- **Reads run side by side.** `/delivery` reads the current delivery, the
+  completed entry and the available list in parallel, and the agent's history
+  only when it needs the cancelled notice. The detail page reads its
+  delivery and the current delivery in parallel.
+- **Refresh and paging are soft navigations.** They reread the page without
+  reloading the app or reopening the feed.
+
+Measured on a local production build (360 px, one tab), per step: backend
+reads through `/partner/*` and browser renders of the page.
+
+| Step                    | Before: reads / renders | After: reads / renders |
+| ----------------------- | ----------------------- | ---------------------- |
+| Sign in to `/delivery`  | 11 / 2                  | 6 / 1                  |
+| Load `/delivery`        | 9 / 2                   | 4 / 1                  |
+| Tap Refresh             | 9 / 2 (full reload)     | 4 / 1                  |
+| Claim from detail page  | 11 / 3                  | 4 / 1                  |
+| Claim from the list     | 12 / 3                  | 8 / 2                  |
+| Pickup                  | 8 / 2                   | 8 / 2                  |
+| Arrival                 | 8 / 2                   | 8 / 2                  |
+| Contact attempt         | 11 / 3                  | 8 / 2                  |
+| Problem report          | 4 / 1                   | 4 / 1                  |
+| Handover                | 14 / 3                  | 10 / 2                 |
+| Idle on `/delivery` 70s | 11 / 3                  | 7 / 2                  |
+
+The second render that remains after pickup, arrival, contact attempt,
+handover and a claim from the list is the feed's own-action hint (#265).
+History (2 reads) and Bonus (2 reads) were already single renders.
+
 ### Header and menu
 
 `/delivery` and `/delivery/history` start with `DeliveryHeader`
 (`src/modules/delivery/delivery-header.tsx`): the MTOGO Partner logo and a
 burger button that opens a menu with **Your current delivery**, **Available
-deliveries**, **Completed deliveries** and **Sign out**. It is a disclosure
+deliveries**, **Completed deliveries**, **Bonus points** (when the feature is
+on) and **Sign out**. It is a disclosure
 with `aria-expanded`, closes on Escape or after choosing an item, and uses
 44 px touch targets.
 
@@ -233,8 +298,11 @@ and keeps trying to restore the stream. A silent feed (no event for 40 s,
 which is what a phone suspended in a pocket or a buffering proxy looks like)
 counts as failed.
 
-Every hint, connect, reconnect, focus, `pageshow`, `online` and
-visibility-return first passes the check and then calls `router.refresh()`.
+Every hint, reconnect, focus, `pageshow`, `online` and visibility-return
+first passes the check and then calls `router.refresh()`. The feed's first
+`ready` within two seconds of the page mounting does not: the server has just
+rendered that projection (`shouldSkipReload` in
+`src/modules/delivery/feed-freshness.ts`, #270).
 That rereads the server projections while keeping focus and client state, so a
 pending Claim or Confirm stays pending (and **Checking status**
 reconciles through `useStatusChecks`) until the server answers; the oldest
@@ -979,7 +1047,8 @@ its existing storefront skeleton style. Both stop pulsing with reduced motion.
 ### Bonus points (#236)
 
 When `MTOGO_FF_AGENT_BONUS=true`, authorized Delivery agents can open Bonus
-points from the delivery workspace and history. The current Copenhagen month
+points from the header menu and the history page; the workspace itself keeps
+to the active work (#270). The current Copenhagen month
 shows delivered Orders only, with their recorded handover and pickup, the
 unrounded VAT-exclusive food value, points and the applicable time and rating
 bonuses. Missing purchase or pickup evidence is shown as unavailable. Low and

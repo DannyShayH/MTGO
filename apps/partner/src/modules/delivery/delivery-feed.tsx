@@ -20,6 +20,7 @@ import {
   type ConnectionEvent,
   type ConnectionStatus,
 } from "../orders/connection"
+import { isFirstShowing, shouldSkipReload } from "./feed-freshness"
 
 type Timer = "stream" | "poll" | "watchdog" | "reload"
 
@@ -80,12 +81,23 @@ async function fetchDeliveryCheck(): Promise<DeliveryCheck> {
  * treated as a confirmed claim or milestone. When the feed fails the screen
  * polls with backoff, says so, and keeps trying to restore streaming. The
  * connection rules are the kitchen feed's (`../orders/connection`).
- * Returning from a call or screen lock reconciles at once.
+ * Returning from a call or screen lock reconciles at once. The first
+ * `ready` right after the page mounted does not reread: the server has just
+ * rendered the same projection (#270).
  */
-export function DeliveryFeed({ copy }: Readonly<{ copy: Copy }>) {
+export function DeliveryFeed({
+  copy,
+  renderId,
+}: Readonly<{
+  copy: Copy
+  /** New on every server render of the page; see `isFirstShowing`. */
+  renderId: string
+}>) {
   const router = useRouter()
   const [status, setStatus] = useState<ConnectionStatus>("connecting")
   const [, startTransition] = useTransition()
+  // The render this mount first showed; a refresh's new id must not restart the feed.
+  const [mountedRenderId] = useState(renderId)
   const routerRef = useRef(router)
 
   useEffect(() => {
@@ -95,6 +107,9 @@ export function DeliveryFeed({ copy }: Readonly<{ copy: Copy }>) {
   useEffect(() => {
     let isDisposed = false
     let state = INITIAL_CONNECTION
+    const mountedAt = Date.now()
+    const isNewRender = isFirstShowing(mountedRenderId)
+    let hasReread = false
     let source: EventSource | null = null
     const timers: Partial<Record<Timer, ReturnType<typeof setTimeout>>> = {}
     const clear = (timer: Timer) => {
@@ -144,7 +159,19 @@ export function DeliveryFeed({ copy }: Readonly<{ copy: Copy }>) {
       state = next.state
       setStatus(state.status)
       const { effects } = next
-      if (effects.reload) reload()
+      if (
+        effects.reload &&
+        !shouldSkipReload({
+          event,
+          isNewRender,
+          mountedAt,
+          now: Date.now(),
+          hasReread,
+        })
+      ) {
+        hasReread = true
+        reload()
+      }
       if (effects.stopPolling) clear("poll")
       if (effects.openStreamInMs !== undefined)
         schedule("stream", effects.openStreamInMs, openStream)
@@ -214,7 +241,7 @@ export function DeliveryFeed({ copy }: Readonly<{ copy: Copy }>) {
       window.removeEventListener("pageshow", focused)
       document.removeEventListener("visibilitychange", visible)
     }
-  }, [])
+  }, [mountedRenderId])
 
   const styles = STATUS_STYLES[status]
   return (

@@ -9,6 +9,7 @@ import {
   type Locale,
 } from "@dtc/i18n"
 import { checkDeliveryClaim, claimDelivery } from "@lib/data/delivery-agent"
+import { settleAction } from "./action-settle"
 import { CLAIM_HINT_ID, PRESSABLE, type DeliveryCopy as Copy } from "./copy"
 import { SETTLED_AFTER_MS, useStatusChecks } from "./use-status-checks"
 
@@ -26,7 +27,10 @@ type State =
  * is reconciled from the current delivery: on a timer with backoff, when the
  * page becomes visible again (after a call or screen lock) and when the
  * browser comes back online. Nothing is shown as claimed until the server
- * says so.
+ * says so. A recorded claim, or a check that finds it, redirects on the
+ * server to the current delivery, so the workspace renders once in that
+ * answer (#270); the button stays pending until it shows. A refusal's
+ * answer already carries the refreshed page.
  */
 export function ClaimDelivery({
   orderId,
@@ -47,29 +51,22 @@ export function ClaimDelivery({
   const message = useRef<HTMLDivElement>(null)
   const sentAt = useRef(0)
 
-  // The claim and its check revalidate /delivery on the server, so the
-  // answer already carries the new page; another refresh rendered it twice (#253).
-  const claimed = useCallback(() => {
-    router.push("/delivery#current")
-  }, [router])
-
   const check = useCallback(async () => {
-    const result = await checkDeliveryClaim(orderId).catch(
-      () => "uncertain" as const,
+    const result = await settleAction(
+      checkDeliveryClaim(orderId),
+      "uncertain" as const,
     )
-    if (result === "claimed") {
-      claimed()
-      return result
-    }
+    if (typeof result !== "string") return result.status
     if (
       result === "uncertain" ||
       Date.now() - sentAt.current < SETTLED_AFTER_MS
     )
       return "uncertain"
     setState({ kind: "not_confirmed" })
+    // The check read without rendering; show the server's view once.
     router.refresh()
     return result
-  }, [orderId, claimed, router])
+  }, [orderId, router])
 
   useStatusChecks(state.kind === "checking", check)
 
@@ -81,15 +78,12 @@ export function ClaimDelivery({
   const claim = async () => {
     setState({ kind: "pending" })
     sentAt.current = Date.now()
-    const result = await claimDelivery(orderId, identity).catch(() => ({
+    const result = await settleAction(claimDelivery(orderId, identity), {
       status: "uncertain" as const,
-    }))
-    if (result.status === "claimed") return claimed()
-    if (result.status === "refused") {
-      setState({ kind: "refused", code: result.code })
-      router.refresh()
-      return
-    }
+    })
+    if (result.status === "navigating") return
+    if (result.status === "refused")
+      return setState({ kind: "refused", code: result.code })
     setState({ kind: "checking" })
   }
 

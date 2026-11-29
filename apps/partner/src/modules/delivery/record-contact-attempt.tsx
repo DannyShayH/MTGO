@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
+import { ChatBubbleLeftRight } from "@medusajs/icons"
 import { Alert, Button } from "@medusajs/ui"
 import { DELIVERY_CONTACT_ATTEMPT_ERRORS, type Locale } from "@dtc/i18n"
 import { recordContactAttempt } from "@lib/data/delivery-agent"
@@ -19,7 +19,8 @@ type State =
  * story 37). Opening the dialer records nothing: the agent taps this after
  * each try, and the attempt claims no outcome. Each attempt has its own
  * retry identity, kept until the server answers, so retrying an uncertain
- * attempt never counts it twice; the next attempt gets a new one.
+ * attempt never counts it twice; the next attempt gets a new one. The
+ * answer already carries the refreshed list of attempts (#270).
  */
 export function RecordContactAttempt({
   orderId,
@@ -30,7 +31,6 @@ export function RecordContactAttempt({
   locale: Locale
   copy: Copy
 }) {
-  const router = useRouter()
   const [state, setState] = useState<State>({ kind: "idle" })
   // The identity of the attempt whose outcome is not yet known.
   const unsettled = useRef<string | null>(null)
@@ -61,7 +61,6 @@ export function RecordContactAttempt({
             message: DELIVERY_CONTACT_ATTEMPT_ERRORS[locale][result.code],
           },
     )
-    router.refresh()
   }
 
   return (
@@ -99,6 +98,7 @@ export function RecordContactAttempt({
         isLoading={state.kind === "pending"}
         className={`focus-visible:ring-mtogo-focus-ring min-h-12 w-full whitespace-normal text-base focus-visible:ring-2 focus-visible:ring-offset-2 ${PRESSABLE}`}
       >
+        {state.kind !== "pending" && <ChatBubbleLeftRight aria-hidden />}
         {state.kind === "pending"
           ? copy.recordingContactAttempt
           : copy.recordContactAttempt}

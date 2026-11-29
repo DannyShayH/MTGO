@@ -1,15 +1,19 @@
 import type { ReactNode } from "react"
 import { BuildingStorefront, MapPin } from "@medusajs/icons"
 
-/** Through the 1.5rem markers' centre: 12px less half the 2px line. */
-const LINE = "bg-mtogo-border-subtle absolute left-[11px] w-0.5"
+/**
+ * Through the 1.5rem markers' centre: 12px less half the 2px line. Teal like
+ * `DeliveryProgress`, so the route reads as one path from stop to stop.
+ */
+const LINE = "bg-mtogo-action-primary/40 absolute left-[11px] w-0.5"
 
 /**
  * The journey as two stops on one line: the Restaurant first, the Customer
  * second. A storefront in an outlined circle and a pin in a filled one read
  * as "from" and "to" before the labels. `leg` sits on the line between them
  * (the trip length, #191) and `pickupAside` beside the pickup label (how far
- * the agent is from it).
+ * the agent is from it). `pickupAction` and `dropoffAction` sit under their
+ * address: on the current delivery, the Navigate buttons (#270).
  */
 export function RouteStops({
   pickupLabel,
@@ -18,6 +22,8 @@ export function RouteStops({
   leg,
   dropoffLabel,
   dropoff,
+  pickupAction,
+  dropoffAction,
 }: {
   pickupLabel: string
   pickup: ReactNode
@@ -25,6 +31,8 @@ export function RouteStops({
   leg?: ReactNode
   dropoffLabel: string
   dropoff: ReactNode
+  pickupAction?: ReactNode
+  dropoffAction?: ReactNode
 }) {
   return (
     <ol className="flex flex-col gap-4">
@@ -47,6 +55,7 @@ export function RouteStops({
           <div className="text-mtogo-text-primary break-words text-base">
             {pickup}
           </div>
+          {pickupAction && <div className="mt-2">{pickupAction}</div>}
         </div>
       </li>
       {leg && (
@@ -62,13 +71,14 @@ export function RouteStops({
         >
           <MapPin />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-mtogo-text-secondary text-sm leading-6">
             {dropoffLabel}
           </p>
           <div className="text-mtogo-text-primary break-words text-base">
             {dropoff}
           </div>
+          {dropoffAction && <div className="mt-2">{dropoffAction}</div>}
         </div>
       </li>
     </ol>

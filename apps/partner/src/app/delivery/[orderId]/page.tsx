@@ -21,14 +21,16 @@ export default async function DeliveryDetail({
   const agent = await requireDeliveryAgent()
   const { locale } = await getMessages()
   const copy = DELIVERY_AGENT_TEXT[locale]
-  const result = await getAvailableDelivery((await params).orderId).catch(
-    () => undefined,
-  )
-  const current = await getCurrentDelivery().catch((error) => {
-    // A signed-out or revoked agent is redirected, not shown an error.
-    unstable_rethrow(error)
-    return undefined
-  })
+  const { orderId } = await params
+  // Side by side: the render waits for the slower read only (#270).
+  const [result, current] = await Promise.all([
+    getAvailableDelivery(orderId).catch(() => undefined),
+    getCurrentDelivery().catch((error) => {
+      // A signed-out or revoked agent is redirected, not shown an error.
+      unstable_rethrow(error)
+      return undefined
+    }),
+  ])
   const towns = new Map(
     agent.areas.map(({ postal_code, name }) => [postal_code, name]),
   )

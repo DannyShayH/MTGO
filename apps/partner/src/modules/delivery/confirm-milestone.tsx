@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { CheckCircleSolid, House, ShoppingBag } from "@medusajs/icons"
 import { Alert, Button } from "@medusajs/ui"
 import {
   DELIVERY_ARRIVAL_ERRORS,
@@ -18,6 +19,7 @@ import {
   confirmPickup,
   recordArrival,
 } from "@lib/data/delivery-agent"
+import { settleAction } from "./action-settle"
 import { PRESSABLE, type DeliveryCopy as Copy } from "./copy"
 import { SETTLED_AFTER_MS, useStatusChecks } from "./use-status-checks"
 
@@ -40,6 +42,15 @@ type Outcome =
 const settledAs = (result: string, recorded: string) => {
   if (result === recorded) return "done" as const
   return result === "uncertain" ? ("uncertain" as const) : ("not_done" as const)
+}
+
+const UNCERTAIN: Outcome = { status: "uncertain" }
+
+/** Each milestone's icon, matching its step in `DeliveryProgress`. */
+const ICONS: Record<Milestone, typeof House> = {
+  pickup: ShoppingBag,
+  arrival: House,
+  handover: CheckCircleSolid,
 }
 
 /** The server actions of each confirmation, in one shape. */
@@ -86,18 +97,19 @@ const ACTIONS: Record<
   },
   handover: {
     send: async (orderId, identity, locale) => {
+      // A recorded handover redirects on the server and never returns.
       const result = await confirmHandover(orderId, identity)
       if (result.status === "refused")
         return {
           status: "refused",
           message: DELIVERY_HANDOVER_ERRORS[locale][result.code],
         }
-      return { status: result.status === "delivered" ? "done" : "uncertain" }
+      return UNCERTAIN
     },
-    check: async (orderId) => {
-      const result = await checkHandover(orderId)
-      return settledAs(result, "delivered")
-    },
+    // A handover the check finds redirects like a recorded one, so the
+    // check only ever answers not delivered or uncertain.
+    check: async (orderId) =>
+      (await checkHandover(orderId)) === "uncertain" ? "uncertain" : "not_done",
   },
 }
 
@@ -144,8 +156,10 @@ function textsOf(milestone: Milestone, copy: Copy, restaurantName: string) {
  * sent. The retry identity is fixed for the card, so a double tap or a
  * retry after a lost response keeps the original time. Without a server
  * answer it shows Checking status and reconciles from the server's view;
- * nothing shows as recorded until the server says so. A recorded handover
- * leaves the current delivery, so `donePath` says where the agent goes.
+ * nothing shows as recorded until the server says so. Each answer carries
+ * the server's refreshed page (#270): a recorded pickup or arrival renders
+ * the workspace again, and a recorded handover redirects to its completion
+ * notice, so nothing here refreshes or navigates after an answer.
  */
 export function ConfirmMilestone({
   milestone,
@@ -154,7 +168,6 @@ export function ConfirmMilestone({
   retryIdentity,
   locale,
   copy,
-  donePath,
   secondary = false,
 }: {
   milestone: Milestone
@@ -163,8 +176,6 @@ export function ConfirmMilestone({
   retryIdentity: string
   locale: Locale
   copy: Copy
-  /** Where to go once recorded; by default the refreshed current view. */
-  donePath?: string
   /** A secondary opener, when another action on the card is the main one. */
   secondary?: boolean
 }) {
@@ -177,31 +188,27 @@ export function ConfirmMilestone({
   const opener = useRef<HTMLButtonElement>(null)
   const sentAt = useRef(0)
   const text = textsOf(milestone, copy, restaurantName)
+  const Icon = ICONS[milestone]
   const questionId = `${milestone}-question`
 
-  // The milestone and its check revalidate /delivery on the server, so the
-  // answer already carries the new page; another refresh rendered it twice (#253).
-  const done = useCallback(() => {
-    if (donePath) router.replace(donePath)
-  }, [donePath, router])
-
   const check = useCallback(async () => {
-    const result = await ACTIONS[milestone]
-      .check(orderId)
-      .catch(() => "uncertain" as const)
-    if (result === "done") {
-      done()
-      return result
-    }
+    const result = await settleAction(
+      ACTIONS[milestone].check(orderId),
+      "uncertain" as const,
+    )
+    // Recorded: the answer re-rendered the page or redirected.
+    if (typeof result !== "string") return result.status
+    if (result === "done") return result
     if (
       result === "uncertain" ||
       Date.now() - sentAt.current < SETTLED_AFTER_MS
     )
       return "uncertain"
     setState({ kind: "not_confirmed" })
+    // The check read without rendering; show the server's view once.
     router.refresh()
     return result
-  }, [orderId, milestone, done, router])
+  }, [orderId, milestone, router])
 
   useStatusChecks(state.kind === "checking", check)
 
@@ -214,15 +221,14 @@ export function ConfirmMilestone({
   const send = async () => {
     setState({ kind: "pending" })
     sentAt.current = Date.now()
-    const result = await ACTIONS[milestone]
-      .send(orderId, identity, locale)
-      .catch((): Outcome => ({ status: "uncertain" }))
-    if (result.status === "done") return done()
-    if (result.status === "refused") {
-      setState({ kind: "refused", message: result.message })
-      router.refresh()
-      return
-    }
+    const result = await settleAction(
+      ACTIONS[milestone].send(orderId, identity, locale),
+      UNCERTAIN,
+    )
+    // Recorded: stays pending until the refreshed page replaces this control.
+    if (result.status === "done" || result.status === "navigating") return
+    if (result.status === "refused")
+      return setState({ kind: "refused", message: result.message })
     setState({ kind: "checking" })
   }
 
@@ -309,6 +315,7 @@ export function ConfirmMilestone({
         disabled={state.kind === "checking"}
         className={ACTION}
       >
+        {state.kind !== "checking" && <Icon aria-hidden />}
         {state.kind === "checking" ? copy.checking : text.open}
       </Button>
     </div>

@@ -213,8 +213,17 @@ export async function getCurrentDelivery(): Promise<CurrentDelivery | null> {
   }
 }
 
+/** Where a recorded claim lands: the workspace, at the agent's current delivery. */
+const CLAIMED_PATH = "/delivery#current"
+/** Where a recorded handover lands: the workspace with its completion notice. */
+const deliveredPath = (orderId: string) =>
+  `/delivery?completed=${encodeURIComponent(orderId)}`
+
+/**
+ * A recorded claim never returns: it redirects to `CLAIMED_PATH`, so the
+ * workspace renders once, in the action's own answer (#270).
+ */
 export type ClaimResult =
-  | { status: "claimed" }
   | { status: "refused"; code: DeliveryClaimErrorCode }
   /** No answer, or a server failure: the claim may or may not have committed. */
   | { status: "uncertain" }
@@ -292,7 +301,10 @@ async function postAgentAction<Code extends string>(action: {
   }
 }
 
-/** Claims one available delivery (#157) with the card's retry identity. */
+/**
+ * Claims one available delivery (#157) with the card's retry identity. A
+ * recorded claim redirects to the agent's current delivery from any page.
+ */
 export async function claimDelivery(
   orderId: string,
   retryIdentity: string,
@@ -305,7 +317,8 @@ export async function claimDelivery(
     route: "/partner/delivery-agent/available/:id/claim",
     isKnownCode: isDeliveryClaimErrorCode,
   })
-  return result.status === "done" ? { status: "claimed" } : result
+  if (result.status === "done") redirect(CLAIMED_PATH)
+  return result
 }
 
 export type PickupResult =
@@ -333,22 +346,37 @@ export async function confirmPickup(
 }
 
 /**
+ * The current delivery for a status check, or "uncertain" without an
+ * answer. A signed-out or revoked agent is redirected.
+ */
+async function readCurrentForCheck(): Promise<
+  CurrentDelivery | null | "uncertain"
+> {
+  try {
+    return await getCurrentDelivery()
+  } catch (error) {
+    // `redirect` signals by throwing; let a signed-out session leave.
+    unstable_rethrow(error)
+    return "uncertain"
+  }
+}
+
+/**
  * Reconciles an uncertain pickup from the authoritative current delivery:
- * picked up only if the server shows the milestone on this delivery.
+ * picked up only if the server shows the milestone on this delivery. Only
+ * a recorded pickup renders the workspace again (#270); a check that finds
+ * nothing changes nothing on screen, so the client refreshes once when it
+ * settles.
  */
 export async function checkPickup(
   orderId: string,
 ): Promise<"picked_up" | "not_picked_up" | "uncertain"> {
-  try {
-    const current = await getCurrentDelivery()
-    revalidatePath("/delivery", "layout")
-    return current?.order_id === orderId && current.picked_up_at
-      ? "picked_up"
-      : "not_picked_up"
-  } catch (error) {
-    unstable_rethrow(error)
-    return "uncertain"
-  }
+  const current = await readCurrentForCheck()
+  if (current === "uncertain") return current
+  if (current?.order_id !== orderId || !current.picked_up_at)
+    return "not_picked_up"
+  revalidatePath("/delivery", "layout")
+  return "picked_up"
 }
 
 export type ArrivalResult =
@@ -378,21 +406,17 @@ export async function recordArrival(
 
 /**
  * Reconciles an uncertain arrival from the authoritative current delivery:
- * arrived only if the server shows the milestone on this delivery.
+ * arrived only if the server shows the milestone on this delivery. Only a
+ * recorded arrival renders the workspace again, as for pickup.
  */
 export async function checkArrival(
   orderId: string,
 ): Promise<"arrived" | "not_arrived" | "uncertain"> {
-  try {
-    const current = await getCurrentDelivery()
-    revalidatePath("/delivery", "layout")
-    return current?.order_id === orderId && current.arrived_at
-      ? "arrived"
-      : "not_arrived"
-  } catch (error) {
-    unstable_rethrow(error)
-    return "uncertain"
-  }
+  const current = await readCurrentForCheck()
+  if (current === "uncertain") return current
+  if (current?.order_id !== orderId || !current.arrived_at) return "not_arrived"
+  revalidatePath("/delivery", "layout")
+  return "arrived"
 }
 
 export type ContactAttemptResult =
@@ -421,8 +445,11 @@ export async function recordContactAttempt(
   return result.status === "done" ? { status: "recorded" } : result
 }
 
+/**
+ * A recorded handover never returns: it redirects to the workspace with its
+ * completion notice, rendered once in the action's answer (#270).
+ */
 export type HandoverResult =
-  | { status: "delivered" }
   | { status: "refused"; code: DeliveryHandoverErrorCode }
   /** No answer, or a server failure: handover may or may not have been recorded. */
   | { status: "uncertain" }
@@ -443,42 +470,43 @@ export async function confirmHandover(
     route: "/partner/deliveries/:id/deliver",
     isKnownCode: isDeliveryHandoverErrorCode,
   })
-  return result.status === "done" ? { status: "delivered" } : result
+  if (result.status === "done") redirect(deliveredPath(orderId))
+  return result
 }
 
 /**
  * Reconciles an uncertain handover from the agent's own history: delivered
- * only if the server shows this delivery ended as delivered.
+ * only if the server shows this delivery ended as delivered, and then it
+ * redirects like a recorded handover.
  */
 export async function checkHandover(
   orderId: string,
-): Promise<"delivered" | "not_delivered" | "uncertain"> {
+): Promise<"not_delivered" | "uncertain"> {
+  let entry: CompletedDelivery | null
   try {
-    const entry = await getCompletedDelivery(orderId)
-    revalidatePath("/delivery", "layout")
-    return entry?.outcome === "delivered" ? "delivered" : "not_delivered"
+    entry = await getCompletedDelivery(orderId)
   } catch (error) {
     unstable_rethrow(error)
     return "uncertain"
   }
+  if (entry?.outcome !== "delivered") return "not_delivered"
+  revalidatePath("/delivery", "layout")
+  redirect(deliveredPath(orderId))
 }
 
 /**
  * Reconciles an uncertain claim from the authoritative current delivery:
- * claimed only if the server says this agent is responsible for it.
+ * claimed only if the server says this agent is responsible for it, and
+ * then it redirects like a recorded claim.
  */
 export async function checkDeliveryClaim(
   orderId: string,
-): Promise<"claimed" | "not_claimed" | "uncertain"> {
-  try {
-    const current = await getCurrentDelivery()
-    revalidatePath("/delivery", "layout")
-    return current?.order_id === orderId ? "claimed" : "not_claimed"
-  } catch (error) {
-    // `redirect` signals by throwing; let a signed-out session leave.
-    unstable_rethrow(error)
-    return "uncertain"
-  }
+): Promise<"not_claimed" | "uncertain"> {
+  const current = await readCurrentForCheck()
+  if (current === "uncertain") return current
+  if (current?.order_id !== orderId) return "not_claimed"
+  revalidatePath("/delivery", "layout")
+  redirect(CLAIMED_PATH)
 }
 
 export type PickupDistances =

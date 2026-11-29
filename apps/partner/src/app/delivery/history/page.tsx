@@ -59,6 +59,7 @@ export default async function DeliveryHistory({
         agentName={agent.agent.name}
         copy={copy}
         signOut={signOutDeliveryAgent}
+        hasBonus={hasBonus}
       />
       <Link
         prefetch={false}
