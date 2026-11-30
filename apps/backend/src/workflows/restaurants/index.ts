@@ -42,6 +42,7 @@ import {
   resolveBrowsingLocationStep,
 } from "./steps/browse-restaurants"
 import { changeRestaurantCuisinesStep } from "./steps/change-cuisines"
+import { changeRestaurantDescriptionStep } from "./steps/change-description"
 import {
   createRestaurantPickupLocationWorkflow,
   synchronizeRestaurantPickupLocationWorkflow,
@@ -78,6 +79,27 @@ export const setRestaurantCuisinesWorkflow = createWorkflow(
     )
     acquireLockStep(lock)
     const changed = changeRestaurantCuisinesStep(input)
+    releaseLockStep(lock)
+    return new WorkflowResponse(changed)
+  },
+)
+/**
+ * Sets a Restaurant's descriptions under its lock (#284); the demo seed uses
+ * it. Staff change their own through `changeOwnRestaurantDescriptionWorkflow`,
+ * which also records the change in the Restaurant's history.
+ */
+export const setRestaurantDescriptionWorkflow = createWorkflow(
+  "set-restaurant-description",
+  function (input: {
+    restaurant_id: string
+    description_da: string | null
+    description_en: string | null
+  }) {
+    const lock = transform({ input }, ({ input }) =>
+      restaurantLock(input.restaurant_id),
+    )
+    acquireLockStep(lock)
+    const changed = changeRestaurantDescriptionStep(input)
     releaseLockStep(lock)
     return new WorkflowResponse(changed)
   },

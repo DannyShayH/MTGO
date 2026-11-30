@@ -14,6 +14,8 @@ export type MessageCode =
   | "password_too_short"
   | "restaurant_inactive_cannot_open"
   | "restaurant_cuisine_unknown"
+  | "restaurant_description_too_long"
+  | "restaurant_description_invalid"
   | "restaurant_inactive"
   | "restaurant_closed"
   | "delivery_area_missing"
@@ -148,6 +150,10 @@ export const MESSAGES: Record<Locale, Messages> = {
         "Restauranten kan ikke åbnes, før MTOGO har aktiveret den.",
       restaurant_cuisine_unknown:
         "Et af køkkenerne findes ikke længere. Genindlæs siden, og vælg igen.",
+      restaurant_description_too_long:
+        "En beskrivelse må højst have 160 tegn. Gør den kortere, og gem igen.",
+      restaurant_description_invalid:
+        "En beskrivelse skal stå på én linje. Fjern linjeskiftet, og gem igen.",
       restaurant_inactive: "restauranten ikke er aktiv",
       restaurant_closed: "restauranten er lukket",
       delivery_area_missing: "der ikke er noget leveringsområde",
@@ -220,6 +226,10 @@ export const MESSAGES: Record<Locale, Messages> = {
         "The Restaurant cannot open until MTOGO has activated it.",
       restaurant_cuisine_unknown:
         "One of the cuisines no longer exists. Reload the page and choose again.",
+      restaurant_description_too_long:
+        "A description can have at most 160 characters. Shorten it and save again.",
+      restaurant_description_invalid:
+        "A description must be on one line. Remove the line break and save again.",
       restaurant_inactive: "the Restaurant is not active",
       restaurant_closed: "the Restaurant is closed",
       delivery_area_missing: "there is no delivery area",

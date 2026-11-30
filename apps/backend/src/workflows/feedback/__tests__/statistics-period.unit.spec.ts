@@ -66,6 +66,22 @@ describe("Feedback statistics period", () => {
       reason: "BVA: January wraps to the previous year's December",
     },
     {
+      key: "last_12_months",
+      now: "2026-11-30T12:00:00.000Z",
+      from: "2025-11-30T12:00:00.000Z",
+      to: "2026-11-30T12:00:00.000Z",
+      reason:
+        "EP: the public food rating's period (#284), the same instant a year earlier",
+    },
+    {
+      key: "last_12_months",
+      now: "2028-02-29T12:00:00.000Z",
+      from: "2027-03-01T12:00:00.000Z",
+      to: "2028-02-29T12:00:00.000Z",
+      reason:
+        "BVA: from a leap day, the year before has no 29 February and starts on 1 March",
+    },
+    {
       key: "all_time",
       now: "2026-04-01T12:00:00.000Z",
       from: null,

@@ -12,7 +12,7 @@ invitation table and the fifth the history entry table.
 
 | Model                      | Owns                                                                                                                                                                                                                                                                     |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Restaurant`               | Name, structured pickup address, contacts, `is_active`, `is_open`, `cuisines` (codes from the fixed list, #279)                                                                                                                                                          |
+| `Restaurant`               | Name, structured pickup address, contacts, `is_active`, `is_open`, `cuisines` (codes from the fixed list, #279), `description_da` and `description_en` (nullable plain text, at most 160 characters each, checked by the database, #284)                                 |
 | `DeliveryAreaPostalCode`   | One four-digit `postal_code` the Restaurant delivers to. Unique per Restaurant among rows that are not soft-deleted                                                                                                                                                      |
 | `CommercialTermsAgreement` | The agreement to `terms_version` `common_mvp_v1`, with `agreed_at` (UTC, set when recorded) and `recorded_by` (the operator's user id). At most one current agreement per Restaurant; removed ones are soft-deleted                                                      |
 | `RestaurantStaff`          | A person who may operate the Restaurant: `name`, `email`, `status` (`pending`, `authorized` or `revoked`), `invited_by`, `accepted_at`, `revoked_at`, `revoked_by`. The email is unique among pending and authorized staff; revoked staff stay on record as former staff |
@@ -600,6 +600,44 @@ choice staff already made unless `DEMO_CUISINES_REPLACE=1` is set.
 Evidence: `integration-tests/http/restaurant-browsing.spec.ts`,
 `packages/i18n/src/__tests__/cuisines.unit.spec.ts` and
 `apps/storefront/src/lib/util/__tests__/restaurant-filter.unit.spec.ts`.
+
+### Description and public food rating (#284)
+
+Each Restaurant has `description_da` and `description_en`, nullable plain text
+of at most 160 characters; two database checks hold the limit. The rule lives
+in `src/workflows/restaurants/description.ts`: `normalizeRestaurantDescription`
+trims, turns blank into `null` and refuses more than 160 characters
+(`restaurant_description_too_long`) or a line break
+(`restaurant_description_invalid`), never cutting the text.
+`changeRestaurantDescriptionStep` stores both and reports whether anything
+changed; its compensation restores the previous texts. Staff change their own
+through `changeOwnRestaurantDescriptionWorkflow` under the Restaurant's lock,
+which records a real change as a `description_changed` history entry with the
+staff member as the actor (billing reads only `activated` and `deactivated`
+entries, so it is unaffected). The demo seed uses
+`setRestaurantDescriptionWorkflow`.
+
+Customers read `description` as `{ da, en }`: a language without its own text
+shows the other one (`publicDescription`), and a Restaurant without either has
+`null`. Next to it the menu and the homepage return `food_rating`, the average
+of the food ratings of the last 12 months of handovers with its count, or
+`null` below 10 ratings (`src/workflows/feedback/public-food-rating.ts`). It
+uses the partner app's one-decimal rule and its `last_12_months` period, so
+staff see the same number. The Feedback module answers it in one grouped
+query, for one Restaurant on the menu and for all listed ones on the homepage.
+Making each Restaurant's average public is recorded in the Feedback product
+page.
+
+`seed-demo-descriptions.ts` (also run by the demo world seed) gives every
+staging Restaurant a Danish and English sentence by name
+(`src/lib/demo-world/descriptions.ts`), keeping a description staff already
+wrote unless `DEMO_DESCRIPTIONS_REPLACE=1` is set, so a rerun changes nothing.
+
+Evidence: `src/workflows/restaurants/__tests__/description.unit.spec.ts`,
+`src/workflows/feedback/__tests__/public-food-rating.unit.spec.ts`,
+`src/lib/demo-world/__tests__/descriptions.unit.spec.ts`,
+`integration-tests/http/restaurant-browsing.spec.ts` and
+`packages/i18n/src/__tests__/restaurant-facts.unit.spec.ts`.
 
 ## Staff dish publication
 

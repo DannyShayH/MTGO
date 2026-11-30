@@ -48,6 +48,32 @@ class FeedbackModuleService extends MedusaService({ Feedback }) {
     ])
     return { restaurants, agents, experience }
   }
+
+  /**
+   * The listed Restaurants' food ratings since `from`, grouped by Restaurant
+   * and rating in one query (#284). Only `food_rating` is read: the public
+   * rating never includes the experience or agent rating.
+   */
+  @InjectManager()
+  async foodRatings(
+    filter: { restaurant_ids: string[]; from: Date; to: Date },
+    @MedusaContext() context?: Context,
+  ): Promise<Record<string, unknown>[]> {
+    if (!filter.restaurant_ids.length) return []
+    const manager = context!.manager as EntityManager
+    const fields = ["restaurant_id", "food_rating"]
+    return manager
+      .createQueryBuilder("Feedback", "f")
+      .select(fields)
+      .where({
+        restaurant_id: { $in: filter.restaurant_ids },
+        delivered_at: { $gte: filter.from, $lt: filter.to },
+        deleted_at: null,
+      })
+      .groupBy(fields)
+      .getKnexQuery()
+      .count({ count: "f.id" }) as unknown as Promise<Record<string, unknown>[]>
+  }
 }
 
 export default FeedbackModuleService

@@ -33,6 +33,17 @@ available.
 - **The agent stays anonymous.** The Customer's views never return `agent_id`,
   `restaurant_id` or any agent name, and Restaurant staff's views (#249) return
   only food ratings, never the agent or the Customer.
+- **The food rating is public.** Since #284 every Customer sees each
+  Restaurant's average food rating and its count over the last 12 months, from
+  10 ratings. Never individual Feedback, Customers, Orders or the other two
+  ratings.
+
+## Public food rating
+
+`foodRatings` (#284) groups the listed Restaurants' `food_rating` values from
+one handover range in one query, reading no other rating. The menu and the
+homepage turn it into each Restaurant's public average and count over the last
+12 months, shown from 10 ratings (see the Restaurant module README).
 
 ## Link
 

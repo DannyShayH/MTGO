@@ -915,6 +915,41 @@ shows the change on its next fetch.
 `GET /store/restaurants` and `GET /partner/restaurants/:id` include each
 Restaurant's `cuisines` (possibly empty) in the same read, with no extra query.
 
+## Restaurant description (#284)
+
+### POST /partner/restaurants/:id/description
+
+Replaces both of the Restaurant's descriptions, the plain-text sentence
+Customers read under its name on the menu. Each is trimmed; `null` or blank
+clears it. A change is recorded in the Restaurant's history as
+`description_changed` with the staff member as the actor; saving the same texts
+records nothing. The menu shows the change on its next fetch.
+
+**Actor:** Authorized Restaurant staff of `:id`
+
+| Field            | Type           | Required | Rules                                                 |
+| ---------------- | -------------- | -------- | ----------------------------------------------------- |
+| `description_da` | string or null | yes      | At most 160 characters after trimming, no line breaks |
+| `description_en` | string or null | yes      | The same; without it, Customers read the Danish text  |
+
+```json
+{
+  "description_da": "Napolitansk pizza fra stenovnen.",
+  "description_en": null
+}
+```
+
+**Success:** `200` with the stored texts, each a string or `null`.
+
+| Status | When                                                                                                     |
+| ------ | -------------------------------------------------------------------------------------------------------- |
+| `400`  | Over 160 characters (`restaurant_description_too_long`), a line break (`restaurant_description_invalid`) |
+| `400`  | A body without both fields, or a field that is not a string or `null`                                    |
+| `401`  | No valid staff token, or the staff member's access was revoked                                           |
+| `404`  | `:id` is another Restaurant or does not exist (`restaurant_not_found`)                                   |
+
+`GET /partner/restaurants/:id` returns `description_da` and `description_en`.
+
 ## Partner dish availability (#108)
 
 ### POST /partner/restaurants/:id/dishes/:dish_id/availability
@@ -2355,7 +2390,7 @@ curl "http://localhost:9000/partner/restaurants/$RESTAURANT_ID/feedback/statisti
 ```
 
 Query: `period`, as for `GET /admin/feedback/statistics`:
-`last_30_days` (default), `previous_month` or `all_time`.
+`last_30_days` (default), `previous_month`, `last_12_months` (the period of the public food rating, #284) or `all_time`.
 
 ```json
 {
@@ -3238,6 +3273,13 @@ client chooses `da` or `en`. The response is never cached
   "restaurant": {
     "id": "res_01…",
     "name": "Pizzeria Nørrebro",
+    "address_city": "København N",
+    "cuisines": ["pizza", "italian"],
+    "description": {
+      "da": "Napolitansk pizza fra stenovnen.",
+      "en": "Neapolitan pizza from the stone oven."
+    },
+    "food_rating": { "average": 4.6, "count": 124 },
     "cover": null,
     "is_open": false,
     "receiving_new_orders": false,
@@ -3282,6 +3324,10 @@ client chooses `da` or `en`. The response is never cached
 
 | Field                             | Meaning                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `restaurant.address_city`         | The Restaurant's area, as on the homepage card (#284)                                                                                                                                                                                                                                                                                                                                 |
+| `restaurant.cuisines`             | Cuisine codes from the fixed list (#279), in its order; may be empty                                                                                                                                                                                                                                                                                                                  |
+| `restaurant.description`          | Both languages of the Restaurant's own sentence (#284), or `null` without one. A language without its own text has the other's                                                                                                                                                                                                                                                        |
+| `restaurant.food_rating`          | The average food rating to one decimal and its count over the last 12 months of handovers (#284), or `null` below 10 ratings. Food ratings only: never experience or agent ratings, Feedback, Customers or Orders. One aggregate query                                                                                                                                                |
 | `restaurant.cover`                | `null` before a cover is attached, otherwise a read URL for the validated Restaurant cover. Staging issues a fresh signed URL on each menu read                                                                                                                                                                                                                                       |
 | `restaurant.is_open`              | Whether staff have opened the Restaurant. A Closed Restaurant's menu stays readable                                                                                                                                                                                                                                                                                                   |
 | `restaurant.receiving_new_orders` | Whether a new Order could be placed now. `reason` is `restaurant_closed` or `delivery_area_missing` when it is `false`, otherwise `null`                                                                                                                                                                                                                                              |
@@ -3356,6 +3402,7 @@ At most one of the two. A code and a town together answer `location_ambiguous`.
       "reason": null,
       "cover": null,
       "cuisines": ["pizza", "italian"],
+      "food_rating": { "average": 4.6, "count": 124 },
       "delivery_area_match": {
         "served_postal_codes": 2,
         "location_postal_codes": 213
@@ -3372,6 +3419,7 @@ At most one of the two. A code and a town together answer `location_ambiguous`.
 | `restaurants[]`                     | An explicit public allowlist: identity, name, pickup city, opening and eligibility. Staff, contacts, terms, history and internal keys are never included                               |
 | `restaurants[].cover`               | `null` before a cover is attached; otherwise the registered cover's read URL. Clients show the name placeholder when missing                                                           |
 | `restaurants[].cuisines`            | Codes from the fixed cuisine list (#279) in its order, possibly empty; names come from `@dtc/i18n`. Clients filter on them, so the read stays one query                                |
+| `restaurants[].food_rating`         | The same food rating as the menu (#284): average and count over the last 12 months, or `null` below 10 ratings. All listed Restaurants' ratings come from one grouped query            |
 | `restaurants[].delivery_area_match` | Only with a location: how many of the location's codes the delivery area contains. Below `location_postal_codes` means part of the town; exact eligibility needs the destination code  |
 | `location`                          | `null` without a filter. For a code: `kind` `postal_code`, `postal_code`, the town `name` and `postal_codes` `1`. For a town: `kind` `town`, `name` and the number of registered codes |
 
@@ -3606,8 +3654,9 @@ Operator-only. It accepts
 `period=last_30_days` (the default, the last 30 × 24 hours up to now),
 `previous_month` (the calendar month before the current one in Copenhagen time,
 from midnight to midnight, so it matches #53's bonus month across daylight-saving
-changes) or `all_time` (every Feedback and delivered Order; `from` and `to` are
-`null`). Orders are grouped by handover time, not by when they were rated.
+changes), `last_12_months` (the same instant a year earlier up to now, the
+period of the public food rating, #284) or `all_time` (every Feedback and
+delivered Order; `from` and `to` are `null`). Orders are grouped by handover time, not by when they were rated.
 It returns `200` with `period` containing the inclusive `from` and exclusive `to` instants,
 `experience`, `restaurants`, and `agents`. Each summary contains `average`
 (null when unrated), `count`, a 1–5 `distribution`, and `delivered_orders`.

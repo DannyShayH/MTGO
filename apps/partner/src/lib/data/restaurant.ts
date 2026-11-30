@@ -19,6 +19,9 @@ export type PartnerRestaurant = {
   cover: { url: string } | null
   /** Cuisine codes from the fixed list (#279), in its order. */
   cuisines: string[]
+  /** The sentence Customers read under the name (#284); null when blank. */
+  description_da: string | null
+  description_en: string | null
   receiving_new_orders: boolean
   reason: string | null
 }

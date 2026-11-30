@@ -4,6 +4,7 @@ import { retrieveOwnRestaurant } from "@lib/data/restaurant"
 import { OverviewTemplate } from "@modules/overview/templates/overview-template"
 import { PhotoUpload } from "@modules/menu/components/photo-upload"
 import { CuisinePicker } from "@modules/overview/components/cuisine-picker"
+import { DescriptionEditor } from "@modules/overview/components/description-editor"
 
 export default async function OverviewPage() {
   // Pages render independently of the layout, so each one checks the session.
@@ -20,6 +21,16 @@ export default async function OverviewPage() {
           revision={restaurant.cover_revision}
           locale={locale}
           initialUrl={restaurant.cover?.url}
+        />
+      </div>
+      <div className="mt-6">
+        <DescriptionEditor
+          initial={{
+            description_da: restaurant.description_da,
+            description_en: restaurant.description_en,
+          }}
+          locale={locale}
+          messages={messages}
         />
       </div>
       <div className="mt-6">

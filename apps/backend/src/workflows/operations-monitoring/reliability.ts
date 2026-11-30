@@ -1,5 +1,5 @@
 import type { PlacementOutcome } from "../../modules/order-operation/service"
-import { ratingSummary } from "../feedback/statistics"
+import { ratingSummary } from "../feedback/rating-summary"
 import type { lastThirtyDays } from "../feedback/statistics-period"
 import type { Period } from "./volume"
 

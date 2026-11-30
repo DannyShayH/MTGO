@@ -16,12 +16,13 @@ const formatDateTime = (value: string) =>
     timeStyle: "short",
   })
 
-/** Green when the Restaurant starts taking part or opens, red when it is deactivated, grey when it closes. */
+/** Green when the Restaurant starts taking part or opens, red when it is deactivated, grey when it closes or its description changes. */
 const markerColor: Record<HistoryEntry["kind"], string> = {
   activated: "bg-ui-tag-green-icon",
   opened: "bg-ui-tag-green-icon",
   deactivated: "bg-ui-tag-red-icon",
   closed: "bg-ui-tag-neutral-icon",
+  description_changed: "bg-ui-tag-neutral-icon",
 }
 
 const HistoryEntries = ({

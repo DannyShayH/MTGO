@@ -300,6 +300,10 @@ medusaIntegrationTestRunner({
       expect(response.data.restaurant).toEqual({
         id: restaurantId,
         name: "Pizzeria Nørrebro",
+        address_city: "København N",
+        cuisines: [],
+        description: null,
+        food_rating: null,
         cover: null,
         is_open: true,
         receiving_new_orders: true,

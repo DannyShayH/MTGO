@@ -37,6 +37,7 @@ import {
   DeletePartnerCategorySchema,
   PostPartnerAcceptStaffInvitationSchema,
   PostPartnerRestaurantCuisinesSchema,
+  PostPartnerRestaurantDescriptionSchema,
   GetPartnerOrdersSchema,
   GetAvailableDeliveriesSchema,
   PostClaimDeliverySchema,
@@ -911,6 +912,13 @@ export default defineMiddlewares({
       matcher: "/partner/restaurants/:id/dishes/:dish_id/availability",
       method: "POST",
       middlewares: [validateAndTransformBody(dishAvailabilitySchema)],
+    },
+    {
+      matcher: "/partner/restaurants/:id/description",
+      method: "POST",
+      middlewares: [
+        validateAndTransformBody(PostPartnerRestaurantDescriptionSchema),
+      ],
     },
     {
       matcher: "/partner/restaurants/:id/cuisines",

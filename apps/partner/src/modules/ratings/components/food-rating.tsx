@@ -25,9 +25,9 @@ export function PeriodChoice({
   const text = RESTAURANT_RATINGS_TEXT[locale]
   return (
     <nav aria-label={text.period}>
-      {/* Three equal segments that never wrap; on a phone they share the
+      {/* Four equal segments that never wrap; on a phone they share the
           width, and a long label takes two lines inside its own segment. */}
-      <ul className="bg-ui-bg-subtle shadow-borders-base grid grid-cols-3 gap-1 rounded-lg p-1 sm:inline-grid">
+      <ul className="bg-ui-bg-subtle shadow-borders-base grid grid-cols-4 gap-1 rounded-lg p-1 sm:inline-grid">
         {RATINGS_PERIODS.map((period) => {
           const isCurrent = period === selected
           return (

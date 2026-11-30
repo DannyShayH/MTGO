@@ -15,6 +15,8 @@ import type RestaurantModuleService from "../../../modules/restaurant/service"
 import { startMenuReadTiming } from "../../../observability/menu-read-timing"
 import { publicPhotoUrls } from "../../photos/public-photo"
 import { loadFoodInformationTranslator } from "../food-information"
+import { readPublicFoodRatings } from "../../feedback/public-food-rating"
+import { publicDescription } from "../../restaurants/description"
 import {
   MENU_CURRENCY,
   MenuCategoryRecord,
@@ -26,6 +28,10 @@ import {
 type RestaurantMenuRecord = {
   id: string
   name: string
+  address_city: string
+  cuisines?: string[] | null
+  description_da: string | null
+  description_en: string | null
   is_active: boolean
   is_open: boolean
   delivery_area_postal_codes?: { postal_code: string }[]
@@ -55,6 +61,10 @@ async function readRestaurantRecord(
     fields: [
       "id",
       "name",
+      "address_city",
+      "cuisines",
+      "description_da",
+      "description_en",
       "is_active",
       "is_open",
       "delivery_area_postal_codes.postal_code",
@@ -236,32 +246,36 @@ async function readCover(container: MedusaContainer, restaurant_id: string) {
  * The public menu of an active Restaurant, open or closed. An inactive
  * Restaurant answers exactly like one that does not exist.
  *
- * The Restaurant, the dish prices, the dish photo records and the cover are
- * read at the same time, so the read takes as long as the slowest of them,
- * not their sum (#206). Only the published dishes' photos get URLs.
- * Each part is timed on the private exporter, and a read over one second
- * logs its breakdown (#202).
+ * The Restaurant, the dish prices, the dish photo records, the cover and the
+ * public food rating (#284, one aggregate query) are read at the same time,
+ * so the read takes as long as the slowest of them, not their sum (#206).
+ * Only the published dishes' photos get URLs. Each part is timed on the
+ * private exporter, and a read over one second logs its breakdown (#202).
  */
 export async function readCustomerMenu(
   container: MedusaContainer,
   restaurant_id: string,
 ) {
   const timing = startMenuReadTiming()
-  const [restaurant, products, [attachments, cover]] = await Promise.all([
-    timing.time("restaurant", () =>
-      readRestaurantRecord(container, restaurant_id),
-    ),
-    timing.time("dish_prices", () =>
-      readCustomerMenuProducts(container, restaurant_id),
-    ),
-    // Listed for the whole Restaurant: which dishes are published is known only later.
-    timing.time("photos", () =>
-      Promise.all([
-        listRestaurantDishPhotoAttachments(container, restaurant_id),
-        readCover(container, restaurant_id),
-      ]),
-    ),
-  ])
+  const [restaurant, products, [attachments, cover], foodRatings] =
+    await Promise.all([
+      timing.time("restaurant", () =>
+        readRestaurantRecord(container, restaurant_id),
+      ),
+      timing.time("dish_prices", () =>
+        readCustomerMenuProducts(container, restaurant_id),
+      ),
+      // Listed for the whole Restaurant: which dishes are published is known only later.
+      timing.time("photos", () =>
+        Promise.all([
+          listRestaurantDishPhotoAttachments(container, restaurant_id),
+          readCover(container, restaurant_id),
+        ]),
+      ),
+      timing.time("food_rating", () =>
+        readPublicFoodRatings(container, [restaurant_id]),
+      ),
+    ])
   if (!restaurant?.is_active) throw restaurantNotFound()
   const menu = publishedMenuOf(restaurant.menu_categories ?? [], products, {
     pricedBy: "published",
@@ -288,6 +302,13 @@ export async function readCustomerMenu(
     restaurant: {
       id: restaurant.id,
       name: restaurant.name,
+      address_city: restaurant.address_city,
+      cuisines: restaurant.cuisines ?? [],
+      description: publicDescription(
+        restaurant.description_da,
+        restaurant.description_en,
+      ),
+      food_rating: foodRatings.get(restaurant.id) ?? null,
       cover,
       is_open: restaurant.is_open,
       ...evaluateNewOrderEligibility({

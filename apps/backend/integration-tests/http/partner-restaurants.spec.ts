@@ -112,6 +112,8 @@ medusaIntegrationTestRunner({
           is_open: false,
           cover_revision: 1,
           cuisines: [],
+          description_da: null,
+          description_en: null,
           cover: null,
           receiving_new_orders: false,
           reason: "restaurant_inactive",

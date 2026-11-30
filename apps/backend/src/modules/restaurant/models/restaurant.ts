@@ -17,6 +17,9 @@ const Restaurant = model
     cover_revision: model.number().default(1),
     /** Codes from the fixed cuisine list (#279), in its order; none by default. */
     cuisines: model.array().default([]),
+    /** Plain-text descriptions Customers read under the name (#284), each at most 160 characters. */
+    description_da: model.text().nullable(),
+    description_en: model.text().nullable(),
     pickup_address_key: model.text(),
     delivery_area_postal_codes: model.hasMany(() => DeliveryAreaPostalCode, {
       mappedBy: "restaurant",
@@ -35,6 +38,16 @@ const Restaurant = model
     }),
   })
   .indexes([{ on: ["pickup_address_key"] }])
+  .checks([
+    {
+      name: "restaurant_description_da_length",
+      expression: "char_length(description_da) <= 160",
+    },
+    {
+      name: "restaurant_description_en_length",
+      expression: "char_length(description_en) <= 160",
+    },
+  ])
 
 export const DeliveryAreaPostalCode = model
   .define("delivery_area_postal_code", {
@@ -100,14 +113,20 @@ export const StaffInvitation = model
   .indexes([{ on: ["staff_id"], unique: true }])
 
 /**
- * One change of participation or opening, append-only (ADR-0014). The actor's
+ * One change of participation, opening or description, append-only (ADR-0014). The actor's
  * name is a snapshot, so history keeps it when the person later changes or
  * leaves. Billing derives active Copenhagen days from these entries (ADR-0006).
  */
 export const RestaurantHistoryEntry = model
   .define("restaurant_history_entry", {
     id: model.id({ prefix: "rshe" }).primaryKey(),
-    kind: model.enum(["activated", "deactivated", "opened", "closed"]),
+    kind: model.enum([
+      "activated",
+      "deactivated",
+      "opened",
+      "closed",
+      "description_changed",
+    ]),
     occurred_at: model.dateTime(),
     actor_type: model.enum(["user", "restaurant_staff"]),
     actor_id: model.text(),

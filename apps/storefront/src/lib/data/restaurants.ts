@@ -10,6 +10,7 @@ import {
 } from "@lib/util/location-choices"
 import type { LocationQuery } from "@lib/util/location-query"
 import type { PhotoUrls } from "@lib/util/photo-urls"
+import type { PublicFoodRating } from "@dtc/i18n"
 
 export type PublicRestaurant = {
   id: string
@@ -21,6 +22,8 @@ export type PublicRestaurant = {
   cover: PhotoUrls | null
   /** Cuisine codes from the fixed list (#279), in its order; may be empty. */
   cuisines: string[]
+  /** Food ratings of the last 12 months (#284); `null` below 10 ratings. */
+  food_rating: PublicFoodRating
   delivery_area_match?: {
     served_postal_codes: number
     location_postal_codes: number

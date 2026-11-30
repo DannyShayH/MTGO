@@ -1,5 +1,13 @@
-import { CUSTOMER_MENU_TEXT, type Locale } from "@dtc/i18n"
+import {
+  CUISINE_NAMES,
+  CUSTOMER_MENU_TEXT,
+  RESTAURANT_FACTS_TEXT,
+  orderCuisines,
+  type Locale,
+} from "@dtc/i18n"
 import type { RestaurantMenu } from "@lib/data/restaurant-menu"
+import { FactsLine } from "@modules/common/components/facts-line"
+import { FoodRatingFact } from "@modules/common/components/food-rating-fact"
 import { PhotoWithPlaceholder } from "@modules/common/components/photo-with-placeholder"
 import type { BasketLine } from "@modules/menu/components/add-dish-button"
 import HistoryBackLink from "@modules/menu/components/back-link"
@@ -43,6 +51,52 @@ function StatusBadge({
     >
       {label}
     </span>
+  )
+}
+
+/**
+ * What kind of place this is, under the name (#284): one quiet line of facts
+ * (the food rating, cuisines and area, separated by middle dots, wrapping on
+ * a narrow phone) and the Restaurant's own description. Text only, no card
+ * and no motion: it is simply there when the page renders.
+ */
+function RestaurantFacts({
+  restaurant,
+  locale,
+}: {
+  restaurant: RestaurantMenu["restaurant"]
+  locale: Locale
+}) {
+  const facts = [
+    {
+      key: "rating",
+      content: (
+        <FoodRatingFact rating={restaurant.food_rating} locale={locale} />
+      ),
+    },
+    ...orderCuisines(restaurant.cuisines)
+      .slice(0, 2)
+      .map((code) => ({ key: code, content: CUISINE_NAMES[locale][code] })),
+    { key: "area", content: restaurant.address_city },
+  ]
+  const description = restaurant.description?.[locale]
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <FactsLine
+        items={facts}
+        role="group"
+        aria-label={RESTAURANT_FACTS_TEXT[locale].facts}
+        data-testid="restaurant-facts"
+      />
+      {description && (
+        <p
+          className="max-w-[60ch] text-pretty text-base leading-6 text-mtogo-text-primary [overflow-wrap:anywhere]"
+          data-testid="restaurant-description"
+        >
+          {description}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -99,6 +153,7 @@ export default function MenuTemplate({
           </h1>
         )}
         <header className="flex min-w-0 flex-col gap-2 xsmall:gap-3">
+          <RestaurantFacts restaurant={restaurant} locale={locale} />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <StatusBadge restaurant={restaurant} locale={locale} />
             <p className="text-base leading-6 text-mtogo-text-secondary">

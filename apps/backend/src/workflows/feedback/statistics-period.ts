@@ -7,6 +7,7 @@ import {
 export const STATISTICS_PERIODS = [
   "last_30_days",
   "previous_month",
+  "last_12_months",
   "all_time",
 ] as const
 
@@ -31,6 +32,17 @@ export function lastThirtyDays(now: Date) {
   }
 }
 
+/**
+ * The same instant one calendar year earlier up to `now`: the period of the
+ * public food rating Customers see (#284). From a leap day, the year before
+ * starts on 1 March.
+ */
+export function lastTwelveMonths(now: Date) {
+  const from = new Date(now)
+  from.setUTCFullYear(from.getUTCFullYear() - 1)
+  return { key: "last_12_months" as const, from, to: now }
+}
+
 /** The Copenhagen calendar month before the one `now` falls in (#53's bonus month). */
 function previousMonth(now: Date): StatisticsPeriod {
   const current = copenhagenMonthPeriod(copenhagenMonthOf(now))
@@ -51,6 +63,8 @@ export function resolveStatisticsPeriod(
       return lastThirtyDays(now)
     case "previous_month":
       return previousMonth(now)
+    case "last_12_months":
+      return lastTwelveMonths(now)
     case "all_time":
       return { key, from: null, to: null }
     default: {

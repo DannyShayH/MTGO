@@ -88,7 +88,8 @@ export type RestaurantResponse = {
 export type RestaurantDetailResponse = { restaurant: RestaurantDetail }
 export type HistoryEntry = {
   id: string
-  kind: "activated" | "deactivated" | "opened" | "closed"
+  kind:
+    "activated" | "deactivated" | "opened" | "closed" | "description_changed"
   occurred_at: string
   actor_type: "user" | "restaurant_staff"
   actor_id: string
@@ -106,6 +107,7 @@ export const historyKindLabels: Record<HistoryEntry["kind"], string> = {
   deactivated: "Deactivated",
   opened: "Opened",
   closed: "Closed",
+  description_changed: "Description changed",
 }
 /**
  * The missing requirement codes a refused activation names. The SDK passes on

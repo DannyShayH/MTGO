@@ -49,6 +49,7 @@ export type LogFields = {
   photos_ms?: number
   photo_urls_ms?: number
   food_information_ms?: number
+  food_rating_ms?: number
   dishes?: number
   photos?: number
 }

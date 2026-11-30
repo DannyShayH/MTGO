@@ -226,6 +226,20 @@ export type GetPartnerRestaurantOperationsQuery = z.infer<
 >
 
 /**
+ * Both of a Restaurant's descriptions (#284); `null` or blank clears one. The
+ * workflow refuses more than 160 characters with
+ * restaurant_description_too_long and a line break with
+ * restaurant_description_invalid. The bound here only stops oversized bodies.
+ */
+export const PostPartnerRestaurantDescriptionSchema = z.strictObject({
+  description_da: z.string().max(2000).nullable(),
+  description_en: z.string().max(2000).nullable(),
+})
+export type PostPartnerRestaurantDescriptionBody = z.infer<
+  typeof PostPartnerRestaurantDescriptionSchema
+>
+
+/**
  * A Restaurant's whole cuisine choice (#279); the workflow refuses a code
  * outside the fixed list with restaurant_cuisine_unknown.
  */

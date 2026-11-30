@@ -6,6 +6,8 @@ import {
   type Locale,
 } from "@dtc/i18n"
 import type { PublicRestaurant, SelectedLocation } from "@lib/data/restaurants"
+import { FactsLine } from "@modules/common/components/facts-line"
+import { FoodRatingFact } from "@modules/common/components/food-rating-fact"
 import { PhotoWithPlaceholder } from "@modules/common/components/photo-with-placeholder"
 import { clx } from "@modules/common/components/ui"
 import MenuLink from "@modules/restaurants/components/menu-link"
@@ -106,9 +108,25 @@ export default function RestaurantCard({
               {restaurant.name}
             </MenuLink>
           </h3>
-          <p className="text-base leading-6 text-mtogo-text-secondary">
-            {[...cuisines.slice(0, 2), restaurant.address_city].join(" · ")}
-          </p>
+          {/* The same rating rules as the menu (#284), average only. */}
+          <FactsLine
+            items={[
+              {
+                key: "rating",
+                content: (
+                  <FoodRatingFact
+                    rating={restaurant.food_rating}
+                    locale={locale}
+                    showCount={false}
+                  />
+                ),
+              },
+              ...cuisines
+                .slice(0, 2)
+                .map((name) => ({ key: name, content: name })),
+              { key: "area", content: restaurant.address_city },
+            ]}
+          />
           {coverage && (
             <p
               className="text-base leading-6 text-mtogo-text-primary"

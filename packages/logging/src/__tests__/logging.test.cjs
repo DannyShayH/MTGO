@@ -171,6 +171,7 @@ test("records a slow menu read with only whole-millisecond part times and counts
     photos_ms: 0,
     photo_urls_ms: 2,
     food_information_ms: 3,
+    food_rating_ms: 2,
     dishes: 12,
     photos: 9,
     restaurant_id: "res_01",
@@ -186,6 +187,7 @@ test("records a slow menu read with only whole-millisecond part times and counts
   assert.equal(record.photos_ms, 0)
   assert.equal(record.photo_urls_ms, 2)
   assert.equal(record.food_information_ms, 3)
+  assert.equal(record.food_rating_ms, 2)
   assert.equal(record.dishes, 12)
   assert.equal(record.photos, 9)
   assert.equal(record.url, undefined)

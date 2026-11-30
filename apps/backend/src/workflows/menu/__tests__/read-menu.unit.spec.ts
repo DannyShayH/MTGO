@@ -6,6 +6,7 @@ import {
 } from "@medusajs/framework/utils"
 import { FOOD_CATALOGUE_MODULE } from "../../../modules/food-catalogue"
 import { RESTAURANT_MODULE } from "../../../modules/restaurant"
+import { FEEDBACK_MODULE } from "../../../modules/feedback"
 import {
   readCustomerMenu,
   readPublishedMenu,
@@ -77,6 +78,13 @@ function pendingQuery({ signing = true } = {}) {
     [RESTAURANT_MODULE]: {
       listPhotoAttachments: (filters: { kind: string }) =>
         pending(`${filters.kind} photos`),
+    },
+    // Recorded as started, then answered at once with no ratings (#284).
+    [FEEDBACK_MODULE]: {
+      foodRatings: async () => {
+        started.push({ read: "food ratings", answer: () => undefined })
+        return []
+      },
     },
     [Modules.FILE]: {
       retrieveFile: async (id: string) => {
@@ -261,7 +269,7 @@ describe("readCustomerMenu", () => {
     ])
   })
 
-  it("starts the Restaurant, dish prices, dish photos and cover at the same time (#206)", async () => {
+  it("starts the Restaurant, dish prices, dish photos, cover and food rating at the same time (#206, #284)", async () => {
     const { container, started, answer } = pendingQuery()
 
     const read = readCustomerMenu(container, "rest_1")
@@ -270,6 +278,7 @@ describe("readCustomerMenu", () => {
     expect(started.map(({ read }) => read).sort()).toEqual([
       "cover photos",
       "dish photos",
+      "food ratings",
       "restaurant",
       "restaurant_product",
     ])
@@ -281,7 +290,11 @@ describe("readCustomerMenu", () => {
     ])
     answer("cover photos", [])
     const menu = await read
-    expect(menu.restaurant).toMatchObject({ id: "rest_1", cover: null })
+    expect(menu.restaurant).toMatchObject({
+      id: "rest_1",
+      cover: null,
+      food_rating: null,
+    })
     expect(menu.categories[0].dishes).toEqual([
       expect.objectContaining({
         id: "prod_1",

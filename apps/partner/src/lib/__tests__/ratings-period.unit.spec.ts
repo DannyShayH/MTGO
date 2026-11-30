@@ -15,6 +15,13 @@ describe("reading the Ratings page address", () => {
     assert.equal(parseRatingsPeriod({ period: "all_time" }), "all_time")
   })
 
+  it("keeps the last 12 months, the period Customers see the rating for (#284)", () => {
+    assert.equal(
+      parseRatingsPeriod({ period: "last_12_months" }),
+      "last_12_months",
+    )
+  })
+
   it("falls back on an unknown or repeated period", () => {
     assert.equal(parseRatingsPeriod({ period: "last_week" }), "last_30_days")
     assert.equal(

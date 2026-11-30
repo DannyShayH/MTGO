@@ -251,6 +251,8 @@ export const retrievePartnerRestaurantStep = createStep(
       is_open: restaurant.is_open,
       cover_revision: record.cover_revision,
       cuisines: (record.cuisines ?? []) as string[],
+      description_da: record.description_da ?? null,
+      description_en: record.description_en ?? null,
       cover: cover
         ? { url: await signedPhotoUrl(container, cover.file_id) }
         : null,

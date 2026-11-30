@@ -18,6 +18,7 @@ import {
 import { restaurantLock } from "../restaurants/restaurant-lock"
 import { changeRestaurantOpeningStep } from "../restaurants/steps/change-opening"
 import { changeRestaurantCuisinesStep } from "../restaurants/steps/change-cuisines"
+import { changeRestaurantDescriptionStep } from "../restaurants/steps/change-description"
 import {
   HistoryEntryInput,
   recordRestaurantHistoryEntriesStep,
@@ -328,5 +329,62 @@ export const changeOwnRestaurantCuisinesWorkflow = createWorkflow(
     })
     releaseLockStep(lock)
     return new WorkflowResponse(changed)
+  },
+)
+
+/**
+ * Staff write their own Restaurant's Danish and English descriptions (#284).
+ * Under the Restaurant's lock the staff member is checked again; another
+ * Restaurant answers NOT_FOUND. A real change is recorded in the Restaurant's
+ * history with the staff member as the actor; saving the same texts records
+ * nothing. The menu shows the change on its next read.
+ */
+export const changeOwnRestaurantDescriptionWorkflow = createWorkflow(
+  "change-own-restaurant-description",
+  function (input: {
+    restaurant_id: string
+    staff_id: string
+    description_da: string | null
+    description_en: string | null
+  }) {
+    const lock = transform({ input }, ({ input }) =>
+      restaurantLock(input.restaurant_id),
+    )
+    acquireLockStep(lock)
+    const current = retrieveAuthorizedStaffStep({ staff_id: input.staff_id })
+    const scope = transform({ input, current }, ({ input, current }) => ({
+      id: input.restaurant_id,
+      staff_restaurant_id: current.restaurant.id,
+    }))
+    assertOwnRestaurantStep(scope)
+    const changed = changeRestaurantDescriptionStep({
+      restaurant_id: input.restaurant_id,
+      description_da: input.description_da,
+      description_en: input.description_en,
+    })
+    const history = transform(
+      { input, changed },
+      ({ input, changed }): { entries: HistoryEntryInput[] } => ({
+        entries: changed.changed
+          ? [
+              {
+                restaurant_id: input.restaurant_id,
+                kind: "description_changed",
+                actor: { type: "restaurant_staff", id: input.staff_id },
+              },
+            ]
+          : [],
+      }),
+    )
+    when({ history }, ({ history }) => history.entries.length > 0).then(() => {
+      recordRestaurantHistoryEntriesStep(history)
+    })
+    releaseLockStep(lock)
+    return new WorkflowResponse(
+      transform({ changed }, ({ changed }) => ({
+        description_da: changed.description_da,
+        description_en: changed.description_en,
+      })),
+    )
   },
 )

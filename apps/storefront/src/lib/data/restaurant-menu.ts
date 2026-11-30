@@ -3,6 +3,7 @@ import { cache } from "react"
 import { FetchError } from "@medusajs/js-sdk"
 import { sdk } from "@lib/config"
 import { logUpstreamFailure } from "@lib/logger"
+import type { PublicFoodRating } from "@dtc/i18n"
 import type { PhotoUrls } from "@lib/util/photo-urls"
 
 type Bilingual = { da: string; en: string }
@@ -55,6 +56,14 @@ export type RestaurantMenu = {
   restaurant: {
     id: string
     name: string
+    /** The Restaurant's area, as on the homepage card. */
+    address_city: string
+    /** Cuisine codes from the fixed list (#279), in its order; may be empty. */
+    cuisines: string[]
+    /** Plain text under the name (#284); English falls back to Danish. */
+    description: Bilingual | null
+    /** Food ratings of the last 12 months; `null` below 10 ratings. */
+    food_rating: PublicFoodRating
     cover: PhotoUrls | null
     is_open: boolean
     receiving_new_orders: boolean

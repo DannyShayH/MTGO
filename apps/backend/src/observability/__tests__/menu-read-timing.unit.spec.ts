@@ -58,6 +58,7 @@ describe("menu read timing on the private exporter", () => {
       "photos",
       "photo_urls",
       "food_information",
+      "food_rating",
       "whole_read",
     ])
       expect(countOf(metrics, part)).toBe(0)
@@ -72,6 +73,7 @@ describe("menu read timing on the private exporter", () => {
       timing.time("photos", async () => undefined),
       timing.time("photo_urls", async () => undefined),
       timing.time("food_information", async () => undefined),
+      timing.time("food_rating", async () => undefined),
     ])
     timing.finish({ log: jest.fn() })
 
@@ -82,6 +84,7 @@ describe("menu read timing on the private exporter", () => {
       "photos",
       "photo_urls",
       "food_information",
+      "food_rating",
       "whole_read",
     ])
       expect(countOf(metrics, part)).toBe(1)

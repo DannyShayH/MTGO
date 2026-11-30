@@ -13,6 +13,7 @@ export const MENU_READ_PARTS = [
   "photos",
   "photo_urls",
   "food_information",
+  "food_rating",
 ] as const
 export type MenuReadPart = (typeof MENU_READ_PARTS)[number]
 const WHOLE_READ = "whole_read"

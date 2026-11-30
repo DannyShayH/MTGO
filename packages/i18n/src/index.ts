@@ -153,6 +153,14 @@ export {
   commissionTierLabel,
 } from "./order-financial-basis.ts"
 export {
+  RESTAURANT_DESCRIPTION_MAX_LENGTH,
+  RESTAURANT_DESCRIPTION_TEXT,
+  RESTAURANT_FACTS_TEXT,
+  foodRatingFacts,
+  formatRatingCount,
+  type PublicFoodRating,
+} from "./restaurant-facts.ts"
+export {
   RESTAURANT_RATINGS_TEXT,
   formatFoodRatingAverage,
   starsLabel,

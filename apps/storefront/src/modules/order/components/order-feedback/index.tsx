@@ -17,37 +17,7 @@ import {
   type FeedbackSubject,
 } from "@lib/util/feedback-ratings"
 import { Button } from "@modules/common/components/ui"
-
-/**
- * A star: filled for a chosen rating, faint while a mouse previews one.
- * The read-only summary uses the small size, so it does not look pressable.
- */
-function Star({
-  fill,
-  size = "large",
-}: {
-  fill: "filled" | "preview" | "empty"
-  size?: "large" | "small"
-}) {
-  const color = {
-    filled: "text-mtogo-action-primary",
-    preview: "text-mtogo-action-primary opacity-50",
-    empty: "text-mtogo-border-control",
-  }[fill]
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className={`${size === "large" ? "h-7 w-7" : "h-5 w-5"} ${color} transition-[color,opacity] duration-150 ease-out-strong`}
-      fill={fill === "empty" ? "none" : "currentColor"}
-      stroke="currentColor"
-      strokeWidth={1.5}
-      strokeLinejoin="round"
-    >
-      <path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9L12 3.5z" />
-    </svg>
-  )
-}
+import { Star } from "@modules/common/components/rating-star"
 
 /** One subject's five stars: a native radio group, so arrow keys move the choice. */
 function RatingGroup({

@@ -53,6 +53,7 @@ const MENU_READ_FIELDS = [
   "photos_ms",
   "photo_urls_ms",
   "food_information_ms",
+  "food_rating_ms",
   "dishes",
   "photos",
 ]

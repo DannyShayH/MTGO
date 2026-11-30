@@ -1,4 +1,4 @@
-import { ratingSummary } from "../statistics"
+import { ratingSummary } from "../rating-summary"
 
 describe("ratingSummary", () => {
   it("averages grouped ratings to one decimal with their distribution", () => {

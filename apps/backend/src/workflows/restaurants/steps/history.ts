@@ -6,7 +6,8 @@ import RestaurantModuleService from "../../../modules/restaurant/service"
 import { RESTAURANT_MODULE } from "../../../modules/restaurant"
 import { assertRestaurantExists } from "./restaurant-exists"
 
-export type HistoryKind = "activated" | "deactivated" | "opened" | "closed"
+export type HistoryKind =
+  "activated" | "deactivated" | "opened" | "closed" | "description_changed"
 export type HistoryActor = { type: "user" | "restaurant_staff"; id: string }
 export type HistoryEntryInput = {
   restaurant_id: string

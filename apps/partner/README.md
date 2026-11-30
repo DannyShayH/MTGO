@@ -366,6 +366,15 @@ say so; another agent's or unknown work reads as not in the history.
   choice with `POST /partner/restaurants/{id}/cuisines`. Save is enabled only
   when the choice differs from the stored one; the Customer homepage shows it
   on its next visit. A refused code reads `restaurant_cuisine_unknown`.
+- **Description (#284).** Above the cuisines, staff write one Danish and one
+  English sentence that Customers read under the Restaurant's name on the menu,
+  and save both with `POST /partner/restaurants/{id}/description`. Each field
+  counts characters as the backend does (trimmed, at most 160) and turns red
+  with "10 tegn for mange" when over; Save is enabled only for a change within
+  the limit. Enter adds no line and a pasted line break becomes a space, since
+  the description is one line. A blank field clears that language; without
+  English text Customers read the Danish. The change is recorded in the
+  Restaurant's history.
 - **Accepting an invitation.** The operator's invite link opens `/invite?token=…`,
   which shows the Restaurant's name and the invited name and email. The person
   chooses a password (at least 8 characters). On the server the app registers
@@ -690,8 +699,10 @@ backend's `feedback` Feature flag, which was removed after Feedback was
 accepted (#255). It is read-only and shows only the Restaurant's food rating from
 `GET /partner/restaurants/{id}/feedback/statistics`: the average to one decimal
 ("4,3 ud af 5"), the number of ratings, delivered Orders and a 1 to 5 star
-distribution. Three links choose the period (`?period=last_30_days`, the
-default, `previous_month` or `all_time`), so it survives a language change. A
+distribution. Four links choose the period (`?period=last_30_days`, the
+default, `previous_month`, `last_12_months` or `all_time`), so it survives a
+language change. The last 12 months is the period of the rating Customers see
+on the menu (#284). A
 period with delivered Orders but no Feedback says "No ratings yet", never 0.0,
 and a failed read says so with a retry instead. A delivered Order's detail shows "Food rating: 4 of 5" or "Food rating: Not
 rated". The page never shows who rated, agent ratings or experience ratings.

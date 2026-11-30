@@ -1,11 +1,13 @@
 /**
  * The Ratings page address (#249): one of the backend's statistics periods.
  * The last 30 days is the default, and an unknown value falls back to it.
+ * The last 12 months is the period of the rating Customers see (#284).
  */
 
 export const RATINGS_PERIODS = [
   "last_30_days",
   "previous_month",
+  "last_12_months",
   "all_time",
 ] as const
 

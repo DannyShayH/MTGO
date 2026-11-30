@@ -37,12 +37,26 @@ load (only each photo fades in). The skeleton (`app/[countryCode]/(main)/loading
 shows the same grid's first screen at each width, so nothing jumps when the
 list arrives.
 
+Under its name a card shows one facts line: "★ 4,6" (the food rating, average
+only), up to two cuisines and the area, separated by middle dots (#284). A
+Restaurant with fewer than 10 food ratings in the last 12 months reads "Ny på
+MTOGO" instead of a number. The menu header uses the same line and rules
+(`modules/common/components/facts-line` and `food-rating-fact`).
+
 On a phone the search band is compact (its hint is read with the field but
 not shown), so the first Restaurants fit on the first screen.
 
 ## Menu
 
-The cover runs full width at the top with the Restaurant's name on it. The
+The cover runs full width at the top with the Restaurant's name on it.
+Between it and the Open/Closed row sits what kind of place it is (#284): the
+facts line, "★ 4,6 (120+) · Italiensk · Nørrebro", with the count exact below
+100 and rounded down to tens with a plus from 100, and then the Restaurant's
+own description (at most 160 characters, `max-w-[60ch]`, never cut). Screen
+readers hear the rating as one phrase, "Madbedømmelse 4,6 ud af 5 fra 124
+kunder", and skip the star and dots. Without a description there is no line.
+It is text only, without a card or motion, so it stays quieter than the
+status badge; on a 375 px phone the first dish is still on the first screen. The
 categories form one row that scrolls sideways and sticks under the header
 (`modules/menu/components/category-nav`). It marks the section in view, and
 a category scrolls to its section and moves focus to its heading. Without

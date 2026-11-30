@@ -629,7 +629,8 @@ Customer menu read spends its time and what the Customer waits for.
 - **Customer menu read p95, route and each part** draws the route's p95 next to
   `mtogo_menu_read_part_duration_seconds{part}` from the backend exporter:
   `restaurant`, `dish_prices`, `photos` (photo records and the cover),
-  `photo_urls` (signing the published dishes' photo URLs), `food_information`
+  `photo_urls` (signing the published dishes' photo URLs), `food_information`,
+  `food_rating` (the public food rating's one aggregate query, #284)
   and `whole_read`. `dish_prices` and `photos` run at the same time, so the
   parts do not add up. `whole_read` counts only reads that answer with a menu.
   The route p95 minus the `whole_read` p95 roughly shows time outside the menu

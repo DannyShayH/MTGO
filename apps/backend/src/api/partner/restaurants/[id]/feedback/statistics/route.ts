@@ -23,9 +23,9 @@ import type { GetFeedbackStatisticsQuery } from "../../../../../admin/feedback/s
  *     required: false
  *     schema:
  *       type: string
- *       enum: [last_30_days, previous_month, all_time]
+ *       enum: [last_30_days, previous_month, last_12_months, all_time]
  *       default: last_30_days
- *     description: The rolling last 30 days, the previous Copenhagen calendar month, or all time.
+ *     description: The rolling last 30 days, the previous Copenhagen calendar month, the last 12 months (the public food rating's period, #284), or all time.
  * responses:
  *   "200":
  *     description: The Restaurant's food rating

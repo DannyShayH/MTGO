@@ -14,6 +14,8 @@ import register from "../../src/modules/postal-code/data/postal-codes.json"
 import { syncPostalCodeRegisterWorkflow } from "../../src/workflows/postal-codes"
 import { createAuthorizedStaffWorkflow } from "../../src/workflows/restaurant-staff"
 import seedDemoMenu from "../../src/scripts/seed-demo-menu"
+import { FEEDBACK_MODULE } from "../../src/modules/feedback"
+import type FeedbackModuleService from "../../src/modules/feedback/service"
 
 jest.setTimeout(180000)
 
@@ -137,6 +139,16 @@ medusaIntegrationTestRunner({
             { reason: "Browsing test" },
             { headers: admin },
           ),
+        describe: (body: unknown, headers: object = staff) =>
+          api.post(`/partner/restaurants/${id}/description`, body, {
+            headers,
+            validateStatus: () => true,
+          }),
+        menu: () =>
+          api.get(`/store/restaurants/${id}/menu`, {
+            headers: store,
+            validateStatus: () => true,
+          }),
         chooseCuisines: (cuisines: unknown, headers: object = staff) =>
           api.post(
             `/partner/restaurants/${id}/cuisines`,
@@ -215,6 +227,7 @@ medusaIntegrationTestRunner({
             reason: "restaurant_closed",
             cover: null,
             cuisines: [],
+            food_rating: null,
           },
         ],
         count: 1,
@@ -431,6 +444,211 @@ medusaIntegrationTestRunner({
         expect(response.data.restaurants).toBeUndefined()
       },
     )
+
+    /** Feedback as the submit workflow records it, without placing Orders. */
+    let feedbackCount = 0
+    const rate = (
+      restaurant_id: string,
+      food_ratings: number[],
+      { daysAgo = 3, other = 1 }: { daysAgo?: number; other?: number } = {},
+    ) =>
+      getContainer()
+        .resolve<FeedbackModuleService>(FEEDBACK_MODULE)
+        .createFeedbacks(
+          food_ratings.map((food_rating) => ({
+            order_id: `order_rated_${++feedbackCount}`,
+            customer_id: "cus_rating",
+            restaurant_id,
+            agent_id: "dagent_rating",
+            delivered_at: new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000),
+            food_rating,
+            experience_rating: other,
+            agent_rating: other,
+          })),
+        )
+
+    it("shows the food rating from at least 10 food ratings in the last 12 months, the same in the list and on the menu", async () => {
+      const scarpetta = await setUpRestaurant(
+        details("Restaurant Scarpetta", "2200", "Nørrebro"),
+        ["2200"],
+      )
+      const newcomer = await setUpRestaurant(
+        details("Newcomer Kitchen", "2200", "Nørrebro"),
+        ["2200"],
+      )
+      await scarpetta.activate()
+      await newcomer.activate()
+      await rate(scarpetta.id, [5, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 3])
+      // Older than 12 months: never counted.
+      await rate(scarpetta.id, [1, 1, 1], { daysAgo: 400 })
+      await rate(newcomer.id, [5, 5, 5, 5, 5, 5, 5, 5, 5])
+
+      const ratingsOf = async () =>
+        Object.fromEntries(
+          (await browse()).data.restaurants.map(
+            (restaurant: PublicRestaurant & { food_rating: unknown }) => [
+              restaurant.name,
+              restaurant.food_rating,
+            ],
+          ),
+        )
+      expect(await ratingsOf()).toEqual({
+        "Newcomer Kitchen": null,
+        "Restaurant Scarpetta": { average: 4.6, count: 12 },
+      })
+      const menu = await scarpetta.menu()
+      expect(menu.status).toBe(200)
+      expect(menu.data.restaurant).toMatchObject({
+        address_city: "Nørrebro",
+        food_rating: { average: 4.6, count: 12 },
+      })
+      expect((await newcomer.menu()).data.restaurant.food_rating).toBeNull()
+
+      // The tenth rating in the period makes the number public.
+      await rate(newcomer.id, [3])
+      expect((await ratingsOf())["Newcomer Kitchen"]).toEqual({
+        average: 4.8,
+        count: 10,
+      })
+    })
+
+    it("counts only food ratings: experience and agent ratings never change the average", async () => {
+      const scarpetta = await setUpRestaurant(
+        details("Restaurant Scarpetta", "2200", "Nørrebro"),
+        ["2200"],
+      )
+      await scarpetta.activate()
+      await rate(scarpetta.id, Array(10).fill(4), { other: 1 })
+      await rate(scarpetta.id, Array(10).fill(4), { other: 5 })
+      expect((await scarpetta.menu()).data.restaurant.food_rating).toEqual({
+        average: 4,
+        count: 20,
+      })
+    })
+
+    it("lets staff set, change and clear both descriptions, recorded in the history and shown on the menu", async () => {
+      const scarpetta = await setUpRestaurant(
+        details("Restaurant Scarpetta", "2200", "Nørrebro"),
+        ["2200"],
+      )
+      await scarpetta.activate()
+      expect((await scarpetta.menu()).data.restaurant.description).toBeNull()
+
+      const set = await scarpetta.describe({
+        description_da: "  Hjemmelavet pasta og napolitansk pizza.  ",
+        description_en: "Homemade pasta and Neapolitan pizza.",
+      })
+      expect(set.status).toBe(200)
+      expect(set.data).toEqual({
+        description_da: "Hjemmelavet pasta og napolitansk pizza.",
+        description_en: "Homemade pasta and Neapolitan pizza.",
+      })
+      expect((await scarpetta.menu()).data.restaurant.description).toEqual({
+        da: "Hjemmelavet pasta og napolitansk pizza.",
+        en: "Homemade pasta and Neapolitan pizza.",
+      })
+
+      // Without an English text the English page shows the Danish one.
+      await scarpetta.describe({
+        description_da: "Pasta fra bunden.",
+        description_en: "",
+      })
+      expect((await scarpetta.menu()).data.restaurant.description).toEqual({
+        da: "Pasta fra bunden.",
+        en: "Pasta fra bunden.",
+      })
+      // The same texts again change nothing and record nothing.
+      await scarpetta.describe({
+        description_da: "Pasta fra bunden.",
+        description_en: null,
+      })
+
+      const cleared = await scarpetta.describe({
+        description_da: null,
+        description_en: null,
+      })
+      expect(cleared.data).toEqual({
+        description_da: null,
+        description_en: null,
+      })
+      expect((await scarpetta.menu()).data.restaurant.description).toBeNull()
+
+      const history = await api.get(`${scarpetta.path}/history`, {
+        headers: admin,
+      })
+      expect(
+        history.data.history
+          .filter(
+            ({ kind }: { kind: string }) => kind === "description_changed",
+          )
+          .map(({ actor_type, actor_name }: Record<string, string>) => [
+            actor_type,
+            actor_name,
+          ]),
+      ).toEqual([
+        ["restaurant_staff", "Sofie Jensen"],
+        ["restaurant_staff", "Sofie Jensen"],
+        ["restaurant_staff", "Sofie Jensen"],
+      ])
+    })
+
+    it("refuses a description over 160 characters, a line break and another Restaurant's description", async () => {
+      const scarpetta = await setUpRestaurant(
+        details("Restaurant Scarpetta", "2200", "Nørrebro"),
+        ["2200"],
+      )
+      const thai = await setUpRestaurant(
+        details("Thai Nørrebro", "2200", "Nørrebro"),
+        ["2200"],
+      )
+      await scarpetta.describe({
+        description_da: "Pasta.",
+        description_en: null,
+      })
+
+      const fits = await scarpetta.describe({
+        description_da: "a".repeat(160),
+        description_en: null,
+      })
+      expect(fits.status).toBe(200)
+      const long = await scarpetta.describe({
+        description_da: "Pasta.",
+        description_en: "a".repeat(161),
+      })
+      expect(long.status).toBe(400)
+      expect(long.data.code).toBe("restaurant_description_too_long")
+      const broken = await scarpetta.describe({
+        description_da: "Pasta\nog pizza",
+        description_en: null,
+      })
+      expect(broken.status).toBe(400)
+      expect(broken.data.code).toBe("restaurant_description_invalid")
+      expect((await scarpetta.describe({ description_da: "x" })).status).toBe(
+        400,
+      )
+
+      const foreign = await scarpetta.describe(
+        { description_da: "Thai.", description_en: null },
+        thai.staff,
+      )
+      expect(foreign.status).toBe(404)
+      expect(
+        (
+          await api.post(
+            `/partner/restaurants/${scarpetta.id}/description`,
+            { description_da: "x", description_en: null },
+            { validateStatus: () => true },
+          )
+        ).status,
+      ).toBe(401)
+
+      // A refused save leaves the stored text as it was.
+      await scarpetta.activate()
+      expect((await scarpetta.menu()).data.restaurant.description).toEqual({
+        da: "a".repeat(160),
+        en: "a".repeat(160),
+      })
+    })
 
     it("needs the publishable key and no sign-in", async () => {
       expect((await browse({}, {})).status).toBe(400)

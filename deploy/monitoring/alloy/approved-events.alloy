@@ -63,6 +63,7 @@ declare "application_events" {
         photos_ms           = "",
         photo_urls_ms       = "",
         food_information_ms = "",
+        food_rating_ms      = "",
         dishes              = "",
         photos              = "",
       }
@@ -236,6 +237,11 @@ declare "application_events" {
     }
 
     stage.regex {
+      source     = "food_rating_ms"
+      expression = `^(?P<ok_food_rating_ms>0|[1-9][0-9]{0,6}|[1-7][0-9]{7}|8[0-5][0-9]{6}|86[0-3][0-9]{5}|86400000)$`
+    }
+
+    stage.regex {
       source     = "dishes"
       expression = `^(?P<ok_dishes>0|[1-9][0-9]{0,6}|[1-7][0-9]{7}|8[0-5][0-9]{6}|86[0-3][0-9]{5}|86400000)$`
     }
@@ -267,6 +273,7 @@ declare "application_events" {
           {{- if .ok_photos_ms }},"photos_ms":{{ .ok_photos_ms }}{{ end }}
           {{- if .ok_photo_urls_ms }},"photo_urls_ms":{{ .ok_photo_urls_ms }}{{ end }}
           {{- if .ok_food_information_ms }},"food_information_ms":{{ .ok_food_information_ms }}{{ end }}
+          {{- if .ok_food_rating_ms }},"food_rating_ms":{{ .ok_food_rating_ms }}{{ end }}
           {{- if .ok_dishes }},"dishes":{{ .ok_dishes }}{{ end }}
           {{- if .ok_photos }},"photos":{{ .ok_photos }}{{ end }}
         {{- end }}

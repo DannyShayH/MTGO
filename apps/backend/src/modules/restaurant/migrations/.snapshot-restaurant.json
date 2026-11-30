@@ -1002,6 +1002,38 @@
           "enumItems": [],
           "mappedType": "array"
         },
+        "description_da": {
+          "name": "description_da",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "description_en": {
+          "name": "description_en",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
         "pickup_address_key": {
           "name": "pickup_address_key",
           "type": "text",
@@ -1097,7 +1129,18 @@
           "unique": true
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "name": "restaurant_description_da_length",
+          "expression": "char_length(description_da) <= 160",
+          "definition": "check ((char_length(description_da) <= 160))"
+        },
+        {
+          "name": "restaurant_description_en_length",
+          "expression": "char_length(description_en) <= 160",
+          "definition": "check ((char_length(description_en) <= 160))"
+        }
+      ],
       "foreignKeys": {},
       "nativeEnums": {}
     },
@@ -2064,7 +2107,13 @@
           "scale": null,
           "default": null,
           "comment": null,
-          "enumItems": ["activated", "deactivated", "opened", "closed"],
+          "enumItems": [
+            "activated",
+            "deactivated",
+            "opened",
+            "closed",
+            "description_changed"
+          ],
           "mappedType": "enum"
         },
         "occurred_at": {

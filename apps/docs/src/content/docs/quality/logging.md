@@ -47,6 +47,7 @@ cancellation categories. A milestone (`order.*`, `delivery.*`) never carries a
 Customer's `actor_id`.
 `menu.read.slow` alone carries `whole_read_ms`, `restaurant_ms`,
 `dish_prices_ms`, `photos_ms`, `photo_urls_ms`, `food_information_ms`,
+`food_rating_ms`,
 `dishes` and `photos`:
 whole numbers from 0 up to a day's milliseconds, anything else is discarded.
 Raw error messages, stacks, causes and attached data are deliberately discarded.

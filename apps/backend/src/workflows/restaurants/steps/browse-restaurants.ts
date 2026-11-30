@@ -7,6 +7,7 @@ import { RESTAURANT_MODULE } from "../../../modules/restaurant"
 import { publicPhotoUrls } from "../../photos/public-photo"
 import { matchDeliveryArea } from "../delivery-area-match"
 import { evaluateNewOrderEligibility } from "../eligibility"
+import { readPublicFoodRatings } from "../../feedback/public-food-rating"
 
 export type BrowseRestaurantsInput = { postal_code?: string; town?: string }
 
@@ -90,9 +91,16 @@ export const readPublicRestaurantsStep = createStep(
           relations: ["delivery_area_postal_codes"],
         },
       )
-    const attachments = await container
-      .resolve<RestaurantModuleService>(RESTAURANT_MODULE)
-      .listPhotoAttachments({ kind: "cover" }, { take: null })
+    // Covers and food ratings (#284, one grouped query) are read together.
+    const [attachments, foodRatings] = await Promise.all([
+      container
+        .resolve<RestaurantModuleService>(RESTAURANT_MODULE)
+        .listPhotoAttachments({ kind: "cover" }, { take: null }),
+      readPublicFoodRatings(
+        container,
+        records.map(({ id }) => id),
+      ),
+    ])
     const covers = new Map(
       attachments.map((cover) => [cover.restaurant_id, publicPhotoUrls(cover)]),
     )
@@ -127,6 +135,7 @@ export const readPublicRestaurantsStep = createStep(
           delivery_postal_codes: delivery_area_postal_codes,
         }),
         cover: covers.get(restaurant.id) ?? null,
+        food_rating: foodRatings.get(restaurant.id) ?? null,
         ...(delivery_area_match ? { delivery_area_match } : {}),
       }),
     )
