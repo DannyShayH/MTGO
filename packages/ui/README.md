@@ -26,6 +26,9 @@ that enter or are pressed) and `ease-drawer` (the side menu), and the
 animations `animate-fade-in`, `animate-fade-up` and `animate-pop-in`. Use the
 animations through `motion-safe:`, so reduced motion skips the movement.
 
+`tracking-heading` (`-0.02em`) tightens headings of 24 px and up; smaller text
+keeps the font's own spacing.
+
 `contrast.cjs` (`@dtc/ui/contrast`) computes the WCAG contrast ratio of two
 colours. The tests check every pair the brief promises against the tokens, so a
 colour change that breaks contrast fails CI:

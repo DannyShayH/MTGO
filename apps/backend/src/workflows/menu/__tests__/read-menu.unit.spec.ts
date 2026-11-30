@@ -197,8 +197,8 @@ describe("readCustomerMenu", () => {
     answer("restaurant", [restaurant])
     answer("restaurant_product", [{ product: margherita }])
     answer("dish photos", [
-      { resource_id: "prod_1", file_id: "file_1" },
-      { resource_id: "prod_unpublished", file_id: "file_2" },
+      { id: "phat_1", resource_id: "prod_1", file_id: "file_1.webp" },
+      { id: "phat_2", resource_id: "prod_unpublished", file_id: "file_2.webp" },
     ])
     answer("cover photos", [])
     const menu = await read
@@ -206,27 +206,39 @@ describe("readCustomerMenu", () => {
     expect(menu.categories[0].dishes).toEqual([
       expect.objectContaining({
         id: "prod_1",
-        photo: { url: "https://photos/file_1" },
+        photo: {
+          url: "http://localhost:9000/photos/phat_1/file_1.webp",
+          card_url: "http://localhost:9000/photos/phat_1/file_1.webp?w=640",
+          thumb_url: "http://localhost:9000/photos/phat_1/file_1.webp?w=320",
+        },
       }),
     ])
   })
 
-  it("keeps the dish text when its photo and the cover cannot be signed", async () => {
+  it("gives photos stable URLs without asking storage, so an outage hides nothing (#278)", async () => {
     const { container, answer } = pendingQuery({ signing: false })
 
     const read = readCustomerMenu(container, "rest_1")
     await settle()
     answer("restaurant", [restaurant])
     answer("restaurant_product", [{ product: margherita }])
-    answer("dish photos", [{ resource_id: "prod_1", file_id: "file_1" }])
-    answer("cover photos", [{ file_id: "file_cover" }])
+    answer("dish photos", [
+      { id: "phat_1", resource_id: "prod_1", file_id: "file_1.webp" },
+    ])
+    answer("cover photos", [{ id: "phat_c", file_id: "dir/file_cover.webp" }])
 
     const menu = await read
-    expect(menu.restaurant.cover).toBeNull()
+    expect(menu.restaurant.cover).toEqual({
+      url: "http://localhost:9000/photos/phat_c/file_cover.webp",
+      card_url: "http://localhost:9000/photos/phat_c/file_cover.webp?w=640",
+      thumb_url: "http://localhost:9000/photos/phat_c/file_cover.webp?w=320",
+    })
     expect(menu.categories[0].dishes).toEqual([
       expect.objectContaining({
         name: { da: "Margherita", en: "Margherita" },
-        photo: null,
+        photo: expect.objectContaining({
+          url: "http://localhost:9000/photos/phat_1/file_1.webp",
+        }),
       }),
     ])
   })

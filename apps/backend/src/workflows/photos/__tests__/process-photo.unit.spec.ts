@@ -25,8 +25,8 @@ describe("processPhoto", () => {
       const output = await processPhoto(input.toString("base64"))
       const meta = await sharp(output).metadata()
       expect(meta.format).toBe("webp")
-      expect(meta.width).toBe(2048)
-      expect(meta.height).toBe(1024)
+      expect(meta.width).toBe(1200)
+      expect(meta.height).toBe(600)
       expect(meta.exif).toBeUndefined()
       expect(output.equals(input)).toBe(false)
     },

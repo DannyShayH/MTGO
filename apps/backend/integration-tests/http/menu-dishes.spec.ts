@@ -22,6 +22,8 @@ import { readPublishedMenu } from "../../src/workflows/menu"
 import { Migration20261115153517 } from "../../src/modules/restaurant/migrations/Migration20261115153517"
 import { cleanupPhotosWorkflow } from "../../src/workflows/photos/cleanup"
 import seedFoodCatalogue from "../../src/migration-scripts/food-catalogue"
+import { seedDemoDishPhotos } from "../../src/lib/demo-world/dishes"
+import { DEMO_WORLD_RESTAURANTS } from "../../src/lib/demo-world/restaurants"
 
 jest.setTimeout(120000)
 medusaIntegrationTestRunner({
@@ -63,6 +65,20 @@ medusaIntegrationTestRunner({
         config,
       )
     const menu = () => readPublishedMenu(getContainer(), restaurantId)
+    /** Records the Restaurant's 20 new photos of today, so the daily limit is reached. */
+    const useUpTodaysPhotos = () =>
+      service().createPhotoChanges(
+        Array.from({ length: 20 }, (_, index) => ({
+          restaurant_id: restaurantId,
+          resource_id: restaurantId,
+          kind: "cover" as const,
+          action: "attach" as const,
+          request_id: `earlier-${index}`,
+          actor_id: staffId,
+          occurred_at: new Date(),
+          revision: index + 2,
+        })),
+      )
     const nativePrice = async (dishId: string) => {
       const { data } = await getContainer()
         .resolve(ContainerRegistrationKeys.QUERY)
@@ -671,7 +687,8 @@ medusaIntegrationTestRunner({
             })
           )[0].file_id,
         )
-      expect((await sharp(output).metadata()).width).toBe(2048)
+      // Stored at most 1200 px wide: the menu banner's size (#278).
+      expect((await sharp(output).metadata()).width).toBe(1200)
       const attachedCover = await api.post(
         coverPath,
         {
@@ -720,18 +737,18 @@ medusaIntegrationTestRunner({
       expect(staffArrangement.data.categories[0].dishes[0].photo.url).toContain(
         "X-Amz-Signature=test",
       )
-      expect(customerMenu.data.restaurant.cover.url).toContain(
-        "X-Amz-Signature=test",
-      )
-      expect(customerMenu.data.categories[0].dishes[0].photo.url).toContain(
-        "X-Amz-Signature=test",
+      // Customers get stable photo URLs the browser can keep (#278).
+      const stable = /\/photos\/phat_\w+\/[\w.-]+\.webp$/
+      expect(customerMenu.data.restaurant.cover.url).toMatch(stable)
+      expect(customerMenu.data.categories[0].dishes[0].photo.url).toMatch(
+        stable,
       )
       const customerHome = await api.get("/store/restaurants", store)
       expect(
         customerHome.data.restaurants.find(
           ({ id }: { id: string }) => id === restaurantId,
-        ).cover.url,
-      ).toContain("X-Amz-Signature=test")
+        ).cover,
+      ).toEqual(customerMenu.data.restaurant.cover)
       const stored = await service().listPhotoAttachments({
         restaurant_id: restaurantId,
       })
@@ -752,6 +769,173 @@ medusaIntegrationTestRunner({
       expect(
         await service().listPhotoAttachments({ restaurant_id: restaurantId }),
       ).toHaveLength(2)
+    })
+
+    describe("Customer photo URLs (#278)", () => {
+      const photo = async (width: number) =>
+        (
+          await sharp({
+            create: {
+              width,
+              height: width / 2,
+              channels: 3,
+              background: "#4a8",
+            },
+          })
+            .jpeg()
+            .toBuffer()
+        ).toString("base64")
+      const open = async () => {
+        const {
+          result: [key],
+        } = await createApiKeysWorkflow(getContainer()).run({
+          input: {
+            api_keys: [
+              { title: "Photo URLs", type: "publishable", created_by: "" },
+            ],
+          },
+        })
+        await service().updateRestaurants({ id: restaurantId, is_active: true })
+        return { headers: { "x-publishable-api-key": key.token } }
+      }
+      /** The path and query of a photo URL, fetched as a browser would: no key. */
+      const fetchPhoto = (url: string) => {
+        const { pathname, search } = new URL(url)
+        return api.get(`${pathname}${search}`, {
+          responseType: "arraybuffer",
+          validateStatus: () => true,
+        })
+      }
+      const widthOf = async (data: ArrayBuffer) =>
+        (await sharp(Buffer.from(data)).metadata()).width
+
+      it("serves registered photos from stable, cacheable URLs in two sizes", async () => {
+        const dish = (await post()).data.categories[0].dishes[0]
+        const content = await photo(2400)
+        await api.post(
+          `/partner/restaurants/${restaurantId}/dishes/${dish.id}/photo`,
+          {
+            request_id: "0b8a0f7e-6a35-4a43-9f63-3c55a1d3f1a1",
+            revision: dish.revision,
+            content,
+          },
+          config,
+        )
+        await api.post(
+          `/partner/restaurants/${restaurantId}/cover`,
+          {
+            request_id: "6f0d2b0e-0d55-4d6a-b8f0-0e6f3b7f6b21",
+            revision: 1,
+            content,
+          },
+          config,
+        )
+        const store = await open()
+        const first = (
+          await api.get(`/store/restaurants/${restaurantId}/menu`, store)
+        ).data
+        const again = (
+          await api.get(`/store/restaurants/${restaurantId}/menu`, store)
+        ).data
+        const cover = first.restaurant.cover
+        const dishPhoto = first.categories[0].dishes[0].photo
+        expect(again.restaurant.cover).toEqual(cover)
+        expect(again.categories[0].dishes[0].photo).toEqual(dishPhoto)
+        expect(cover.card_url).toBe(`${cover.url}?w=640`)
+        expect(dishPhoto.card_url).toBe(`${dishPhoto.url}?w=640`)
+        expect(dishPhoto.thumb_url).toBe(`${dishPhoto.url}?w=320`)
+
+        const full = await fetchPhoto(cover.url)
+        expect(full.status).toBe(200)
+        expect(full.headers["content-type"]).toBe("image/webp")
+        expect(full.headers["cache-control"]).toBe(
+          "public, max-age=31536000, immutable",
+        )
+        expect(await widthOf(full.data)).toBe(1200)
+        const card = await fetchPhoto(cover.card_url)
+        expect(card.status).toBe(200)
+        expect(card.headers["cache-control"]).toBe(
+          "public, max-age=31536000, immutable",
+        )
+        expect(await widthOf(card.data)).toBe(640)
+        expect(await widthOf((await fetchPhoto(dishPhoto.card_url)).data)).toBe(
+          640,
+        )
+        expect(
+          await widthOf((await fetchPhoto(dishPhoto.thumb_url)).data),
+        ).toBe(320)
+
+        // Only the registered file of a registered photo is served.
+        const [attachmentId] = new URL(cover.url).pathname.split("/").slice(2)
+        expect(
+          (await fetchPhoto(cover.url.replace(/[\w-]+\.webp$/, "other.webp")))
+            .status,
+        ).toBe(404)
+        expect(
+          (await fetchPhoto(cover.url.replace(attachmentId, "phat_unknown")))
+            .status,
+        ).toBe(404)
+        const removed = await api.delete(
+          `/partner/restaurants/${restaurantId}/cover`,
+          {
+            ...config,
+            data: {
+              request_id: "2f3c3f0a-56c1-4b0e-9d43-9a5b8b6a0c11",
+              revision: 2,
+            },
+          },
+        )
+        expect(removed.status).toBe(200)
+        expect((await fetchPhoto(cover.url)).status).toBe(404)
+      })
+
+      it("refuses any other width, so nobody can make it resize at will", async () => {
+        const dish = (await post()).data.categories[0].dishes[0]
+        await api.post(
+          `/partner/restaurants/${restaurantId}/dishes/${dish.id}/photo`,
+          {
+            request_id: "7c1e3c55-1d7b-4d7f-8f3e-5d6a2f9e4b10",
+            revision: dish.revision,
+            content: await photo(800),
+          },
+          config,
+        )
+        const store = await open()
+        const { url } = (
+          await api.get(`/store/restaurants/${restaurantId}/menu`, store)
+        ).data.categories[0].dishes[0].photo
+        for (const width of ["641", "5000", "0", "abc"]) {
+          const refused = await fetchPhoto(`${url}?w=${width}`)
+          expect(refused.status).toBe(400)
+          expect(refused.headers["cache-control"] ?? "").not.toContain(
+            "immutable",
+          )
+        }
+        expect((await fetchPhoto(`${url}?w=640`)).status).toBe(200)
+        expect((await fetchPhoto(`${url}?w=320`)).status).toBe(200)
+      })
+
+      it("keeps the daily photo limit for a partner upload that claims to be a seed", async () => {
+        await useUpTodaysPhotos()
+        const upload = {
+          request_id: "9d0c6a8e-0f4b-4e43-a7c4-1b2d3e4f5a6b",
+          revision: 1,
+          content: await photo(800),
+        }
+        const path = `/partner/restaurants/${restaurantId}/cover`
+        // The body schema refuses the unknown field, so the flag never
+        // reaches the workflow...
+        const smuggled = await api.post(path, { ...upload, seed: true }, config)
+        expect(smuggled.status).toBe(400)
+        expect(smuggled.data.code).toBe("photo_invalid")
+        // ...and the same upload without it meets the daily limit.
+        const refused = await api.post(path, upload, config)
+        expect(refused.status).toBe(400)
+        expect(refused.data.code).toBe("photo_rate_limit")
+        expect(
+          await service().listPhotoAttachments({ restaurant_id: restaurantId }),
+        ).toEqual([])
+      })
     })
 
     it("protects both photo kinds from stale replacement and removal", async () => {
@@ -940,6 +1124,44 @@ medusaIntegrationTestRunner({
       } finally {
         deleted.mockRestore()
       }
+    })
+
+    it("seeds the demo dish photos past the daily limit, and a rerun keeps them (#278)", async () => {
+      const plan = DEMO_WORLD_RESTAURANTS.find(
+        ({ key }) => key === "mezze-vesterbro",
+      )!
+      const planned = plan.menu.flatMap(({ dishes }) => dishes)
+      await service().updateRestaurants({ id: restaurantId, name: plan.name })
+      for (const key of ["hummus", "falafel"]) {
+        const dish = planned.find((d) => d.key === key)!
+        expect(
+          (await post({ request_id: `dish-${key}`, name: dish.name })).status,
+        ).toBe(200)
+      }
+      await useUpTodaysPhotos()
+
+      const first = await seedDemoDishPhotos(getContainer())
+      expect(first.added).toEqual([
+        "mezze-vesterbro/hummus",
+        "mezze-vesterbro/falafel",
+      ])
+      expect(first.missing).toEqual(["Restaurant Scarpetta", "Bistro Classen"])
+      expect(first.not_found).toHaveLength(planned.length - 2)
+      const stored = await service().listPhotoAttachments({
+        restaurant_id: restaurantId,
+        kind: "dish",
+      })
+      expect(stored).toHaveLength(2)
+
+      const rerun = await seedDemoDishPhotos(getContainer())
+      expect(rerun.added).toEqual([])
+      expect(rerun.kept).toEqual(first.added)
+      expect(
+        await service().listPhotoAttachments({
+          restaurant_id: restaurantId,
+          kind: "dish",
+        }),
+      ).toEqual(stored)
     })
 
     it("refuses invalid content, foreign targets and revoked staff for both photo kinds", async () => {

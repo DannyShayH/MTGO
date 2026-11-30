@@ -17,6 +17,7 @@ import type {
 import { RESTAURANT_MODULE } from "../../modules/restaurant"
 import type RestaurantModuleService from "../../modules/restaurant/service"
 import { restaurantLock } from "../restaurants/restaurant-lock"
+import { checkPhotoQuota } from "../../modules/restaurant/photo-quota"
 import { processPhoto } from "./process-photo"
 import { signedPhotoUrl } from "./signed-url"
 
@@ -29,6 +30,12 @@ export type PhotoCommand = {
   request_id: string
   content?: string
   action: "attach" | "remove"
+  /**
+   * Set only by demo seed scripts, after `syntheticSeedAllowed` accepted the
+   * database: skips the daily photo count, nothing else. No API route
+   * accepts or passes it, so partner app uploads keep the limit.
+   */
+  is_seed?: boolean
 }
 
 const refuse = (type: string, code: string) => new MedusaError(type, code, code)
@@ -95,36 +102,6 @@ type Attachment = Awaited<
   ReturnType<RestaurantModuleService["listPhotoAttachments"]>
 >[number]
 
-function validateQuota(
-  existing: Attachment[],
-  changes: { occurred_at: Date | string; action: string; request_id: string }[],
-  current: Attachment | undefined,
-) {
-  const others = existing.filter((row) => row.id !== current?.id)
-  if (
-    others.length >= 100 ||
-    others.reduce((total, row) => total + row.size_bytes, 0) >= 50 * 1024 * 1024
-  )
-    throw refuse(MedusaError.Types.INVALID_DATA, "photo_quota")
-  const today = new Date().toISOString().slice(0, 10)
-  const recorded = new Set(changes.map(({ request_id }) => request_id))
-  const legacyToday = existing.filter(
-    ({ request_id, occurred_at }) =>
-      !recorded.has(request_id) &&
-      new Date(occurred_at).toISOString().startsWith(today),
-  ).length
-  if (
-    legacyToday +
-      changes.filter(
-        ({ occurred_at, action }) =>
-          action === "attach" &&
-          new Date(occurred_at).toISOString().startsWith(today),
-      ).length >=
-    20
-  )
-    throw refuse(MedusaError.Types.INVALID_DATA, "photo_rate_limit")
-}
-
 async function uploadPhoto(
   container: MedusaContainer,
   input: PhotoCommand,
@@ -136,16 +113,16 @@ async function uploadPhoto(
   let uploaded:
     { id: string; file_id: string; url: string; size_bytes: number } | undefined
   if (input.action === "attach") {
-    validateQuota(existing, changes, current)
+    const quota = {
+      attachments: existing,
+      changes,
+      now: new Date(),
+      current_id: current?.id,
+      is_seed: input.is_seed,
+    }
+    checkPhotoQuota(quota)
     const output = await processPhoto(input.content ?? "")
-    if (
-      existing
-        .filter(({ id }) => id !== current?.id)
-        .reduce((sum, row) => sum + row.size_bytes, 0) +
-        output.length >
-      50 * 1024 * 1024
-    )
-      throw refuse(MedusaError.Types.INVALID_DATA, "photo_quota")
+    checkPhotoQuota({ ...quota, added_bytes: output.length })
     const file = container.resolve<IFileModuleService>(Modules.FILE)
     try {
       const filename = `${randomUUID()}.webp`
@@ -282,6 +259,7 @@ const attachPhotoStep = createStep(
             attachment_id: current?.id,
             previous_file_id: current?.file_id,
             file: uploaded,
+            is_seed: input.is_seed,
           })
         } catch (error) {
           await reconcilePhotoCommit(service, input, error)

@@ -3,6 +3,7 @@ import { cache } from "react"
 import { FetchError } from "@medusajs/js-sdk"
 import { sdk } from "@lib/config"
 import { logUpstreamFailure } from "@lib/logger"
+import type { PhotoUrls } from "@lib/util/photo-urls"
 
 type Bilingual = { da: string; en: string }
 
@@ -17,7 +18,7 @@ export type MenuDish = {
   /** Kroner including VAT and delivery, shown as given: 95.5 is DKK 95.50. */
   price: { amount: number; currency_code: "dkk"; includes_tax: true }
   is_sold_out: boolean
-  photo: { url: string } | null
+  photo: PhotoUrls | null
   food_information: {
     allergens:
       | { status: "unknown" }
@@ -54,7 +55,7 @@ export type RestaurantMenu = {
   restaurant: {
     id: string
     name: string
-    cover: { url: string } | null
+    cover: PhotoUrls | null
     is_open: boolean
     receiving_new_orders: boolean
     reason: string | null

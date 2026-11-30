@@ -564,6 +564,30 @@ DEMO_WORLD_PASSWORD=<8+ characters> DEMO_WORLD_EMAIL_DOMAIN=corral.dk \
 timed trial; the ended months close only once the history is complete.
 `npx medusa exec ./src/scripts/check-demo-world.ts` verifies a finished run.
 
+### Seed demo covers and dish photos
+
+Two smaller seeds give the homepage and the menus real food photos (#278),
+through the partner app's photo workflow, acting as each Restaurant's
+authorized staff. Both keep a photo that is already there, so a rerun adds
+nothing; the demo world seed runs both the same way.
+
+- `seed-demo-covers` gives every staging Restaurant a cover
+  (`src/lib/demo-world/covers/`). `DEMO_COVERS_REPLACE=1` replaces existing
+  covers.
+- `seed-demo-dish-photos` gives every dish and drink of Restaurant Scarpetta,
+  Mezze Vesterbro and Bistro Classen its photo (76 in all,
+  `src/lib/demo-world/dishes/`, credits in its `CREDITS.md`). It may add more
+  than a Restaurant's daily 20 new photos; a partner app upload is still
+  refused after 20. `DEMO_DISH_PHOTOS_REPLACE=1` replaces existing photos.
+
+```bash
+sudo mtogo-deploy.sh compose run --rm -e DEMO_COVERS_REPLACE=1 demo-seed npm exec --no -- medusa exec ./src/scripts/seed-demo-covers.js
+sudo mtogo-deploy.sh compose run --rm demo-seed npm exec --no -- medusa exec ./src/scripts/seed-demo-dish-photos.js
+```
+
+Customer pages load these photos from the backend's `/photos/…` URLs, which
+the browser keeps for a year (see the backend API README).
+
 ### Database backup and restore
 
 `prepare` dumps the staging database to

@@ -4,7 +4,7 @@ import PostalCodeModuleService from "../../../modules/postal-code/service"
 import { POSTAL_CODE_MODULE } from "../../../modules/postal-code"
 import RestaurantModuleService from "../../../modules/restaurant/service"
 import { RESTAURANT_MODULE } from "../../../modules/restaurant"
-import { signedPhotoUrl } from "../../photos/signed-url"
+import { publicPhotoUrls } from "../../photos/public-photo"
 import { matchDeliveryArea } from "../delivery-area-match"
 import { evaluateNewOrderEligibility } from "../eligibility"
 
@@ -94,17 +94,7 @@ export const readPublicRestaurantsStep = createStep(
       .resolve<RestaurantModuleService>(RESTAURANT_MODULE)
       .listPhotoAttachments({ kind: "cover" }, { take: null })
     const covers = new Map(
-      await Promise.all(
-        attachments.map(
-          async ({ restaurant_id, file_id }) =>
-            [
-              restaurant_id,
-              await signedPhotoUrl(container, file_id)
-                .then((url) => ({ url }))
-                .catch(() => null),
-            ] as const,
-        ),
-      ),
+      attachments.map((cover) => [cover.restaurant_id, publicPhotoUrls(cover)]),
     )
     const active = records.map((restaurant) => ({
       id: restaurant.id,

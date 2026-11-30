@@ -1,7 +1,6 @@
 import {
   listRestaurantDishPhotoAttachments,
   readDishPhotos,
-  signDishPhotos,
 } from "../../photos/read-dish-photos"
 import { MedusaContainer } from "@medusajs/framework/types"
 import {
@@ -14,7 +13,7 @@ import { restaurantNotFound } from "../../restaurants/steps/restaurant-exists"
 import { RESTAURANT_MODULE } from "../../../modules/restaurant"
 import type RestaurantModuleService from "../../../modules/restaurant/service"
 import { startMenuReadTiming } from "../../../observability/menu-read-timing"
-import { signedPhotoUrl } from "../../photos/signed-url"
+import { publicPhotoUrls } from "../../photos/public-photo"
 import { loadFoodInformationTranslator } from "../food-information"
 import {
   MENU_CURRENCY,
@@ -168,16 +167,12 @@ export async function readPublishedMenu(
   return (await readRestaurantWithMenu(container, restaurant_id))?.menu ?? []
 }
 
-/** The cover photo URL; a storage outage leaves the cover out. */
+/** The cover's stable public URLs (#278), or null without a cover. */
 async function readCover(container: MedusaContainer, restaurant_id: string) {
   const [cover] = await container
     .resolve<RestaurantModuleService>(RESTAURANT_MODULE)
     .listPhotoAttachments({ restaurant_id, kind: "cover" })
-  return cover
-    ? await signedPhotoUrl(container, cover.file_id)
-        .then((url) => ({ url }))
-        .catch(() => null)
-    : null
+  return cover ? publicPhotoUrls(cover) : null
 }
 
 /**
@@ -186,7 +181,7 @@ async function readCover(container: MedusaContainer, restaurant_id: string) {
  *
  * The Restaurant, the dish prices, the dish photo records and the cover are
  * read at the same time, so the read takes as long as the slowest of them,
- * not their sum (#206). Only the published dishes' photo URLs are signed.
+ * not their sum (#206). Only the published dishes' photos get URLs.
  * Each part is timed on the private exporter, and a read over one second
  * logs its breakdown (#202).
  */
@@ -214,11 +209,14 @@ export async function readCustomerMenu(
   const menu = publishedMenuOf(restaurant.menu_categories ?? [], products)
   const dishes = menu.flatMap((category) => category.dishes)
   const published = new Set(dishes.map(({ id }) => id))
-  const photos = await timing.time("photo_urls", () =>
-    signDishPhotos(
-      container,
-      attachments.filter(({ resource_id }) => published.has(resource_id)),
-    ),
+  const photos = await timing.time(
+    "photo_urls",
+    async () =>
+      new Map(
+        attachments
+          .filter(({ resource_id }) => published.has(resource_id))
+          .map((photo) => [photo.resource_id, publicPhotoUrls(photo)]),
+      ),
   )
   const translateFoodInformation = await timing.time("food_information", () =>
     loadFoodInformationTranslator(container, dishes),

@@ -3,7 +3,7 @@ import { RESTAURANT_MODULE } from "../../modules/restaurant"
 import type RestaurantModuleService from "../../modules/restaurant/service"
 import { signedPhotoUrl } from "./signed-url"
 
-type DishPhotoAttachment = { resource_id: string; file_id: string }
+type DishPhotoAttachment = { id: string; resource_id: string; file_id: string }
 
 /** The registered owned photos of the given dishes, without URLs yet. */
 export async function listDishPhotoAttachments(

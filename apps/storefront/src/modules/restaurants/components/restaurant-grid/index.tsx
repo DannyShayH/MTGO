@@ -5,12 +5,10 @@ import { CheckMini } from "@medusajs/icons"
 import { Fragment, useState, type ReactNode } from "react"
 
 import { clx, focusRing } from "@modules/common/components/ui"
+import { restaurantGridColumns } from "./columns"
 
 /** How many Restaurants show before "Show more"; a multiple of every column count. */
 const PAGE_SIZE = 24
-
-const restaurantGridColumns =
-  "grid grid-cols-1 gap-4 xsmall:grid-cols-2 small:grid-cols-3 small:gap-5 medium:grid-cols-4"
 
 /**
  * The Restaurant list with its heading, count and the "Open now" filter. The
@@ -43,7 +41,7 @@ export default function RestaurantGrid({
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2
             id={headingId}
-            className="text-2xl font-semibold leading-8 text-mtogo-text-primary"
+            className="text-xl font-semibold leading-7 text-mtogo-text-primary xsmall:text-2xl xsmall:leading-8 xsmall:tracking-heading"
           >
             {text.list_heading}
           </h2>

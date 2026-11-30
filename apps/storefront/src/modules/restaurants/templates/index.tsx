@@ -77,8 +77,9 @@ export default function RestaurantsTemplate({
         />
       ) : (
         <section className="bg-mtogo-action-primary text-mtogo-text-on-primary">
-          <div className="content-container flex max-w-3xl flex-col gap-4 pb-4 pt-6 small:pb-6 small:pt-10">
-            <h1 className="text-balance text-2xl font-semibold leading-tight small:text-3xl small:leading-tight">
+          {/* Compact on a phone, so the first Restaurants show on the first screen. */}
+          <div className="content-container flex max-w-3xl flex-col gap-3 pb-3 pt-4 xsmall:gap-4 xsmall:pb-4 xsmall:pt-6 small:pb-6 small:pt-10">
+            <h1 className="text-balance text-xl font-semibold leading-tight xsmall:text-2xl xsmall:leading-tight xsmall:tracking-heading small:text-3xl small:leading-tight">
               {text.heading}
             </h1>
             <LocationSearch
@@ -90,7 +91,7 @@ export default function RestaurantsTemplate({
         </section>
       )}
 
-      <div className="content-container flex min-h-[40vh] flex-col gap-6 py-6 small:py-8">
+      <div className="content-container flex min-h-[40vh] flex-col gap-6 py-4 xsmall:py-6 small:py-8">
         {lookup?.state === "found" && query.q && (
           <LocationChoices
             q={query.q}
@@ -146,7 +147,7 @@ export default function RestaurantsTemplate({
           >
             <h2
               id={LIST_HEADING_ID}
-              className="text-2xl font-semibold leading-8 text-mtogo-text-primary"
+              className="text-2xl font-semibold leading-8 tracking-heading text-mtogo-text-primary"
             >
               {text.list_heading}
             </h2>

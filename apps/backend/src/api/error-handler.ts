@@ -325,7 +325,8 @@ export function mtogoErrorHandler(): MedusaErrorHandlerFunction {
     const { statusCode: originalStatus, body } = getHttpResponseFromError(error)
     const statusCode =
       error.code === "dish_publication_uncertain" ||
-      error.code === "photo_storage_failed"
+      error.code === "photo_storage_failed" ||
+      error.code === "photo_busy"
         ? 503
         : originalStatus
     const stableErrorCode = stableErrorCodes.has(error.message)

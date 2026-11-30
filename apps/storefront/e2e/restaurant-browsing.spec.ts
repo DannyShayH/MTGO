@@ -271,9 +271,10 @@ for (const locale of ["da", "en"] as const) {
     await page.getByTestId("close-menu-button").click()
 
     // Active Restaurants, open and closed, come from persisted data; inactive ones are absent.
+    // An open card needs no badge; a closed one says why, in text (#278).
     await expect(
       card(page, names.aarhus).getByTestId("restaurant-card-status"),
-    ).toHaveText(text.open)
+    ).toHaveCount(0)
     const closed = card(page, names.noerrebro)
     await expect(closed.getByTestId("restaurant-card-status")).toHaveText(
       text.closed,

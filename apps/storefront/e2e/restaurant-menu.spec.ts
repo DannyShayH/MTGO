@@ -214,8 +214,8 @@ for (const locale of ["da", "en"] as const) {
     await expect(soldOut).toContainText(text.pepperoni)
     await expect(soldOut).toContainText(text.soldOut)
 
-    // Every dish without a photo gets the same placeholder.
-    await expect(menu.getByTestId("menu-dish-placeholder")).toHaveCount(3)
+    // A dish without a photo gives its text the room: no slot, no name box (#278).
+    await expect(menu.getByTestId("menu-dish-photo")).toHaveCount(0)
     await expect(menu.locator("img")).toHaveCount(0)
 
     // Unknown allergen information is stated, and its explanation opens by keyboard.

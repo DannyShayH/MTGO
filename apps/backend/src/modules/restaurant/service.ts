@@ -1,6 +1,7 @@
 import { LockMode } from "@medusajs/framework/mikro-orm/core"
 import type { EntityManager } from "@medusajs/framework/mikro-orm/postgresql"
 import { Context } from "@medusajs/framework/types"
+import { checkPhotoQuota } from "./photo-quota"
 import {
   InjectTransactionManager,
   InjectManager,
@@ -85,55 +86,28 @@ class RestaurantModuleService extends MedusaService({
       restaurant_id: string
       attachment_id?: string
       file?: { size_bytes: number }
+      is_seed?: boolean
     },
     occurred_at: Date,
     @MedusaContext() context: Context = {},
   ) {
-    if (input.file) {
-      const attachments = await this.listPhotoAttachments(
+    if (!input.file) return
+    checkPhotoQuota({
+      attachments: await this.listPhotoAttachments(
         { restaurant_id: input.restaurant_id },
         { take: null },
         context,
-      )
-      const others = attachments.filter(({ id }) => id !== input.attachment_id)
-      if (
-        others.length >= 100 ||
-        others.reduce((total, row) => total + row.size_bytes, 0) +
-          input.file.size_bytes >
-          50 * 1024 * 1024
-      )
-        throw new MedusaError(
-          MedusaError.Types.INVALID_DATA,
-          "photo_quota",
-          "photo_quota",
-        )
-      const changes = await this.listPhotoChanges(
+      ),
+      changes: await this.listPhotoChanges(
         { restaurant_id: input.restaurant_id },
         { take: null },
         context,
-      )
-      const recorded = new Set(changes.map(({ request_id }) => request_id))
-      const today = occurred_at.toISOString().slice(0, 10)
-      const legacy = attachments.filter(
-        ({ request_id, occurred_at: date }) =>
-          !recorded.has(request_id) &&
-          new Date(date).toISOString().startsWith(today),
-      ).length
-      if (
-        legacy +
-          changes.filter(
-            ({ action, occurred_at: date }) =>
-              action === "attach" &&
-              new Date(date).toISOString().startsWith(today),
-          ).length >=
-        20
-      )
-        throw new MedusaError(
-          MedusaError.Types.INVALID_DATA,
-          "photo_rate_limit",
-          "photo_rate_limit",
-        )
-    }
+      ),
+      now: occurred_at,
+      current_id: input.attachment_id,
+      added_bytes: input.file.size_bytes,
+      is_seed: input.is_seed,
+    })
   }
 
   /** Switch the reference, revision, cleanup queue and history in one transaction. */
@@ -152,6 +126,8 @@ class RestaurantModuleService extends MedusaService({
       attachment_id?: string
       previous_file_id?: string
       file?: { id: string; file_id: string; url: string; size_bytes: number }
+      /** A demo seed skips only the daily photo count. */
+      is_seed?: boolean
     },
     @MedusaContext() context: Context = {},
   ): Promise<void> {

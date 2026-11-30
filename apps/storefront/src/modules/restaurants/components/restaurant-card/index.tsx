@@ -1,7 +1,8 @@
 import { CUSTOMER_HOME_TEXT, formatText, type Locale } from "@dtc/i18n"
 import type { PublicRestaurant, SelectedLocation } from "@lib/data/restaurants"
-import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { PhotoWithPlaceholder } from "@modules/common/components/photo-with-placeholder"
+import { clx } from "@modules/common/components/ui"
+import MenuLink from "@modules/restaurants/components/menu-link"
 
 /** How much of the selected location this Restaurant's delivery area covers, said honestly. */
 function coverageText(
@@ -25,9 +26,10 @@ function coverageText(
 }
 
 /**
- * One Restaurant on the homepage. The whole card opens the menu, with the
- * Restaurant's name as the link, so keyboard and voice users get one target.
- * Covers arrive with #113; until then the name stands in on a calm tile.
+ * One Restaurant on the homepage, led by its photo (#278). The whole card
+ * opens the menu, with the Restaurant's name as the link, so keyboard and
+ * voice users get one target. A status shows only when the Restaurant cannot
+ * take Orders, and says why in text; an open card needs no badge.
  */
 export default function RestaurantCard({
   restaurant,
@@ -44,61 +46,56 @@ export default function RestaurantCard({
   priority?: boolean
 }) {
   const text = CUSTOMER_HOME_TEXT[locale]
-  const status = restaurant.is_open
-    ? restaurant.receiving_new_orders
-      ? { label: text.open, tone: "success", note: null }
-      : {
-          label: text.not_receiving,
-          tone: "warning",
-          note: text.not_receiving_note,
-        }
-    : { label: text.closed, tone: "warning", note: text.closed_note }
   const orderable = restaurant.is_open && restaurant.receiving_new_orders
+  const status = orderable
+    ? null
+    : restaurant.is_open
+      ? { label: text.not_receiving, note: text.not_receiving_note }
+      : { label: text.closed, note: text.closed_note }
   const coverage = coverageText(restaurant, location, text)
   return (
+    // No entrance: Customers open this page many times a day (design brief).
     <li
       className="relative flex"
       data-testid="restaurant-card"
       data-restaurant-id={restaurant.id}
       data-open={restaurant.is_open}
     >
-      <article className="flex w-full flex-col overflow-hidden rounded-card border border-mtogo-border-subtle bg-mtogo-surface-card transition-[box-shadow,transform] duration-150 ease-out-strong focus-within:ring-2 focus-within:ring-mtogo-focus-ring focus-within:ring-offset-2 focus-within:ring-offset-mtogo-surface-page motion-reduce:transition-none motion-safe:[&:has(a:active)]:scale-[0.99] [@media(hover:hover)]:hover:shadow-md">
-        <div className="relative">
+      <article className="group flex w-full flex-col gap-3 rounded-card transition-transform duration-150 ease-out-strong focus-within:ring-2 focus-within:ring-mtogo-focus-ring focus-within:ring-offset-4 focus-within:ring-offset-mtogo-surface-page motion-reduce:transition-none motion-safe:[&:has(a:active)]:scale-[0.99]">
+        <div className="relative overflow-hidden rounded-card bg-mtogo-surface-selected">
           {/* A Restaurant that cannot take Orders is dimmed; the label on the
               photo says why, so the state never rests on the dimming alone. */}
-          <div className={orderable ? undefined : "opacity-60 grayscale"}>
+          <div
+            className={clx(
+              "motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out-strong motion-safe:[@media(hover:hover)]:group-hover:scale-[1.03]",
+              !orderable && "opacity-60 grayscale",
+            )}
+          >
             <PhotoWithPlaceholder
-              kind="cover"
-              url={restaurant.cover?.url}
+              kind="card"
+              photo={restaurant.cover}
               name={restaurant.name}
               missingText={text.no_cover}
               priority={priority}
             />
           </div>
-          <span
-            className={`absolute left-3 top-3 inline-flex rounded-full px-3 py-1 text-base font-medium leading-6 shadow-sm ${
-              status.tone === "success"
-                ? "bg-mtogo-status-success-surface text-mtogo-status-success-text"
-                : "bg-mtogo-status-warning-surface text-mtogo-status-warning-text"
-            }`}
-            data-testid="restaurant-card-status"
-          >
-            {status.label}
-          </span>
+          {status && (
+            <span
+              className="absolute left-3 top-3 inline-flex rounded-full bg-mtogo-status-warning-surface px-3 py-1 text-base font-medium leading-6 text-mtogo-status-warning-text shadow-sm"
+              data-testid="restaurant-card-status"
+            >
+              {status.label}
+            </span>
+          )}
         </div>
-        <div className="flex flex-1 flex-col gap-1 p-4">
+        <div className="flex flex-1 flex-col gap-0.5 px-0.5">
           <h3 className="min-w-0 text-balance text-lg font-semibold leading-6 text-mtogo-text-primary">
-            <LocalizedClientLink
+            <MenuLink
               href={`/restaurants/${encodeURIComponent(restaurant.id)}${menuSearch}`}
-              // The menu page is dynamic (ADR-0012): a prefetch renders it, menu
-              // read included, and the click renders it again. Prefetching every
-              // card in view cost up to one render per Restaurant (#266).
-              prefetch={false}
               className="after:absolute after:inset-0 after:rounded-card focus-visible:outline-none"
-              data-testid="restaurant-card-link"
             >
               {restaurant.name}
-            </LocalizedClientLink>
+            </MenuLink>
           </h3>
           <p className="text-base leading-6 text-mtogo-text-secondary">
             {restaurant.address_city}
@@ -111,7 +108,7 @@ export default function RestaurantCard({
               {coverage}
             </p>
           )}
-          {status.note && (
+          {status && (
             <p className="text-base leading-6 text-mtogo-text-secondary">
               {status.note}
             </p>

@@ -352,7 +352,7 @@ export default function Dish({
       </div>
       <PhotoWithPlaceholder
         kind="dish"
-        url={dish.photo?.url}
+        photo={dish.photo}
         name={name}
         missingText={text.no_photo}
       />

@@ -229,15 +229,25 @@ export const DEMO_COVERS: DemoCover[] = [
  * source tree two levels up is tried too.
  */
 export function demoCoverDirectory(cwd = process.cwd(), here = __dirname) {
+  return findDemoPhotoDirectory("covers", DEMO_COVERS[0].file, cwd, here)
+}
+
+/** The demo photo folder `folder` that holds `probe`, from source or build. */
+export function findDemoPhotoDirectory(
+  folder: string,
+  probe: string,
+  cwd = process.cwd(),
+  here = __dirname,
+) {
   const found = [
-    join(here, "covers"),
-    join(cwd, "src/lib/demo-world/covers"),
-    join(cwd, "../../src/lib/demo-world/covers"),
-  ].find((dir) => existsSync(join(dir, DEMO_COVERS[0].file)))
+    join(here, folder),
+    join(cwd, "src/lib/demo-world", folder),
+    join(cwd, "../../src/lib/demo-world", folder),
+  ].find((dir) => existsSync(join(dir, probe)))
   if (!found)
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,
-      "Demo cover photos not found",
+      `Demo photos not found: ${folder}`,
     )
   return found
 }

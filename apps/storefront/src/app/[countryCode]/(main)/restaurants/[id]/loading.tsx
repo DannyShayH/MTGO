@@ -2,19 +2,20 @@
 export default function Loading() {
   return (
     <div className="bg-mtogo-surface-page" aria-busy="true">
-      <div className="content-container flex min-h-[60vh] max-w-3xl flex-col gap-6 py-8 small:py-12">
-        <div className="h-5 w-40 animate-pulse rounded-card bg-mtogo-border-subtle motion-reduce:animate-none" />
-        <div className="grid gap-4 small:grid-cols-[minmax(0,1fr)_14rem]">
-          <div className="flex flex-col gap-4">
-            <div className="h-9 w-2/3 animate-pulse rounded-card bg-mtogo-border-subtle motion-reduce:animate-none" />
-            <div className="h-6 w-20 animate-pulse rounded-full bg-mtogo-surface-selected motion-reduce:animate-none" />
-            <div className="h-5 w-full max-w-md animate-pulse rounded-card bg-mtogo-border-subtle motion-reduce:animate-none" />
-          </div>
-          <div className="aspect-video w-full animate-pulse rounded-card bg-mtogo-surface-selected motion-reduce:animate-none" />
+      <div className="content-container flex min-h-[60vh] max-w-3xl flex-col gap-4 py-3 xsmall:gap-6 xsmall:py-8 small:py-12">
+        <div className="h-11 w-40 py-3">
+          <div className="h-5 w-full animate-pulse rounded-card bg-mtogo-border-subtle motion-reduce:animate-none" />
         </div>
-        <div className="flex gap-2">
-          <div className="h-11 w-20 animate-pulse rounded-full bg-mtogo-surface-card motion-reduce:animate-none" />
-          <div className="h-11 w-28 animate-pulse rounded-full bg-mtogo-surface-card motion-reduce:animate-none" />
+        {/* The cover banner, as the menu shows it (#278). */}
+        <div className="-mx-6 aspect-[2/1] animate-pulse bg-mtogo-surface-selected motion-reduce:animate-none xsmall:mx-0 xsmall:aspect-[21/9] xsmall:rounded-card" />
+        <div className="flex items-center gap-4">
+          <div className="h-8 w-20 animate-pulse rounded-full bg-mtogo-surface-selected motion-reduce:animate-none" />
+          <div className="h-5 w-48 animate-pulse rounded-card bg-mtogo-border-subtle motion-reduce:animate-none" />
+        </div>
+        <div className="flex gap-2 overflow-hidden py-2">
+          <div className="h-11 w-24 shrink-0 animate-pulse rounded-full bg-mtogo-surface-card motion-reduce:animate-none" />
+          <div className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-mtogo-surface-card motion-reduce:animate-none" />
+          <div className="h-11 w-20 shrink-0 animate-pulse rounded-full bg-mtogo-surface-card motion-reduce:animate-none" />
         </div>
         <div className="h-7 w-28 animate-pulse rounded-card bg-mtogo-border-subtle motion-reduce:animate-none" />
         <div className="rounded-card border border-mtogo-border-subtle bg-mtogo-surface-card px-4">

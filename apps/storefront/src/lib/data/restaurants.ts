@@ -9,6 +9,7 @@ import {
   type RegisteredPostalCode,
 } from "@lib/util/location-choices"
 import type { LocationQuery } from "@lib/util/location-query"
+import type { PhotoUrls } from "@lib/util/photo-urls"
 
 export type PublicRestaurant = {
   id: string
@@ -17,7 +18,7 @@ export type PublicRestaurant = {
   is_open: boolean
   receiving_new_orders: boolean
   reason: string | null
-  cover: { url: string } | null
+  cover: PhotoUrls | null
   delivery_area_match?: {
     served_postal_codes: number
     location_postal_codes: number

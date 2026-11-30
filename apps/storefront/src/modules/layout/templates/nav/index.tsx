@@ -28,8 +28,16 @@ export default async function Nav() {
 
   return (
     <div className="sticky top-0 inset-x-0 z-50 group">
-      <header className="relative h-16 mx-auto border-b border-mtogo-border-subtle bg-mtogo-surface-card">
-        <nav className="content-container flex h-full w-full items-center justify-between text-mtogo-text-primary">
+      <header className="relative mx-auto h-16 border-b border-mtogo-border-subtle">
+        {/* Translucent, so the page reads as continuing under it; solid for
+            those who ask for less transparency (#278). The blur sits on its
+            own layer: on the header itself it would trap the side menu's
+            fixed backdrop inside the bar. */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-mtogo-surface-card/80 backdrop-blur-md backdrop-saturate-150 [@media(prefers-reduced-transparency:reduce)]:bg-mtogo-surface-card [@media(prefers-reduced-transparency:reduce)]:backdrop-filter-none"
+        />
+        <nav className="content-container relative flex h-full w-full items-center justify-between text-mtogo-text-primary">
           <div className="flex h-full flex-1 basis-0 items-center">
             <SideMenu regions={regions} locale={locale} />
           </div>

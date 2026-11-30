@@ -16,6 +16,9 @@
     // Photo credits: photographers' names and Unsplash photo IDs, not prose.
     "apps/backend/src/lib/demo-world/covers.ts",
     "apps/backend/src/lib/demo-world/covers/**",
+    // Dish photo credits: dish keys, photographers' names and photo IDs (#278).
+    "apps/backend/src/lib/demo-world/dishes.ts",
+    "apps/backend/src/lib/demo-world/dishes/**",
     "**/skills-lock.json",
     "**/package-lock.json",
     "**/bower_components/**",

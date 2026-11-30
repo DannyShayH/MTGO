@@ -70,6 +70,10 @@ import {
   type DemoWorldRestaurant,
 } from "../lib/demo-world/restaurants"
 import { describeDemoCovers, seedDemoCovers } from "../lib/demo-world/covers"
+import {
+  describeDemoDishPhotos,
+  seedDemoDishPhotos,
+} from "../lib/demo-world/dishes"
 import { ensureDemoLogin } from "../lib/demo-world/login"
 import { qualifyingMoment } from "../lib/statement-population-plan"
 import { syntheticSeedAllowed } from "../lib/synthetic-seed-allowed"
@@ -1361,6 +1365,8 @@ export default async function seedDemoWorld({ container }: ExecArgs) {
 
   // Food covers for the homepage (#278); existing covers are kept.
   const covers = await seedDemoCovers(container, { staff: options })
+  // The prime Restaurants' dish photos (#278); existing photos are kept.
+  const dishPhotos = await seedDemoDishPhotos(container)
 
   // Who shows what; neither the password nor a Customer's email is printed.
   const scarpetta = restaurants.get("scarpetta")!
@@ -1383,6 +1389,7 @@ export default async function seedDemoWorld({ container }: ExecArgs) {
       `Now at ${scarpetta.plan.name}: ${order("awaiting_acceptance")} awaits acceptance, ${order("ready_unassigned_waiting")} is ready with no agent for over ten minutes, ${order("pending_refund")} has a pending Full refund.`,
       `Failed Full refund: ${order("failed_refund")}. Reported delivery problem: ${order("reported_problem")}.`,
       describeDemoCovers(covers),
+      describeDemoDishPhotos(dishPhotos),
     ].join("\n"),
   )
 }

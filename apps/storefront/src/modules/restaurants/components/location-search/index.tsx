@@ -116,14 +116,16 @@ export default function LocationSearch({
       action={`/${countryCode}`}
       method="get"
       role="search"
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-2 xsmall:gap-3"
       onSubmit={() => setOpen(false)}
     >
       <label
         htmlFor="location-search"
         className={clx(
           "text-balance font-medium",
-          onPrimary ? "text-xl leading-7" : "text-base leading-6",
+          onPrimary
+            ? "text-base leading-6 xsmall:text-xl xsmall:leading-7"
+            : "text-base leading-6",
         )}
       >
         {text.search_label}
@@ -224,13 +226,18 @@ export default function LocationSearch({
           {text.search_button}
         </button>
       </div>
-      <p id="location-search-hint" className="text-base leading-6">
+      {/* On a phone the hint is read with the field but not shown, so the
+          first Restaurants fit on the first screen (#278). */}
+      <p
+        id="location-search-hint"
+        className="sr-only text-base leading-6 xsmall:not-sr-only"
+      >
         {text.search_hint}
       </p>
       <div
         role="status"
         aria-live="polite"
-        className="min-h-6 text-base leading-6"
+        className="text-base leading-6 empty:hidden xsmall:min-h-6 xsmall:empty:block"
       >
         {status && <span data-testid="location-search-status">{status}</span>}
         {lookup.state === "failed" && (

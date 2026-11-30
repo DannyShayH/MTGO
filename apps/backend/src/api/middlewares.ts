@@ -96,6 +96,7 @@ import {
   PostCustomerEmailChangeRequestSchema,
 } from "./store/customers/me/email-change/validators"
 import { GetStoreRestaurantsSchema } from "./store/restaurants/validators"
+import { GetPhotoSchema } from "./photos/validators"
 import { GetStorePostalCodesSchema } from "./store/postal-codes/validators"
 import { mtogoErrorHandler } from "./error-handler"
 import {
@@ -449,6 +450,12 @@ export default defineMiddlewares({
       matcher: "/store/restaurants",
       method: "GET",
       middlewares: [validateAndTransformQuery(GetStoreRestaurantsSchema, {})],
+    },
+    // Customer photos (#278): public, like the images they replace.
+    {
+      matcher: "/photos/:id/:file",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(GetPhotoSchema, {})],
     },
     {
       matcher: "/store/postal-codes",

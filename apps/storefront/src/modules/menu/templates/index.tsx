@@ -4,10 +4,11 @@ import { PhotoWithPlaceholder } from "@modules/common/components/photo-with-plac
 import type { BasketLine } from "@modules/menu/components/add-dish-button"
 import HistoryBackLink from "@modules/menu/components/back-link"
 import BasketBar from "@modules/menu/components/basket-bar"
+import CategoryNav from "@modules/menu/components/category-nav"
 import Dish from "@modules/menu/components/dish"
 
 const page =
-  "content-container flex min-h-[60vh] max-w-3xl flex-col gap-6 py-8 small:py-12"
+  "content-container flex min-h-[60vh] max-w-3xl flex-col gap-4 py-3 xsmall:gap-6 xsmall:py-8 small:py-12"
 
 /** Back to the homepage, keeping the selected location. */
 function BackLink({ href, locale }: { href: string; locale: Locale }) {
@@ -69,42 +70,49 @@ export default function MenuTemplate({
     <div className="bg-mtogo-surface-page" lang={locale}>
       <div className={page} data-testid="restaurant-menu">
         {backHref && <BackLink href={backHref} locale={locale} />}
-        <header className="grid gap-4 small:grid-cols-[minmax(0,1fr)_14rem] small:items-start">
-          <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h1 className="text-balance text-3xl font-semibold leading-tight text-mtogo-text-primary">
-                {restaurant.name}
-              </h1>
-              <StatusBadge restaurant={restaurant} locale={locale} />
-            </div>
-            {!restaurant.receiving_new_orders && (
-              <p
-                className="max-w-[60ch] rounded-card bg-mtogo-status-warning-surface px-4 py-3 text-base leading-6 text-mtogo-status-warning-text"
-                role="status"
-                data-testid="restaurant-not-receiving"
-              >
-                {restaurant.is_open
-                  ? text.not_receiving_note
-                  : text.closed_note}
-              </p>
-            )}
+        {/* The cover leads the page, full width, with the name on it (#278).
+            A Restaurant without a cover gets the same header in text. */}
+        {restaurant.cover ? (
+          <div
+            className="relative -mx-6 aspect-[2/1] overflow-hidden bg-mtogo-surface-selected xsmall:mx-0 xsmall:aspect-[21/9] xsmall:rounded-card"
+            data-testid="restaurant-menu-cover"
+          >
+            <PhotoWithPlaceholder
+              kind="banner"
+              photo={restaurant.cover}
+              name={restaurant.name}
+              missingText={text.no_photo}
+              priority
+            />
+            {/* A dark fade under the name keeps it legible on any photo. */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-mtogo-text-primary/80 via-mtogo-text-primary/20 to-transparent"
+            />
+            <h1 className="absolute inset-x-0 bottom-0 text-balance px-6 pb-4 text-2xl font-semibold leading-tight tracking-heading text-mtogo-text-on-primary xsmall:pb-5 xsmall:text-3xl">
+              {restaurant.name}
+            </h1>
+          </div>
+        ) : (
+          <h1 className="text-balance text-2xl font-semibold leading-tight tracking-heading text-mtogo-text-primary xsmall:text-3xl">
+            {restaurant.name}
+          </h1>
+        )}
+        <header className="flex min-w-0 flex-col gap-2 xsmall:gap-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <StatusBadge restaurant={restaurant} locale={locale} />
             <p className="text-base leading-6 text-mtogo-text-secondary">
               {text.price_note}
             </p>
           </div>
-          {restaurant.cover && (
-            <div
-              className="w-full overflow-hidden rounded-card border border-mtogo-border-subtle"
-              data-testid="restaurant-menu-cover"
+          {!restaurant.receiving_new_orders && (
+            <p
+              className="max-w-[60ch] rounded-card bg-mtogo-status-warning-surface px-4 py-3 text-base leading-6 text-mtogo-status-warning-text"
+              role="status"
+              data-testid="restaurant-not-receiving"
             >
-              <PhotoWithPlaceholder
-                kind="cover"
-                url={restaurant.cover.url}
-                name={restaurant.name}
-                missingText={text.no_photo}
-                priority
-              />
-            </div>
+              {restaurant.is_open ? text.not_receiving_note : text.closed_note}
+            </p>
           )}
         </header>
 
@@ -120,20 +128,13 @@ export default function MenuTemplate({
         )}
 
         {categories.length > 1 && (
-          <nav aria-label={text.categories}>
-            <ul className="flex flex-wrap gap-2">
-              {categories.map((category) => (
-                <li key={category.id}>
-                  <a
-                    href={`#${category.id}`}
-                    className="inline-flex min-h-11 items-center rounded-full border border-mtogo-border-control bg-mtogo-surface-card px-4 text-base font-medium text-mtogo-text-primary hover:bg-mtogo-surface-selected focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mtogo-focus-ring"
-                  >
-                    {category.name[locale]}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          <CategoryNav
+            label={text.categories}
+            categories={categories.map(({ id, name }) => ({
+              id,
+              name: name[locale],
+            }))}
+          />
         )}
 
         {categories.map((category) => (
@@ -141,12 +142,14 @@ export default function MenuTemplate({
             key={category.id}
             id={category.id}
             aria-labelledby={`${category.id}-title`}
-            className="scroll-mt-24"
+            // Below the sticky header and category row.
+            className="scroll-mt-32"
             data-testid="menu-category"
           >
             <h2
               id={`${category.id}-title`}
-              className="text-xl font-semibold leading-7 text-mtogo-text-primary"
+              tabIndex={-1}
+              className="text-xl font-semibold leading-7 text-mtogo-text-primary focus:outline-none"
             >
               {category.name[locale]}
             </h2>

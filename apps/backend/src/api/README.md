@@ -3458,14 +3458,16 @@ The revision comes from the partner Restaurant or dish read. `content` is the
 actual JPEG, PNG or WebP bytes encoded as base64, not a URL or file ID. Success
 returns `200` with `{ "cover": { "url": "…", "revision": 2 } }` or the same
 shape under `photo`. The client never chooses a published URL or filename.
-On staging, response and Customer read URLs are presigned for one hour from
+On staging, partner and Admin response URLs are presigned for one hour from
 registered, processed files in the private Tigris bucket. A new read issues a
 fresh URL. The unsigned `PHOTO_S3_FILE_URL` base is never returned to guests.
+Customer reads (`GET /store/restaurants` and the menu) return stable URLs
+instead, served by `GET /photos/:id/:file` below.
 
 The request body is limited to 7 MB and decoded input to 5 MiB and 20 million
 pixels. Processing times out after 10 seconds and permits two active decodes
-per backend process. Output is metadata-free WebP, at most 2048 pixels on its
-longest side and 1 MiB. Each Restaurant may have 100 attachments or 50 MiB of
+per backend process. Output is metadata-free WebP, at most 1200 pixels on its
+longest side (the menu banner's size, #278) and 1 MiB. Each Restaurant may have 100 attachments or 50 MiB of
 processed output and upload 20 photos per UTC day. POST replaces an existing
 photo after validating and storing the new output. DELETE on either path takes
 `{ "request_id": "<UUID>", "revision": 1 }` and returns the same shape with
@@ -3479,6 +3481,24 @@ failure `503 photo_storage_failed`. A retry with the same request ID and target
 returns its result while it is still current; a superseded retry returns `409
 photo_stale`. Reuse for another target or action returns `409
 photo_retry_conflict`. Failed processing leaves published state untouched.
+
+### GET /photos/:id/:file (#278)
+
+**Actor:** anyone; no publishable key, since an `<img>` sends none.
+
+The Customer homepage and menu return each cover and dish photo as
+`{ "url": "<backend>/photos/phat_…/<file>.webp", "card_url": "<url>?w=640", "thumb_url": "<url>?w=320" }`.
+`:id` is the photo attachment and `:file` its stored file name. `url` is the stored photo, at most 1200 pixels wide; `card_url` is a copy 640
+pixels wide for homepage cards, and `thumb_url` a copy 320 pixels wide for dish thumbnails. Success returns `200`
+`image/webp` with `Cache-Control: public, max-age=31536000, immutable`: a
+replaced photo gets a new file and so a new URL, and a URL never changes
+content. Only the registered file of a registered photo is served; any other
+attachment or file name, or a removed photo, returns `404`. `w` accepts only
+`640` and `320`; any other value returns `400` before any image work, so the server
+cannot be made to resize at will. A resize waits for the same two image
+processors as uploads (up to 32 waiting; beyond that it is refused), and the
+backend keeps up to 32 MB of served photos in memory, least recently used
+dropped first.
 
 ## Customer email-change notices (#93)
 

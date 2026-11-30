@@ -25,6 +25,8 @@ module.exports = {
     extend: {
       colors: tokens.colors,
       borderRadius: tokens.borderRadius,
+      // Large headings (24 px and up) sit a little tighter, as display type does.
+      letterSpacing: { heading: "-0.02em" },
       // Motion shared by both apps. Entering and pressed elements use the
       // strong ease-out, so they answer at once; drawers use the drawer curve.
       transitionTimingFunction: {
