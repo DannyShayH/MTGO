@@ -25,7 +25,6 @@ import {
   type DataTableSortingState,
 } from "@medusajs/ui"
 import { FetchError } from "@medusajs/js-sdk"
-import { Spinner } from "@medusajs/icons"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import {
   useId,
@@ -36,6 +35,11 @@ import {
   type ReactNode,
 } from "react"
 import { Link, useSearchParams } from "react-router-dom"
+import {
+  EarningsSkeleton,
+  MonthSkeleton,
+  TrendSkeleton,
+} from "../../components/earnings-skeleton"
 import { sdk } from "../../lib/restaurant-api"
 import {
   completenessLabels,
@@ -52,6 +56,7 @@ import {
   TREND_MONTHS,
   amountOf,
   earningsLabels,
+  monthBodyView,
   type EarningsMonth,
   type EarningsMonths,
   type EarningsSummary,
@@ -66,17 +71,6 @@ const LINK_CLASSES =
 /** The two earnings segments; each also has its name in the legend and labels. */
 const COMMISSION_FILL = "bg-ui-fg-interactive"
 const SERVICE_FEE_FILL = "bg-ui-tag-purple-icon"
-
-function Loading({ label }: Readonly<{ label: string }>) {
-  return (
-    <div role="status" className="flex items-center gap-2 px-6 py-4">
-      <Spinner className="animate-spin text-ui-fg-subtle" />
-      <Text size="small" className="text-ui-fg-subtle">
-        {label}
-      </Text>
-    </div>
-  )
-}
 
 function Retry({
   message,
@@ -816,16 +810,19 @@ function MonthBody({ month }: Readonly<{ month: string }>) {
       sdk.client.fetch<EarningsMonth>(`/admin/earnings/${month}`, {
         query: table.query,
       }),
-    // Keep the shown month while the next month or page loads.
+    // Keep the figures while another page of the month loads; another
+    // month shows the skeleton instead (monthBodyView).
     placeholderData: keepPreviousData,
   })
-  if (detail.isPending)
-    return (
-      <Container className="p-0">
-        <Loading label="Loading the month's earnings…" />
-      </Container>
-    )
-  if (isNotFound(detail.error))
+  const view = monthBodyView(month, {
+    isPending: detail.isPending,
+    isNotFound: isNotFound(detail.error),
+    isError: !!detail.error,
+    shownMonth: detail.data?.earnings.month,
+  })
+  if (view === "skeleton")
+    return <MonthSkeleton label="Loading the month's earnings…" />
+  if (view === "not_found")
     return (
       <Container>
         <Text size="small">
@@ -833,7 +830,7 @@ function MonthBody({ month }: Readonly<{ month: string }>) {
         </Text>
       </Container>
     )
-  if (detail.error)
+  if (view === "failed" || !detail.data)
     return (
       <Container>
         <Retry
@@ -842,16 +839,8 @@ function MonthBody({ month }: Readonly<{ month: string }>) {
         />
       </Container>
     )
-  // Another month's data stays dimmed until this month's arrives.
-  const isOtherMonth = detail.data.earnings.month !== month
   return (
-    <div
-      aria-busy={detail.isPlaceholderData}
-      className={clx(
-        "flex flex-col gap-y-3 transition-opacity duration-150 ease-out",
-        isOtherMonth && "opacity-60",
-      )}
-    >
+    <div aria-busy={detail.isPlaceholderData} className="flex flex-col gap-y-3">
       <Container className="p-0">
         <Summary
           summary={detail.data.earnings}
@@ -866,7 +855,7 @@ function MonthBody({ month }: Readonly<{ month: string }>) {
       <Breakdown
         month={detail.data.earnings.month}
         result={detail.data}
-        isUpdating={detail.isPlaceholderData && !isOtherMonth}
+        isUpdating={detail.isPlaceholderData}
         table={table}
       />
     </div>
@@ -930,7 +919,7 @@ const EarningsPage = () => {
   // Each selection is a history entry, so Back returns to the earlier month.
   const select = (value: string) => setParams({ month: value })
 
-  if (flags.isLoading) return <Loading label="Loading Earnings…" />
+  if (flags.isLoading) return <EarningsSkeleton />
   if (flags.error)
     return (
       <Retry
@@ -963,7 +952,8 @@ const EarningsPage = () => {
             onChange={select}
           />
         </div>
-        {months.isPending && <Loading label="Loading the monthly trend…" />}
+        {/* Unannounced: the month below announces the load once. */}
+        {months.isPending && <TrendSkeleton />}
         {months.error && (
           <div className="px-6 py-4">
             <Retry

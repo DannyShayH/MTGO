@@ -750,7 +750,9 @@ by outcome with their counts, without amounts. The whole row opens
 the Order detail, which shows the purchase and its financial terms; the
 Order link stays the row's one real link. The month's status labels have an
 information button explaining what they mean. Loading shows
-a skeleton, a failed read says it does not mean the month is empty and offers
+a skeleton (`StatementSkeleton`, #287: the heading renders at once and the
+month picker and statement stream in behind the month's shape; another
+month shows it again, another page of entries keeps the statement), a failed read says it does not mean the month is empty and offers
 a retry, and a revoked session ends as on every page.
 
 A delivered Order placed before its purchase basis was preserved (#231),
@@ -840,7 +842,19 @@ labels every few hours, counted back from the current one, and leaves the
 counts to the table. Text is in `RESTAURANT_OPERATIONS_TEXT` (`@dtc/i18n`),
 with locale-aware times, rates and averages ("42 min", "2 t 3 min",
 "66,7 %"). Loading shows a skeleton and a failed read says so with a retry,
-never zeros.
+never zeros. Since #287 the heading and introduction render at once and
+the figures stream in behind `OperationsSkeleton`
+(`modules/operations/components/operations-skeleton.tsx`): the same four
+sections, each card as tall as the real one on a wide screen, so nothing moves when the figures arrive. The header's calculation
+time and the figures share one read per request (`cache`). Choosing another
+range shows `RangeCardsSkeleton` in place of the range's two cards at once,
+through the transition `RangeTransitionProvider` shares with `RangeSelect`;
+the select shows the new range straight away, and Now, the last 24 hours
+and Busy hours stay as they are. Refresh keeps the figures. One status line
+is read per load, the blocks are hidden from screen readers, and nothing
+pulses under reduced motion. Blocks on the page background rather than a
+card use `Block onPage`, one shade darker
+(`modules/common/components/skeleton-block`).
 
 Recharts 3.10.1 is installed here at the Admin's exact version and hoisted
 to the root, where `react-is` is the Admin's 18. `next.config.mjs` aliases

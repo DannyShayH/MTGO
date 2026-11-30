@@ -1,28 +1,5 @@
-import { Container, Skeleton, clx } from "@medusajs/ui"
-import type { CSSProperties } from "react"
-
-/** A grey block that pulses, still for those who ask for reduced motion. */
-function Block({
-  className,
-  style,
-}: Readonly<{ className?: string; style?: CSSProperties }>) {
-  return (
-    <Skeleton
-      className={clx("motion-reduce:animate-none", className)}
-      style={style}
-    />
-  )
-}
-
-/** A card's head: a title and a line of description, as the real cards have. */
-function CardHead({ wide = false }: Readonly<{ wide?: boolean }>) {
-  return (
-    <div className="flex flex-col gap-y-2 px-6 py-4">
-      <Block className="h-4 w-36" />
-      <Block className={clx("h-3", wide ? "w-80 max-w-full" : "w-52")} />
-    </div>
-  )
-}
+import { Container, clx } from "@medusajs/ui"
+import { Block, CardHead, SkeletonStatus } from "./skeleton-parts"
 
 function SectionHead() {
   return (
@@ -92,69 +69,69 @@ const DAY_HEIGHTS = [44, 58, 40, 76, 30, 36, 52]
  */
 export function OperationsSkeleton() {
   return (
-    <div role="status" className="flex flex-col gap-y-6">
-      <span className="sr-only">Calculating the operations figures…</span>
-      <div aria-hidden className="flex flex-col gap-y-6">
-        <section className="flex flex-col gap-y-3">
-          <SectionHead />
-          <div className="grid gap-3 lg:grid-cols-3">
-            <FigureCard rows={1} />
-            <FigureCard rows={6} />
-            <FigureCard rows={2} />
+    <SkeletonStatus
+      label="Calculating the operations figures…"
+      className="flex flex-col gap-y-6"
+    >
+      <section className="flex flex-col gap-y-3">
+        <SectionHead />
+        <div className="grid gap-3 lg:grid-cols-3">
+          <FigureCard rows={1} />
+          <FigureCard rows={6} />
+          <FigureCard rows={2} />
+        </div>
+        <Container className="flex flex-col divide-y p-0">
+          <CardHead wide />
+          <div className="flex flex-col gap-y-4 px-6 py-5">
+            {[8, 20, 4, 36, 28].map((width, row) => (
+              <div key={row} className="flex items-center gap-x-4">
+                <Block className="h-3 w-40 shrink-0" />
+                <Block className="h-4" style={{ width: `${width}%` }} />
+              </div>
+            ))}
           </div>
-          <Container className="flex flex-col divide-y p-0">
+        </Container>
+      </section>
+
+      <section className="flex flex-col gap-y-3">
+        <SectionHead />
+        <div className="grid gap-3 lg:grid-cols-3">
+          <FigureCard rows={5} />
+          <ChartCard heights={HOUR_HEIGHTS} className="lg:col-span-2" />
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-y-3">
+        <SectionHead />
+        <ChartCard heights={DAY_HEIGHTS} />
+      </section>
+
+      <section className="flex flex-col gap-y-3">
+        <SectionHead />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <FigureCard rows={3} />
+          <FigureCard rows={3} />
+        </div>
+        <ChartCard heights={DAY_HEIGHTS} />
+      </section>
+
+      <section className="flex flex-col gap-y-3">
+        <SectionHead />
+        <div className="grid gap-3 lg:grid-cols-3">
+          <Container className="flex flex-col divide-y p-0 lg:col-span-2">
             <CardHead wide />
             <div className="flex flex-col gap-y-4 px-6 py-5">
-              {[8, 20, 4, 36, 28].map((width, row) => (
+              {[12, 16, 4, 6, 10, 8].map((width, row) => (
                 <div key={row} className="flex items-center gap-x-4">
-                  <Block className="h-3 w-40 shrink-0" />
+                  <Block className="h-3 w-48 shrink-0" />
                   <Block className="h-4" style={{ width: `${width}%` }} />
                 </div>
               ))}
             </div>
           </Container>
-        </section>
-
-        <section className="flex flex-col gap-y-3">
-          <SectionHead />
-          <div className="grid gap-3 lg:grid-cols-3">
-            <FigureCard rows={5} />
-            <ChartCard heights={HOUR_HEIGHTS} className="lg:col-span-2" />
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-y-3">
-          <SectionHead />
-          <ChartCard heights={DAY_HEIGHTS} />
-        </section>
-
-        <section className="flex flex-col gap-y-3">
-          <SectionHead />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FigureCard rows={3} />
-            <FigureCard rows={3} />
-          </div>
-          <ChartCard heights={DAY_HEIGHTS} />
-        </section>
-
-        <section className="flex flex-col gap-y-3">
-          <SectionHead />
-          <div className="grid gap-3 lg:grid-cols-3">
-            <Container className="flex flex-col divide-y p-0 lg:col-span-2">
-              <CardHead wide />
-              <div className="flex flex-col gap-y-4 px-6 py-5">
-                {[12, 16, 4, 6, 10, 8].map((width, row) => (
-                  <div key={row} className="flex items-center gap-x-4">
-                    <Block className="h-3 w-48 shrink-0" />
-                    <Block className="h-4" style={{ width: `${width}%` }} />
-                  </div>
-                ))}
-              </div>
-            </Container>
-            <FigureCard rows={1} />
-          </div>
-        </section>
-      </div>
-    </div>
+          <FigureCard rows={1} />
+        </div>
+      </section>
+    </SkeletonStatus>
   )
 }

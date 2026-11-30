@@ -71,3 +71,27 @@ export const earningsLabels: Record<keyof EarningsTotals, string> = {
 /** A total's amount for geometry only; shown amounts use the exact string. */
 export const amountOf = (total: StatementTotal) =>
   total.status === "available" ? Number(total.amount) : null
+
+/** What the selected month's body shows (#287). */
+export type MonthBodyView = "skeleton" | "not_found" | "failed" | "figures"
+
+/**
+ * The month body shows the skeleton until the selected month's own figures
+ * arrive: never another month's, faded. Another page, sort or search of the
+ * same month keeps its figures while the table updates.
+ */
+export const monthBodyView = (
+  month: string,
+  read: {
+    isPending: boolean
+    isNotFound: boolean
+    isError: boolean
+    /** The month of the figures held, if any. */
+    shownMonth: string | undefined
+  },
+): MonthBodyView => {
+  if (read.isPending) return "skeleton"
+  if (read.isNotFound) return "not_found"
+  if (read.isError) return "failed"
+  return read.shownMonth === month ? "figures" : "skeleton"
+}

@@ -2,7 +2,7 @@
 import FlowBreachTable from "./FlowBreachTable.astro"
 import FlowDailyCounts from "./FlowDailyCounts.astro"
 import FlowMetricsHeader from "./FlowMetricsHeader.astro"
-import { metrics, columns, percent, scope, days, average, range, flowUrl, LIMITS } from "../lib/flow-view.ts"
+import { metrics, columns, percent, scope, days, average, range, flowUrl, cycleWeeks, cycleWeekAverages, cycleTimeOverall, elapsed, LIMITS } from "../lib/flow-view.ts"
 import type { IssueLink } from "../../scripts/flow-metrics.ts"
 
 const relatedFeatures = metrics.features
@@ -11,24 +11,53 @@ const relatedFeatures = metrics.features
     children: feature.children.filter((child) => child.isWorkItem && (child.scope === "Required" || child.scope === "Removed")),
   }))
   .filter(({ children }) => children.length > 0)
+
+/** How a Feature's state reads on its badge, and which tone it takes. */
+const featureTone = (state: string) =>
+  state === "Completed" ? "done" : state === "Awaiting acceptance" ? "review" : state === "Withdrawn" || state === "Not available" ? "muted" : "active"
+/** A work item without a Start date has not started yet, unless it is WIP. */
+const WIP = ["In Progress", "Delivery Initiated"]
+const age = (ageDays: number | null, status: string) =>
+  ageDays !== null ? days(ageDays) : WIP.includes(status) ? "Unknown" : "Not started"
 ---
 <div class="flow-page flow-evidence">
 <FlowMetricsHeader current="work-items" />
 <p class="flow-intro">The work behind the numbers. Start with blocked and old work items, then explore completed work and status history.</p>
 <nav class="flow-jump not-content" aria-label="Work item sections">
-  <a href="#blocked">Blocked</a><a href="#work-item-age">Work item age</a><a href="#data-problems">Data problems</a><a href="#current-columns">Current columns</a><a href="#throughput">Throughput</a><a href="#cycle-time">Cycle time</a><a href="#daily-status-counts">Completed work</a><a href="#wip-limit-breaches">Breaches</a>
+  {relatedFeatures.length > 0 && <a href="#related-features">Related Features</a>}<a href="#blocked">Blocked</a><a href="#work-item-age">Work item age</a><a href="#data-problems">Data problems</a><a href="#current-columns">Current columns</a><a href="#throughput">Throughput</a><a href="#cycle-time">Cycle time</a><a href="#daily-status-counts">Completed work</a><a href="#wip-limit-breaches">Breaches</a>
 </nav>
 {relatedFeatures.length > 0 && <section class="flow-related not-content" aria-labelledby="related-features">
 <h2 id="related-features">Related Features</h2>
-<p>Work items grouped under the ongoing Feature they belong to. Standalone work remains in the flow views below.</p>
-{relatedFeatures.map(({ feature, children }, index) => (
-  <details class="flow-related-group" open={index === 0}>
+<p>Work items grouped under the Feature they belong to, with how much of it is delivered. Standalone work remains in the flow views below.</p>
+{relatedFeatures.map(({ feature, children }) => (
+  <details class="flow-related-group">
     <summary>
       <span class="flow-related-title">{feature.title.replace(/^Feature:\s*/, "")}</span>
-      <span class="flow-related-count">{children.length} {children.length === 1 ? "work item" : "work items"}</span>
+      <span class="flow-related-meta">
+        <span class={`flow-state flow-state-${featureTone(feature.state)}`}>{feature.state}</span>
+        <span class="flow-related-count">
+          {feature.deliveredCount === null
+            ? `${children.length} ${children.length === 1 ? "work item" : "work items"}`
+            : `${feature.deliveredCount} of ${feature.requiredCount} delivered`}
+        </span>
+        {feature.deliveredCount !== null && feature.requiredCount > 0 && (
+          <span class="flow-related-track" aria-hidden="true"><span style={`width: ${percent(feature.deliveredCount, feature.requiredCount)}%`} /></span>
+        )}
+      </span>
     </summary>
     <ul>
-      {children.map((child) => <li><a href={child.url}><span class="flow-issue-number">#{child.number}</span><span>{child.title}</span></a></li>)}
+      {children.map((child) => (
+        <li class={child.delivered ? "flow-related-done" : undefined}>
+          <a href={child.url}>
+            <span class="flow-related-mark" aria-hidden="true">{child.delivered ? "✓" : ""}</span>
+            <span class="flow-issue-number">#{child.number}</span>
+            <span class="flow-related-name">{child.title}</span>
+            <span class="flow-related-status">
+              {child.scope === "Removed" ? "Removed" : child.delivered ? <span class="sr-only">Delivered</span> : child.status}
+            </span>
+          </a>
+        </li>
+      ))}
     </ul>
     <a class="flow-related-open" href={flowUrl(`features/#feature-${feature.number}`)}>Open Feature</a>
   </details>
@@ -36,10 +65,10 @@ const relatedFeatures = metrics.features
 </section>}
 <h2 id="blocked">Blocked work items</h2>
 <p>Open work items with the <code>blocked</code> label. Blocked WIP is listed first.</p>
-{metrics.blocked.length ? <div class="flow-table-wrap not-content" role="region" aria-label="Blocked work items" tabindex="0"><table class="flow-table"><thead><tr><th scope="col">Work item</th><th scope="col">Status</th><th scope="col">Age</th></tr></thead><tbody>{metrics.blocked.map((item) => <tr><th scope="row"><a href={item.url}>#{item.number} {item.title}</a></th><td>{item.status}</td><td>{item.ageDays === null ? "Unknown" : days(item.ageDays)}</td></tr>)}</tbody></table></div> : <p>No blocked work items in {scope}.</p>}
+{metrics.blocked.length ? <div class="flow-table-wrap not-content" role="region" aria-label="Blocked work items" tabindex="0"><table class="flow-table"><thead><tr><th scope="col">Work item</th><th scope="col">Status</th><th scope="col">Age</th></tr></thead><tbody>{metrics.blocked.map((item) => <tr><th scope="row"><a href={item.url}>#{item.number} {item.title}</a></th><td>{item.status}</td><td>{age(item.ageDays, item.status)}</td></tr>)}</tbody></table></div> : <p>No blocked work items in {scope}.</p>}
 
 <h2 id="work-item-age">Work item age</h2>
-<p>Open work items with a valid Start date, oldest first. {metrics.agingLimit.kind === "fixed" ? `Old means above ${metrics.agingLimit.days} days while fewer than 10 completed work items have a start date.` : `Old means above the 85th percentile of completed cycle times (${metrics.agingLimit.days} days).`}</p>
+<p>Open work items with a valid Start date, oldest first. {metrics.agingLimit.kind === "fixed" ? `Old means above ${metrics.agingLimit.days} days while fewer than 10 completed work items have a start date.` : `Old means above the 85th percentile of completed cycle times (${days(metrics.agingLimit.days)}).`}</p>
 <div class="flow-table-wrap not-content" role="region" aria-label="Work item age" tabindex="0">
   <table class="flow-table">
     <caption>Active work items by age</caption>
@@ -118,17 +147,25 @@ const relatedFeatures = metrics.features
 <div class="flow-table-wrap not-content" role="region" aria-label="Cycle time by week" tabindex="0">
   <table class="flow-table">
     <caption>Average cycle time by closing week</caption>
-    <thead><tr><th scope="col">Closing week</th><th scope="col">Average</th><th scope="col">Count</th></tr></thead>
-    <tbody>{metrics.cycleTimeWeeks.map((week) => <tr><th scope="row">{week.week}</th><td>{average(week.averageDays)}</td><td>{week.count}</td></tr>)}</tbody>
+    <thead><tr><th scope="col">Closing week</th><th scope="col">Average</th><th scope="col">Average elapsed time</th><th scope="col">Count</th></tr></thead>
+    <tbody>{cycleWeekAverages.map((week) => <tr><th scope="row">{week.week}</th><td>{average(week.averageDays ?? 0)}</td><td>{elapsed(week.averageElapsedMinutes)}</td><td>{week.count}</td></tr>)}</tbody>
+    {cycleTimeOverall.averageDays !== null && <tfoot><tr><th scope="row">All weeks</th><td>{average(cycleTimeOverall.averageDays)}</td><td>{elapsed(cycleTimeOverall.averageElapsedMinutes)}</td><td>{cycleTimeOverall.count}</td></tr></tfoot>}
   </table>
 </div>
-<p class="flow-table-hint">Swipe the table to see all columns.</p>
-<div class="flow-table-wrap flow-table-cycle not-content" role="region" aria-label="Cycle time by work item" tabindex="0">
-  <table class="flow-table">
-    <caption>Cycle time by work item</caption>
-    <thead><tr><th scope="col">Work item</th><th scope="col">Closed</th><th scope="col">Elapsed time</th><th scope="col">Cycle time</th></tr></thead>
-    <tbody>{metrics.cycleTime.map((item) => <tr><th scope="row"><a href={item.url}>#{item.number} {item.title}</a>{item.reopened && <span class="flow-note">Reopened</span>}</th><td><time datetime={item.closedAt}>{item.closedAt}</time></td><td>{item.elapsedDisplay}</td><td>{item.display}</td></tr>)}</tbody>
-  </table>
+<h3 class="flow-subheading">Cycle time by work item</h3>
+<p class="flow-table-hint">Swipe a table to see all columns.</p>
+<div class="flow-weeks not-content">
+  {cycleWeeks.map((week, index) => (
+    <details class="flow-week" open={index === 0}>
+      <summary class="flow-week-summary"><strong>{week.week}</strong><small>{range(week.start, week.end)}</small><span>{week.count} completed · average {average(week.averageDays)}, {elapsed(cycleWeekAverages.find(({ week: name }) => name === week.week)?.averageElapsedMinutes ?? null)} elapsed</span></summary>
+      <div class="flow-table-wrap flow-table-cycle flow-table-scroll" role="region" aria-label={`Cycle time by work item, ${week.week}`} tabindex="0">
+        <table class="flow-table">
+          <thead><tr><th scope="col">Work item</th><th scope="col">Closed</th><th scope="col">Elapsed time</th><th scope="col">Cycle time</th></tr></thead>
+          <tbody>{week.items.map((item) => <tr><th scope="row"><a href={item.url}>#{item.number} {item.title}</a>{item.reopened && <span class="flow-note">Reopened</span>}</th><td><time datetime={item.closedAt}>{item.closedAt}</time></td><td>{item.elapsedDisplay}</td><td>{item.display}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </details>
+  ))}
 </div>
 {metrics.cycleTime.length === 0 && <p>No completed work items have a start date.</p>}
 

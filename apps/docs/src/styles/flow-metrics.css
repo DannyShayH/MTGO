@@ -756,20 +756,95 @@
 .flow-related-group summary {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.25rem 1rem;
+  gap: 0.35rem 1rem;
   min-height: 2.75rem;
-  padding: 0.65rem 1rem;
+  padding: 0.6rem 1rem 0.6rem 2.25rem;
+  position: relative;
   color: var(--sl-color-white);
+  font-size: 0.95rem;
   font-weight: 600;
+  list-style: none;
   cursor: pointer;
+}
+
+.flow-related-group summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The chevron says the box opens; it turns down when open. */
+.flow-related-group summary::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 1rem;
+  top: 50%;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-inline-end: 2px solid var(--sl-color-gray-3);
+  border-block-end: 2px solid var(--sl-color-gray-3);
+  transform: translateY(-50%) rotate(-45deg);
+  transition: transform 150ms ease;
+}
+
+.flow-related-group[open] summary::before {
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.flow-related-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
 }
 
 .flow-related-count {
   color: var(--sl-color-gray-3);
   font-size: 0.8rem;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-related-track {
+  display: block;
+  width: 5rem;
+  height: 0.3rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--sl-color-hairline-light);
+}
+
+.flow-related-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sl-color-green-high);
+}
+
+/* A Feature's state, in words first and colour second. */
+.flow-state {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.flow-state-done {
+  color: var(--sl-color-green-high);
+}
+
+.flow-state-review {
+  color: var(--sl-color-orange-high);
+}
+
+.flow-state-active {
+  color: var(--sl-color-blue-high);
+}
+
+.flow-state-muted {
+  color: var(--sl-color-gray-3);
 }
 
 .flow-related-group ul {
@@ -782,6 +857,7 @@
 
 .flow-related-group li a {
   display: flex;
+  align-items: baseline;
   gap: 0.6rem;
   padding: 0.4rem 0.5rem;
   border-radius: 0.3rem;
@@ -809,4 +885,90 @@
     background: var(--sl-color-bg);
     color: var(--sl-color-text-accent);
   }
+}
+
+.flow-related-mark {
+  flex: none;
+  width: 1rem;
+  color: var(--sl-color-green-high);
+  font-weight: 700;
+}
+
+.flow-related-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.flow-related-done .flow-related-name {
+  color: var(--sl-color-gray-2);
+}
+
+.flow-related-status {
+  flex: none;
+  color: var(--sl-color-gray-3);
+  font-size: 0.75rem;
+}
+
+/*
+ * The section links stay in view while scrolling (#287), as one row that
+ * scrolls sideways on a phone. Section headings stop below them.
+ */
+.flow-jump {
+  position: sticky;
+  top: var(--sl-nav-height);
+  z-index: 2;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin-inline: -0.25rem;
+  padding: 0.5rem 0.25rem;
+  background: var(--sl-color-bg);
+  scrollbar-width: thin;
+}
+
+.flow-jump a {
+  flex: none;
+  background: var(--sl-color-bg);
+}
+
+.flow-evidence h2[id] {
+  scroll-margin-top: calc(var(--sl-nav-height) + 4.5rem);
+}
+
+.flow-subheading {
+  margin-top: 1.5rem;
+  font-size: 1rem;
+}
+
+.flow-week-summary > span {
+  color: var(--sl-color-gray-2);
+}
+
+.flow-week .flow-table-wrap {
+  margin: 0;
+}
+
+/*
+ * A long table keeps its header row in view: it scrolls inside a capped
+ * height, because the sideways scroll stops a header sticking to the page.
+ */
+.flow-table-scroll {
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+.flow-table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sl-color-bg-nav);
+}
+
+/* The all-weeks total stands apart from the weeks above it. */
+.flow-table tfoot th,
+.flow-table tfoot td {
+  border-top: 2px solid var(--sl-color-hairline);
+  border-bottom: 0;
+  background: var(--sl-color-bg-nav);
+  color: var(--sl-color-white);
+  font-weight: 600;
 }

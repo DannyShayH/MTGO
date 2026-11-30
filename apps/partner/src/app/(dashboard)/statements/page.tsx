@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
@@ -5,12 +6,17 @@ import {
   formatStatementMonth,
   formatText,
   RESTAURANT_STATEMENTS_TEXT,
+  type Locale,
 } from "@dtc/i18n"
 import { Container, Heading, Text, clx } from "@medusajs/ui"
 import { getMessages } from "@lib/i18n"
 import { requireCurrentStaff } from "@lib/data/staff"
 import { listStatementMonths, retrieveStatement } from "@lib/data/statements"
-import { parseStatementQuery, statementHref } from "@lib/statement-query"
+import {
+  parseStatementQuery,
+  statementHref,
+  type StatementQuery,
+} from "@lib/statement-query"
 import {
   LINK_BUTTON,
   MonthPicker,
@@ -21,6 +27,7 @@ import {
   UnsuccessfulOrders,
 } from "@modules/statements/components/statement-view"
 import { StatementDaysChart } from "@modules/statements/components/statement-days-chart"
+import { StatementSkeleton } from "@modules/statements/components/statement-skeleton"
 
 /**
  * The Restaurant's monthly statement (#227): read-only, in DKK excl. VAT,
@@ -38,13 +45,9 @@ export default async function StatementsPage({
   const text = RESTAURANT_STATEMENTS_TEXT[locale]
   const query = parseStatementQuery(await searchParams, new Date())
   const restaurantId = current.restaurant.id
-  const [months, result] = await Promise.all([
-    listStatementMonths(restaurantId),
-    retrieveStatement(restaurantId, query.month, query.page),
-  ])
-  if (months === "not_found") notFound()
-  const monthOptions = months ? months.statements.map(({ month }) => month) : []
 
+  // The heading needs no statement, so it shows at once; the month streams
+  // in behind its skeleton (#287).
   return (
     <div className="flex max-w-6xl flex-col gap-5">
       <header className="flex flex-col gap-2">
@@ -54,6 +57,40 @@ export default async function StatementsPage({
           {text.not_invoice}
         </Text>
       </header>
+      <Suspense
+        key={query.month}
+        fallback={<StatementSkeleton label={text.loading} />}
+      >
+        <StatementMonth
+          restaurantId={restaurantId}
+          query={query}
+          locale={locale}
+        />
+      </Suspense>
+    </div>
+  )
+}
+
+/** The month picker and the chosen month's statement. */
+async function StatementMonth({
+  restaurantId,
+  query,
+  locale,
+}: Readonly<{
+  restaurantId: string
+  query: StatementQuery
+  locale: Locale
+}>) {
+  const text = RESTAURANT_STATEMENTS_TEXT[locale]
+  const [months, result] = await Promise.all([
+    listStatementMonths(restaurantId),
+    retrieveStatement(restaurantId, query.month, query.page),
+  ])
+  if (months === "not_found") notFound()
+  const monthOptions = months ? months.statements.map(({ month }) => month) : []
+
+  return (
+    <>
       <Container className="rounded-card flex flex-col gap-4 px-4 py-4 sm:px-6">
         <MonthPicker
           months={monthOptions}
@@ -128,6 +165,6 @@ export default async function StatementsPage({
           />
         </>
       )}
-    </div>
+    </>
   )
 }

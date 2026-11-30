@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
   calculateFlowMetrics,
+  cycleTimeAverages,
+  cycleTimeByWeek,
   workStartedAt,
   type BoardDataset,
 } from "./flow-metrics.ts"
@@ -913,5 +915,140 @@ describe("workStartedAt", () => {
     expect(
       workStartedAt("2026-11-07", [{ to: "In Progress", at: "not a time" }]),
     ).toBeNull()
+  })
+})
+
+describe("cycleTimeByWeek (#287)", () => {
+  const item = (number: number, closedAt: string, days = 0) => ({
+    number,
+    title: `Item ${number}`,
+    url: `https://github.com/DannyShayH/MTGO/issues/${number}`,
+    closedAt,
+    days,
+    display: days === 0 ? "< 1 day" : `${days} days`,
+    elapsedMinutes: 30,
+    elapsedDisplay: "30 min",
+    reopened: false,
+  })
+
+  it.each([
+    {
+      reason: "EP: one week keeps its items, oldest first, with its average",
+      items: [item(2, "2026-11-25", 2), item(1, "2026-11-23")],
+      weeks: [{ week: "2026-W48", averageDays: 1, count: 2 }],
+      expected: [
+        {
+          week: "2026-W48",
+          start: "2026-11-23",
+          end: "2026-11-29",
+          numbers: [1, 2],
+          averageDays: 1,
+        },
+      ],
+    },
+    {
+      reason:
+        "BVA: Sunday closes the week and Monday opens the next; newest week first",
+      items: [item(3, "2026-11-29"), item(4, "2026-11-30")],
+      weeks: [
+        { week: "2026-W48", averageDays: 0, count: 1 },
+        { week: "2026-W49", averageDays: 0, count: 1 },
+      ],
+      expected: [
+        {
+          week: "2026-W49",
+          start: "2026-11-30",
+          end: "2026-12-06",
+          numbers: [4],
+          averageDays: 0,
+        },
+        {
+          week: "2026-W48",
+          start: "2026-11-23",
+          end: "2026-11-29",
+          numbers: [3],
+          averageDays: 0,
+        },
+      ],
+    },
+    {
+      reason:
+        "BVA: a week spanning New Year belongs to the ISO year of its Thursday",
+      items: [item(5, "2026-12-31")],
+      weeks: [{ week: "2026-W53", averageDays: 0, count: 1 }],
+      expected: [
+        {
+          week: "2026-W53",
+          start: "2026-12-28",
+          end: "2027-01-03",
+          numbers: [5],
+          averageDays: 0,
+        },
+      ],
+    },
+    {
+      reason: "EP: no completed work items gives no weeks",
+      items: [],
+      weeks: [],
+      expected: [],
+    },
+  ])("$reason", ({ items, weeks, expected }) => {
+    expect(
+      cycleTimeByWeek(items, weeks).map(({ items, ...week }) => ({
+        ...week,
+        numbers: items.map(({ number }) => number),
+      })),
+    ).toEqual(
+      expected.map(({ averageDays, ...week }) => ({
+        ...week,
+        averageDays,
+        count: week.numbers.length,
+      })),
+    )
+  })
+})
+
+describe("cycleTimeAverages (#287)", () => {
+  const item = (days: number, elapsedMinutes: number | null) => ({
+    number: 1,
+    title: "Item",
+    url: "https://github.com/DannyShayH/MTGO/issues/1",
+    closedAt: "2026-11-30",
+    days,
+    display: "",
+    elapsedMinutes,
+    elapsedDisplay: "",
+    reopened: false,
+  })
+
+  it.each([
+    {
+      reason: "EP: averages days and elapsed minutes over the same items",
+      items: [item(0, 30), item(2, 90)],
+      expected: { count: 2, averageDays: 1, averageElapsedMinutes: 60 },
+    },
+    {
+      reason: "EP: an item without elapsed time counts in days only",
+      items: [item(0, 45), item(1, null)],
+      expected: { count: 2, averageDays: 0.5, averageElapsedMinutes: 45 },
+    },
+    {
+      reason: "BVA: elapsed minutes round to the nearest whole minute",
+      items: [item(0, 10), item(0, 11)],
+      expected: { count: 2, averageDays: 0, averageElapsedMinutes: 11 },
+    },
+    {
+      reason:
+        "EP: no item with elapsed time leaves the elapsed average unavailable",
+      items: [item(1, null)],
+      expected: { count: 1, averageDays: 1, averageElapsedMinutes: null },
+    },
+    {
+      reason: "EP: no completed work items gives no averages",
+      items: [],
+      expected: { count: 0, averageDays: null, averageElapsedMinutes: null },
+    },
+  ])("$reason", ({ items, expected }) => {
+    expect(cycleTimeAverages(items)).toEqual(expected)
   })
 })

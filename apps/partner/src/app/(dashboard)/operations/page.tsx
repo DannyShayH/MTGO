@@ -1,3 +1,4 @@
+import { cache, Suspense } from "react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import {
@@ -6,6 +7,7 @@ import {
   formatText,
   operationsBusyWeeks,
   RESTAURANT_OPERATIONS_TEXT,
+  type Locale,
 } from "@dtc/i18n"
 import { ArrowRightMini } from "@medusajs/icons"
 import { Container, Heading, Text, clx } from "@medusajs/ui"
@@ -17,6 +19,7 @@ import {
   parseOperationsRange,
   rangeSpan,
   rangeWording,
+  type OperationsRange,
 } from "@lib/operations-range"
 import { LINK_BUTTON } from "@modules/common/link-button"
 import {
@@ -31,7 +34,22 @@ import {
   UnfulfilledOrdersCard,
 } from "@modules/operations/components/operations-figures"
 import { RefreshButton } from "@modules/operations/components/refresh-button"
-import { RangeSelect } from "@modules/operations/components/range-select"
+import {
+  RangeCards,
+  RangeSelect,
+  RangeTransitionProvider,
+} from "@modules/operations/components/range-select"
+import { OperationsSkeleton } from "@modules/operations/components/operations-skeleton"
+import { SkeletonBlock } from "@modules/common/components/skeleton-block"
+
+/** One read per request, shared by the header and the figures. */
+const figuresOf = cache(retrieveRestaurantOperations)
+
+type FiguresProps = {
+  restaurantId: string
+  range: OperationsRange
+  locale: Locale
+}
 
 /**
  * Drift / Operations (#264): the Restaurant's own Open Orders, volume,
@@ -52,14 +70,10 @@ export default async function OperationsPage({
   const { locale } = await getMessages()
   const text = RESTAURANT_OPERATIONS_TEXT[locale]
   const range = parseOperationsRange(await searchParams)
-  const figures = await retrieveRestaurantOperations(
-    current.restaurant.id,
-    range,
-  )
-  if (figures === "not_found") notFound()
-  const perPeriod = figures && figures.placements_per_day
-  const wording = rangeWording(perPeriod ? perPeriod.range : range, locale)
+  const figuresProps = { restaurantId: current.restaurant.id, range, locale }
 
+  // The heading needs no figures, so it shows at once; the figures stream
+  // in behind the page's skeleton (#287).
   return (
     <div className="flex max-w-6xl flex-col gap-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -67,27 +81,52 @@ export default async function OperationsPage({
           <Heading level="h1">{text.title}</Heading>
           <Text className="text-ui-fg-subtle max-w-prose">{text.intro}</Text>
         </div>
-        {figures && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Text size="small" className="text-ui-fg-subtle" aria-live="polite">
-              {text.calculated_at}{" "}
-              <time
-                dateTime={figures.as_of}
-                className="text-ui-fg-base tabular-nums"
-              >
-                {formatOperationsCalculatedAt(figures.as_of, locale)}
-              </time>
-            </Text>
-            <RefreshButton
-              label={text.refresh}
-              pendingLabel={text.refreshing}
-            />
-          </div>
-        )}
+        <Suspense
+          fallback={
+            <div aria-hidden="true">
+              <SkeletonBlock onPage className="h-11 w-72 max-w-full" />
+            </div>
+          }
+        >
+          <CalculatedAt {...figuresProps} />
+        </Suspense>
       </header>
+      <Suspense fallback={<OperationsSkeleton label={text.loading} />}>
+        <Figures {...figuresProps} />
+      </Suspense>
+    </div>
+  )
+}
 
+/** When the figures were calculated, and the button that calculates again. */
+async function CalculatedAt({ restaurantId, range, locale }: FiguresProps) {
+  const figures = await figuresOf(restaurantId, range)
+  if (!figures || figures === "not_found") return null
+  const text = RESTAURANT_OPERATIONS_TEXT[locale]
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <Text size="small" className="text-ui-fg-subtle" aria-live="polite">
+        {text.calculated_at}{" "}
+        <time dateTime={figures.as_of} className="text-ui-fg-base tabular-nums">
+          {formatOperationsCalculatedAt(figures.as_of, locale)}
+        </time>
+      </Text>
+      <RefreshButton label={text.refresh} pendingLabel={text.refreshing} />
+    </div>
+  )
+}
+
+async function Figures({ restaurantId, range, locale }: FiguresProps) {
+  const figures = await figuresOf(restaurantId, range)
+  if (figures === "not_found") notFound()
+  const text = RESTAURANT_OPERATIONS_TEXT[locale]
+  const perPeriod = figures && figures.placements_per_day
+  const wording = rangeWording(perPeriod ? perPeriod.range : range, locale)
+
+  return (
+    <div className="flex flex-col gap-8">
       {figures ? (
-        <>
+        <RangeTransitionProvider>
           <PeriodSection
             id="operations-now"
             title={text.now}
@@ -127,8 +166,10 @@ export default async function OperationsPage({
             period={`${rangeSpan(figures.placements_per_day.periods, figures.placements_per_day.unit, locale)}, ${wording.complete}`}
             action={<RangeSelect value={range} locale={locale} />}
           >
-            <PlacementsPerDayCard figures={figures} locale={locale} />
-            <ProcessingPerPeriodCard figures={figures} locale={locale} />
+            <RangeCards label={text.loading}>
+              <PlacementsPerDayCard figures={figures} locale={locale} />
+              <ProcessingPerPeriodCard figures={figures} locale={locale} />
+            </RangeCards>
           </PeriodSection>
 
           <PeriodSection
@@ -154,7 +195,7 @@ export default async function OperationsPage({
               {text.calculated_note}
             </Text>
           </div>
-        </>
+        </RangeTransitionProvider>
       ) : (
         <Container
           role="alert"

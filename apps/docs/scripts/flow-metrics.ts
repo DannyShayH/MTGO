@@ -128,7 +128,7 @@ export type Week = {
   workTypes: WorkType[]
 }
 
-type CycleTime = IssueLink & {
+export type CycleTime = IssueLink & {
   closedAt: string
   days: number
   display: string
@@ -345,7 +345,7 @@ const copenhagenDate = (instant: string) => isoDate(copenhagenDay(instant))
 const calendarDays = (start: string, end: string) =>
   (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / DAY_MS
 
-function formatElapsedMinutes(total: number): string {
+export function formatElapsedMinutes(total: number): string {
   const days = Math.floor(total / 1_440)
   const hours = Math.floor((total % 1_440) / 60)
   const minutes = total % 60
@@ -404,6 +404,56 @@ export function workStartedAt(
     )
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   return onStartDate[0]?.at ?? null
+}
+
+/**
+ * The average cycle time of completed work items in calendar days, and in
+ * elapsed minutes over the items that have an elapsed time (#287). Same-day
+ * work is 0 days, so the elapsed average is what shows a change.
+ */
+export function cycleTimeAverages(items: CycleTime[]) {
+  const elapsed = items.flatMap(({ elapsedMinutes }) =>
+    elapsedMinutes === null ? [] : [elapsedMinutes],
+  )
+  const mean = (values: number[]) =>
+    values.reduce((total, value) => total + value, 0) / values.length
+  return {
+    count: items.length,
+    averageDays: items.length ? mean(items.map(({ days }) => days)) : null,
+    averageElapsedMinutes: elapsed.length ? Math.round(mean(elapsed)) : null,
+  }
+}
+
+/**
+ * Completed work items grouped by Copenhagen closing week (#287), newest week
+ * first and oldest item first within it, each with the week's dates and the
+ * average from `cycleTimeWeeks`, so the page and the weekly table agree.
+ */
+export function cycleTimeByWeek(
+  cycleTime: CycleTime[],
+  weeks: CycleTimeWeek[],
+) {
+  const averages = new Map(weeks.map((week) => [week.week, week.averageDays]))
+  return [
+    ...groupBy(
+      cycleTime,
+      (item) => copenhagenIsoWeek(`${item.closedAt}T12:00:00Z`).week,
+    ).entries(),
+  ]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([week, items]) => {
+      const { start, end } = copenhagenIsoWeek(`${items[0].closedAt}T12:00:00Z`)
+      return {
+        week,
+        start,
+        end,
+        averageDays: averages.get(week) ?? 0,
+        count: items.length,
+        items: [...items].sort(
+          (a, b) => a.closedAt.localeCompare(b.closedAt) || a.number - b.number,
+        ),
+      }
+    })
 }
 
 function copenhagenIsoWeek(instant: string) {

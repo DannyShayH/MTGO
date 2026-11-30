@@ -379,11 +379,20 @@ following a link to a Restaurant or its statement. The page shows:
   `/restaurants/{id}` and **View statement** to
   `/restaurants/{id}/statements?month={month}`, both react-router `Link`s.
 
-The trend, the summary and the table are separate cards. Choosing another
-month, page or sort keeps the shown data, dimmed, until the next arrives,
-instead of replacing it with a spinner.
+The trend, the summary and the table are separate cards. Loading shows the
+page's shape (#287), from `components/earnings-skeleton.tsx`: while the
+Feature flags load, the header card, trend, summary and table as grey blocks
+(`EarningsSkeleton`); then the trend and the month each keep their own part
+(`TrendSkeleton`, `MonthSkeleton`) until their read arrives. Choosing another
+month shows the month's skeleton instead of the previous month, which would
+read as the answer; another page, sort, search or filter of the same month
+keeps its figures while the table updates. `monthBodyView` in
+`lib/earnings-api.ts` makes that choice. Each skeleton is one status line
+for screen readers ("Loading the month's earnings…"), its blocks hidden, and
+stops pulsing under `prefers-reduced-motion`. The grey blocks are shared with
+the Operations skeleton through `components/skeleton-parts.tsx`.
 
-Loading shows a `Spinner`; each read has its own error with **Try again**.
+Each read has its own error with **Try again**.
 
 The `sync-statement-navigation` job runs every minute and keeps
 `core:nav:/earnings` hidden in Medusa's shared default `sidebar` layout while
