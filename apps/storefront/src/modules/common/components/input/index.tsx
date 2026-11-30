@@ -67,6 +67,12 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
             className={clx(
               "block h-12 w-full appearance-none rounded-md border border-mtogo-border-control bg-mtogo-surface-card px-4 pb-1 pt-5 text-base text-mtogo-text-primary transition-[border-color,box-shadow] duration-150 hover:border-mtogo-text-secondary focus:border-mtogo-focus-ring focus:outline-none focus:ring-2 focus:ring-mtogo-focus-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
               type === "password" && "pr-12",
+              // A field with an error reads as one at a glance, also while it
+              // has focus (an error moves focus to its field), so the focus
+              // ring turns red too. The message below still says why, so
+              // colour is never the only signal.
+              error &&
+                "border-mtogo-status-error-text hover:border-mtogo-status-error-text focus:border-mtogo-status-error-text focus:ring-mtogo-status-error-text",
             )}
             {...props}
             id={inputId}

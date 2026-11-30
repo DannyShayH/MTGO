@@ -4,6 +4,12 @@ type RestaurantAvailability = {
   delivery_postal_codes: string[]
 }
 
+/** Whether a delivery area includes the destination postcode, exactly as saved. */
+export const servesDestination = (
+  deliveryPostalCodes: string[],
+  destination: string,
+) => deliveryPostalCodes.includes(destination)
+
 /** Shared status rule; without a destination it describes general availability. */
 export function evaluateNewOrderEligibility(
   facts: RestaurantAvailability,
@@ -18,7 +24,10 @@ export function evaluateNewOrderEligibility(
   if (!facts.is_active) reason = "restaurant_inactive"
   else if (!facts.is_open) reason = "restaurant_closed"
   else if (!facts.delivery_postal_codes.length) reason = "delivery_area_missing"
-  else if (destination && !facts.delivery_postal_codes.includes(destination))
+  else if (
+    destination &&
+    !servesDestination(facts.delivery_postal_codes, destination)
+  )
     reason = "destination_not_served"
   return { receiving_new_orders: reason === null, reason }
 }

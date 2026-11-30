@@ -465,6 +465,16 @@ declaration and food labels at the revision the Customer reviewed. Placement,
 including a retried or delayed one, copies them onto the Order and never
 rereads the menu. See `GET /partner/orders`.
 
+### POST /store/carts/:id (the address step, #272)
+
+The `validate` hook of `updateCartWorkflow` checks a shipping postcode in the
+update against the delivery area of the basket's Restaurant, in the same
+request. An unserved postcode returns `400 basket_destination_not_served` with
+`postal_code` and `restaurant_id`, and the cart keeps its previous address. An
+empty basket is not checked. The hook reads only the delivery area: a closed or
+inactive Restaurant is still refused at completion with
+`basket_review_required`.
+
 ### GET /store/carts/:id/basket-review
 
 Runs the same review read-only for the signed-in Customer who owns the cart

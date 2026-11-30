@@ -1,4 +1,4 @@
-import { evaluateNewOrderEligibility } from "../eligibility"
+import { evaluateNewOrderEligibility, servesDestination } from "../eligibility"
 
 describe("Restaurant new-Order eligibility", () => {
   it.each([
@@ -99,5 +99,36 @@ describe("Restaurant new-Order eligibility", () => {
         destination,
       ),
     ).toEqual({ receiving_new_orders: expected === null, reason: expected })
+  })
+})
+
+describe("servesDestination (#272)", () => {
+  it.each([
+    {
+      codes: ["2200", "2300"],
+      destination: "2200",
+      expected: true,
+      why: "a listed postcode",
+    },
+    {
+      codes: ["2200", "2300"],
+      destination: "2100",
+      expected: false,
+      why: "an unlisted postcode",
+    },
+    {
+      codes: [],
+      destination: "2200",
+      expected: false,
+      why: "an empty delivery area serves nothing",
+    },
+    {
+      codes: ["2200"],
+      destination: " 2200",
+      expected: false,
+      why: "the saved postcode as placement compares it, untrimmed",
+    },
+  ])("$why", ({ codes, destination, expected }) => {
+    expect(servesDestination(codes, destination)).toBe(expected)
   })
 })

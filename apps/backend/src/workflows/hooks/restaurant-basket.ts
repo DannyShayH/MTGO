@@ -6,9 +6,11 @@ import {
 import {
   addToCartWorkflow,
   completeCartWorkflow,
+  updateCartWorkflow,
 } from "@medusajs/medusa/core-flows"
 import { StepResponse } from "@medusajs/framework/workflows-sdk"
 import { decideBasketAddition } from "../carts/basket-rules"
+import { servesDestination } from "../restaurants/eligibility"
 import {
   basketRefusal,
   cartVariantIds,
@@ -55,6 +57,55 @@ addToCartWorkflow.hooks.validate(async ({ input }, { container }) => {
       )
     basket.push(owner)
   }
+})
+
+type DeliveryAreaOfBasket = {
+  items?:
+    | {
+        variant?: {
+          product?: {
+            restaurant?: {
+              id: string
+              delivery_area_postal_codes?: { postal_code: string }[] | null
+            } | null
+          } | null
+        } | null
+      }[]
+    | null
+}
+
+/**
+ * The address step learns before payment that the basket's Restaurant does
+ * not deliver to the postcode, in the request that saves the address. It reads
+ * only the delivery area; a closed or inactive Restaurant is still refused at
+ * placement. An empty basket is not checked.
+ */
+updateCartWorkflow.hooks.validate(async ({ input, cart }, { container }) => {
+  const postalCode = input.shipping_address?.postal_code
+  if (!postalCode) return
+  const { data } = await container
+    .resolve(ContainerRegistrationKeys.QUERY)
+    .graph({
+      entity: "cart",
+      fields: [
+        "items.variant.product.restaurant.id",
+        "items.variant.product.restaurant.delivery_area_postal_codes.postal_code",
+      ],
+      filters: { id: cart.id },
+    })
+  const restaurant = (data[0] as DeliveryAreaOfBasket | undefined)?.items
+    ?.map((item) => item.variant?.product?.restaurant)
+    .find(Boolean)
+  if (!restaurant) return
+  const area = (restaurant.delivery_area_postal_codes ?? []).map(
+    ({ postal_code }) => postal_code,
+  )
+  if (!servesDestination(area, postalCode))
+    throw basketRefusal(
+      "basket_destination_not_served",
+      MedusaError.Types.NOT_ALLOWED,
+      { postal_code: postalCode, restaurant_id: restaurant.id },
+    )
 })
 
 /**

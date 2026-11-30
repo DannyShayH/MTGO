@@ -21,6 +21,7 @@ const ShippingAddress = ({
   onChange,
   locale,
   errors = {},
+  postalCodeHelp,
 }: {
   customer: HttpTypes.StoreCustomer | null
   cart: HttpTypes.StoreCart | null
@@ -28,6 +29,8 @@ const ShippingAddress = ({
   onChange: () => void
   locale: Locale
   errors?: Record<string, string>
+  /** Shown under the postcode's message, such as the way on from an unserved postcode (#272). */
+  postalCodeHelp?: React.ReactNode
 }) => {
   const addressText = CUSTOMER_ADDRESS_TEXT[locale]
   const text = CUSTOMER_CHECKOUT_TEXT[locale]
@@ -192,16 +195,19 @@ const ShippingAddress = ({
           autoComplete="organization"
           data-testid="shipping-company-input"
         />
-        <Input
-          label={addressText.postalCode}
-          name="shipping_address.postal_code"
-          error={errors["shipping_address.postal_code"]}
-          autoComplete="postal-code"
-          value={formData["shipping_address.postal_code"]}
-          onChange={handleChange}
-          required
-          data-testid="shipping-postal-code-input"
-        />
+        <div className="flex flex-col">
+          <Input
+            label={addressText.postalCode}
+            name="shipping_address.postal_code"
+            error={errors["shipping_address.postal_code"]}
+            autoComplete="postal-code"
+            value={formData["shipping_address.postal_code"]}
+            onChange={handleChange}
+            required
+            data-testid="shipping-postal-code-input"
+          />
+          {postalCodeHelp}
+        </div>
         <Input
           label={addressText.city}
           name="shipping_address.city"

@@ -20,8 +20,11 @@ import Divider from "@modules/common/components/divider"
 import { Heading, Text } from "@modules/common/components/ui"
 import Spinner from "@modules/common/icons/spinner"
 import { showCheckoutStep } from "@lib/util/show-checkout-step"
+import { locationSearch } from "@lib/util/location-query"
 import { toast } from "@medusajs/ui"
-import { useActionState, useState } from "react"
+import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import { useParams, useRouter } from "next/navigation"
+import { useActionState, useRef, useState } from "react"
 import BillingAddress from "../billing_address"
 import ErrorMessage from "../error-message"
 import ShippingAddress from "../shipping-address"
@@ -56,6 +59,10 @@ function AddressLines({
   )
 }
 
+const POSTAL_CODE_FIELD = "shipping_address.postal_code"
+const restaurantsSearch = (postalCode: string) =>
+  locationSearch({ postal_code: postalCode })
+
 const Addresses = ({
   cart,
   customer,
@@ -82,6 +89,13 @@ const Addresses = ({
     showCheckoutStep("address")
   }
 
+  const formRef = useRef<HTMLFormElement>(null)
+  const router = useRouter()
+  const { countryCode } = useParams<{ countryCode: string }>()
+  /** The postcode just refused as unserved, until the Customer edits it (#272). */
+  const [unservedPostalCode, setUnservedPostalCode] = useState<string | null>(
+    null,
+  )
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const explainError = (code: string) =>
     code === "checkout_delivery_failed"
@@ -92,6 +106,32 @@ const Addresses = ({
   const [message, formAction] = useActionState(
     async (previous: string | null, data: FormData) => {
       const result = await setAddresses(previous, data)
+      if (typeof result === "object" && result) {
+        // An unserved postcode belongs to its field: say it there and in the
+        // toast, offer the Restaurants that do deliver there, and put the
+        // Customer back on the postcode to change it (#272).
+        const explanation = text.destinationNotServed(
+          result.postal_code,
+          result.restaurant_name,
+        )
+        const browse = text.restaurantsDeliveringTo(result.postal_code)
+        setFieldErrors({ [POSTAL_CODE_FIELD]: explanation })
+        setUnservedPostalCode(result.postal_code)
+        toast.error(explanation, {
+          id: "checkout-address-error",
+          action: {
+            label: browse,
+            altText: browse,
+            onClick: () =>
+              router.push(
+                `/${countryCode}${restaurantsSearch(result.postal_code)}`,
+              ),
+          },
+        })
+        const field = formRef.current?.elements.namedItem(POSTAL_CODE_FIELD)
+        if (field instanceof HTMLElement) field.focus()
+        return null
+      }
       if (result)
         toast.error(explainError(result), { id: "checkout-address-error" })
       return result
@@ -120,6 +160,7 @@ const Addresses = ({
       </div>
       {isOpen ? (
         <form
+          ref={formRef}
           className="motion-safe:animate-fade-up"
           action={formAction}
           onInput={(event) => {
@@ -127,12 +168,14 @@ const Addresses = ({
             if (
               target instanceof HTMLInputElement ||
               target instanceof HTMLSelectElement
-            )
+            ) {
+              if (target.name === POSTAL_CODE_FIELD) setUnservedPostalCode(null)
               setFieldErrors((previous) => {
                 const next = { ...previous }
                 delete next[target.name]
                 return next
               })
+            }
           }}
           noValidate
           onSubmit={(event) => {
@@ -201,6 +244,17 @@ const Addresses = ({
               onChange={toggleSameAsBilling}
               cart={cart}
               locale={locale}
+              postalCodeHelp={
+                unservedPostalCode && (
+                  <LocalizedClientLink
+                    href={restaurantsSearch(unservedPostalCode)}
+                    className="mt-1 self-start text-sm font-medium text-mtogo-text-primary underline underline-offset-2 hover:text-mtogo-text-secondary"
+                    data-testid="unserved-postal-code-restaurants-link"
+                  >
+                    {text.restaurantsDeliveringTo(unservedPostalCode)}
+                  </LocalizedClientLink>
+                )
+              }
             />
 
             {!sameAsBilling && (

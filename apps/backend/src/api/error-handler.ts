@@ -273,6 +273,7 @@ export function mtogoErrorHandler(): MedusaErrorHandlerFunction {
     "basket_other_restaurant",
     "basket_not_a_dish",
     "basket_review_required",
+    "basket_destination_not_served",
     "order_export_unavailable",
     "order_not_found",
     "order_placement_incomplete",

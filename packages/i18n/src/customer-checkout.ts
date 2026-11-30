@@ -55,6 +55,13 @@ export const CUSTOMER_CHECKOUT_TEXT: Record<
     orderNotPlaced: string
     deliveryUnavailable: string
     deliverySelectionFailed: string
+    /** The address step refused a postcode the basket's Restaurant does not serve (#272). */
+    destinationNotServed: (
+      postalCode: string,
+      restaurantName?: string | null,
+    ) => string
+    /** The way on from an unserved postcode: browse the Restaurants that serve it. */
+    restaurantsDeliveringTo: (postalCode: string) => string
     errors: Record<string, string>
   }
 > = {
@@ -115,6 +122,10 @@ export const CUSTOMER_CHECKOUT_TEXT: Record<
       "Bestillingen blev ikke gennemført. Din kurv er gemt. Prøv igen.",
     deliveryUnavailable: "Levering er ikke tilgængelig lige nu.",
     deliverySelectionFailed: "Levering kunne ikke vælges. Prøv igen.",
+    destinationNotServed: (postalCode, restaurantName) =>
+      `${restaurantName || "Restauranten"} leverer ikke til ${postalCode}`,
+    restaurantsDeliveringTo: (postalCode) =>
+      `Se restauranter, der leverer til ${postalCode}`,
     errors: {
       checkout_customer_required:
         "Log ind og bekræft din e-mail for at fortsætte.",
@@ -184,6 +195,10 @@ export const CUSTOMER_CHECKOUT_TEXT: Record<
       "The Order was not placed. Your basket is saved. Please try again.",
     deliveryUnavailable: "Delivery is unavailable right now.",
     deliverySelectionFailed: "Delivery could not be selected. Try again.",
+    destinationNotServed: (postalCode, restaurantName) =>
+      `${restaurantName || "The Restaurant"} doesn't deliver to ${postalCode}`,
+    restaurantsDeliveringTo: (postalCode) =>
+      `See Restaurants that deliver to ${postalCode}`,
     errors: {
       checkout_customer_required:
         "Sign in and verify your email before continuing.",

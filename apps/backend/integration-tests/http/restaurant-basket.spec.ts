@@ -333,6 +333,65 @@ medusaIntegrationTestRunner({
         })
       })
 
+      describe("the address step (#272)", () => {
+        const saveAddress = (cartId: string, postal_code: string) =>
+          api.post(
+            `/store/carts/${cartId}`,
+            {
+              shipping_address: {
+                first_name: "Ada",
+                last_name: "L",
+                address_1: "Testvej 1",
+                postal_code,
+                city: "København",
+                country_code: "dk",
+                phone: "+45 12 34 56 78",
+              },
+            },
+            { headers: store, validateStatus: () => true },
+          )
+        const servingTwoPostcodes = async (open = true) => {
+          await activateAndOpen(pizzeriaId, open)
+          await api.post(
+            `/admin/restaurants/${pizzeriaId}/delivery-area-postal-codes`,
+            { postal_code: "2300" },
+            { headers: admin },
+          )
+        }
+
+        it("refuses an unserved postcode, names it and the Restaurant, and keeps the previous address", async () => {
+          await servingTwoPostcodes()
+          const cartId = await reviewedCart()
+
+          const refused = await saveAddress(cartId, "2100")
+          expect(refused.status).toBe(400)
+          expect(refused.data).toMatchObject({
+            code: "basket_destination_not_served",
+            postal_code: "2100",
+            restaurant_id: pizzeriaId,
+          })
+          expect((await cartData(cartId)).shipping_address?.postal_code).toBe(
+            "2200",
+          )
+        })
+
+        it("saves a served postcode as before", async () => {
+          await servingTwoPostcodes()
+          const cartId = await reviewedCart()
+
+          const saved = await saveAddress(cartId, "2300")
+          expect(saved.status).toBe(200)
+          expect(saved.data.cart.shipping_address.postal_code).toBe("2300")
+        })
+
+        it("does not check an empty basket", async () => {
+          await servingTwoPostcodes()
+          const cartId = await newCart()
+
+          expect((await saveAddress(cartId, "2100")).status).toBe(200)
+        })
+      })
+
       it("captures one DKK payment and returns a protected Restaurant Order with reviewed facts", async () => {
         await activateAndOpen(pizzeriaId)
         const container = getContainer()
@@ -908,6 +967,31 @@ medusaIntegrationTestRunner({
 
           expect(paid.data).toMatchObject({ type: "order" })
           expect(paid.data.order.restaurant.id).toBe(burgerId)
+        })
+
+        it("saves a served address for a closed Restaurant, which placement still refuses (#272)", async () => {
+          await activateAndOpen(pizzeriaId, false)
+          await setUpDelivery()
+          const customer = await signedInCustomer("closed@example.test")
+          const cartId = await newOwnedCart(customer)
+          await addDish(customer, cartId, pizzeriaId, pizzaVariant)
+
+          await reachPayment(customer, cartId)
+          expect((await cartData(cartId)).shipping_address?.postal_code).toBe(
+            "2200",
+          )
+          const placed = await complete(customer, cartId)
+
+          expect(placed.status).toBe(400)
+          expect(placed.data).toMatchObject({
+            code: "basket_review_required",
+            issues: [
+              {
+                code: "restaurant_not_receiving_orders",
+                reason: "restaurant_closed",
+              },
+            ],
+          })
         })
       })
 

@@ -2,6 +2,8 @@
 
 import { sdk } from "@lib/config"
 import medusaError from "@lib/util/medusa-error"
+import { httpStatus } from "@dtc/logging"
+import { logUpstreamFailure } from "@lib/logger"
 import { refusalOf, type CartRefusal } from "./cart-refusal"
 import { HttpTypes } from "@medusajs/types"
 import { revalidateTag } from "next/cache"
@@ -21,6 +23,8 @@ import { getRegion } from "./regions"
 import { explainBasketReview } from "./basket-review"
 import { getLocale } from "./locale-actions"
 import { retrieveCustomer } from "./current-customer"
+import { retrieveRestaurantMenu } from "./restaurant-menu"
+import { restaurantIdOfCart } from "@lib/util/basket"
 import {
   CHECKOUT_REVIEW_METADATA_KEY,
   createReviewedCheckout,
@@ -123,7 +127,18 @@ export async function updateCart(data: HttpTypes.StoreUpdateCart) {
 
       return cart
     })
-    .catch(medusaError)
+    .catch((error) => {
+      // A stable refusal code is the backend's message (`cart-refusal.ts`).
+      // The address step explains an unserved postcode on its field (#272).
+      if (
+        error instanceof Error &&
+        error.message === "basket_destination_not_served"
+      ) {
+        logUpstreamFailure({ status: httpStatus(error) })
+        throw new Error(error.message)
+      }
+      return medusaError(error)
+    })
 }
 
 export async function addToCart({
@@ -313,6 +328,31 @@ export async function submitPromotionForm(
 }
 
 // TODO: Pass a POJO instead of a form entity here
+/**
+ * The address step's refusal of a postcode the basket's Restaurant does not
+ * serve (#272), with what the Customer needs to choose another way on.
+ */
+export type UnservedDestination = {
+  code: "basket_destination_not_served"
+  postal_code: string
+  /** `null` when the Restaurant could not be read; the text then says "the Restaurant". */
+  restaurant_name: string | null
+}
+
+/**
+ * The basket Restaurant's name, read only after a refusal, so a served
+ * address costs no extra request.
+ */
+async function basketRestaurantName(cart: HttpTypes.StoreCart) {
+  const restaurantId = restaurantIdOfCart(cart)
+  if (!restaurantId) return null
+  try {
+    return (await retrieveRestaurantMenu(restaurantId))?.restaurant.name ?? null
+  } catch {
+    return null
+  }
+}
+
 export async function setAddresses(currentState: unknown, formData: FormData) {
   let nextStep = "delivery"
   try {
@@ -396,14 +436,27 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
         province: field("billing_address.province"),
         phone: field("billing_address.phone"),
       }
-    await updateCart({
-      ...data,
-      locale: orderLanguage,
-      metadata: {
-        ...(cart.metadata ?? {}),
-        [CHECKOUT_REVIEW_METADATA_KEY]: review,
-      },
-    })
+    try {
+      await updateCart({
+        ...data,
+        locale: orderLanguage,
+        metadata: {
+          ...(cart.metadata ?? {}),
+          [CHECKOUT_REVIEW_METADATA_KEY]: review,
+        },
+      })
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === "basket_destination_not_served"
+      )
+        return {
+          code: "basket_destination_not_served",
+          postal_code: address.postal_code,
+          restaurant_name: await basketRestaurantName(cart),
+        } satisfies UnservedDestination
+      throw error
+    }
     const methods = await listCartShippingMethods(cartId)
     const included = methods?.find(
       (method) =>
