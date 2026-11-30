@@ -19,6 +19,8 @@
     // Dish photo credits: dish keys, photographers' names and photo IDs (#278).
     "apps/backend/src/lib/demo-world/dishes.ts",
     "apps/backend/src/lib/demo-world/dishes/**",
+    // Demo cuisines: staging Restaurants' names, not prose (#279).
+    "apps/backend/src/lib/demo-world/cuisines.ts",
     "**/skills-lock.json",
     "**/package-lock.json",
     "**/bower_components/**",

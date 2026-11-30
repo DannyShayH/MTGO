@@ -67,9 +67,11 @@ function pendingQuery({ signing = true } = {}) {
   const started: Started[] = []
   const pending = (read: string) =>
     new Promise<unknown[]>((resolve) => started.push({ read, answer: resolve }))
-  const graph = async ({ entity }: { entity: string }) => ({
-    data: await pending(entity),
-  })
+  const fields: Record<string, string[]> = {}
+  const graph = async (input: { entity: string; fields: string[] }) => {
+    fields[input.entity] = input.fields
+    return { data: await pending(input.entity) }
+  }
   const services: Record<string, unknown> = {
     [ContainerRegistrationKeys.QUERY]: { graph },
     [RESTAURANT_MODULE]: {
@@ -94,7 +96,7 @@ function pendingQuery({ signing = true } = {}) {
   } as unknown as MedusaContainer
   const answer = (read: string, data: unknown[]) =>
     started.find((started) => started.read === read)?.answer(data)
-  return { container, started, answer }
+  return { container, started, answer, fields }
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))
@@ -182,6 +184,83 @@ describe("readRestaurantWithMenu", () => {
 })
 
 describe("readCustomerMenu", () => {
+  it("shows each dish's published price without running Medusa's pricing (#278)", async () => {
+    const { container, started, answer, fields } = pendingQuery()
+
+    const read = readCustomerMenu(container, "rest_1")
+    await settle()
+    expect(
+      fields.restaurant_product.some((field) =>
+        field.includes("calculated_price"),
+      ),
+    ).toBe(false)
+    answer("restaurant", [restaurant])
+    answer("restaurant_product", [
+      {
+        product: {
+          ...margherita,
+          menu_dish: { ...margherita.menu_dish, published_price: "89.5" },
+          variants: [{ id: "variant_1" }],
+        },
+      },
+    ])
+    answer("dish photos", [])
+    answer("cover photos", [])
+    const menu = await read
+    expect(menu.categories[0].dishes[0].price).toEqual({
+      amount: 89.5,
+      currency_code: "dkk",
+      includes_tax: true,
+    })
+    expect(started.map(({ read }) => read)).not.toContain("product")
+  })
+
+  it("prices a published dish without a published price through Medusa, for that dish alone (#278)", async () => {
+    const { container, answer, fields } = pendingQuery()
+    const unpriced = {
+      ...margherita,
+      id: "prod_2",
+      menu_dish: { ...margherita.menu_dish, published_price: null },
+      variants: [{ id: "variant_2" }],
+    }
+
+    const read = readCustomerMenu(container, "rest_1")
+    await settle()
+    answer("restaurant", [restaurant])
+    answer("restaurant_product", [
+      { product: { ...margherita, variants: [{ id: "variant_1" }] } },
+      { product: unpriced },
+    ])
+    answer("dish photos", [])
+    answer("cover photos", [])
+    await settle()
+    expect(fields.product).toContain(
+      "variants.calculated_price.calculated_amount",
+    )
+    answer("product", [
+      {
+        id: "prod_2",
+        variants: [
+          {
+            ...margherita.variants[0],
+            id: "variant_2",
+            calculated_price: {
+              ...margherita.variants[0].calculated_price,
+              calculated_amount: 75,
+            },
+          },
+        ],
+      },
+    ])
+    const menu = await read
+    expect(
+      menu.categories[0].dishes.map(({ id, price }) => [id, price.amount]),
+    ).toEqual([
+      ["prod_1", 95],
+      ["prod_2", 75],
+    ])
+  })
+
   it("starts the Restaurant, dish prices, dish photos and cover at the same time (#206)", async () => {
     const { container, started, answer } = pendingQuery()
 

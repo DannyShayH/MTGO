@@ -5,6 +5,7 @@ import { getCustomerLocale } from "@lib/data/customer-locale"
 import { listRestaurants, searchLocations } from "@lib/data/restaurants"
 import { listRegions } from "@lib/data/regions"
 import { locationQueryFrom } from "@lib/util/location-query"
+import { readCuisine } from "@lib/util/restaurant-filter"
 import { toJsonLd } from "@lib/util/product-structured-data"
 import { getSiteOrigin, listCountryCodes, STORE_NAME } from "@lib/util/site"
 import RestaurantsTemplate from "@modules/restaurants/templates"
@@ -77,6 +78,7 @@ export default async function Home({ params, searchParams }: Props) {
         query={query}
         result={result}
         lookup={lookup}
+        cuisine={readCuisine(rawSearch)}
       />
     </>
   )

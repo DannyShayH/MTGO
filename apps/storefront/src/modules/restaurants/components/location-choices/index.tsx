@@ -24,11 +24,14 @@ export default function LocationChoices({
   choices,
   countryCode,
   locale,
+  cuisine,
 }: {
   q: string
   choices: LocationChoice[]
   countryCode: string
   locale: Locale
+  /** A chosen cuisine (#279), kept in the new location. */
+  cuisine?: string
 }) {
   const text = CUSTOMER_HOME_TEXT[locale]
   if (!choices.length)
@@ -56,7 +59,9 @@ export default function LocationChoices({
           return (
             <li key={primary}>
               <a
-                href={`/${countryCode}${choiceQuery(choice)}`}
+                href={`/${countryCode}${choiceQuery(choice)}${
+                  cuisine ? `&cuisine=${encodeURIComponent(cuisine)}` : ""
+                }`}
                 className="flex min-h-11 flex-col justify-center px-5 py-2 hover:bg-mtogo-surface-selected focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-mtogo-focus-ring"
               >
                 <span className="text-base font-medium leading-6 text-mtogo-text-primary">

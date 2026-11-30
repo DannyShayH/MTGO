@@ -67,15 +67,30 @@ async function readRestaurantRecord(
   return restaurant ?? null
 }
 
+const CALCULATED_PRICE_FIELDS = [
+  "calculated_price.calculated_amount",
+  "calculated_price.currency_code",
+  "calculated_price.is_calculated_price_tax_inclusive",
+]
+const calculatedPriceContext = () => ({
+  calculated_price: QueryContext({ currency_code: MENU_CURRENCY }),
+})
+
 /**
- * Every dish linked to the Restaurant, published or not, with its content and
- * Medusa's calculated DKK price. It is read through the Restaurant's product
- * link, so it needs only the Restaurant id and runs alongside the Restaurant
- * read instead of after it (#206).
+ * Every dish linked to the Restaurant, published or not, with its content and,
+ * unless `withPrices` is false, Medusa's calculated DKK price. It is read
+ * through the Restaurant's product link, so it needs only the Restaurant id
+ * and runs alongside the Restaurant read instead of after it (#206).
+ *
+ * The calculated price runs Medusa's pricing for every variant, the slowest
+ * part of the read on staging. The basket check and publication need it, as
+ * the proof that a cart can charge the dish; the Customer menu shows the
+ * dish's own published price and skips it.
  */
 async function readMenuProducts(
   container: MedusaContainer,
   restaurant_id: string,
+  { withPrices = true }: { withPrices?: boolean } = {},
 ): Promise<MenuProductRecord[]> {
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: links } = await query.graph({
@@ -85,18 +100,14 @@ async function readMenuProducts(
       "product.status",
       "product.menu_dish.*",
       "product.variants.id",
-      "product.variants.calculated_price.calculated_amount",
-      "product.variants.calculated_price.currency_code",
-      "product.variants.calculated_price.is_calculated_price_tax_inclusive",
+      ...(withPrices
+        ? CALCULATED_PRICE_FIELDS.map((field) => `product.variants.${field}`)
+        : []),
     ],
     filters: { restaurant_id },
-    context: {
-      product: {
-        variants: {
-          calculated_price: QueryContext({ currency_code: MENU_CURRENCY }),
-        },
-      },
-    },
+    ...(withPrices
+      ? { context: { product: { variants: calculatedPriceContext() } } }
+      : {}),
   })
   return (
     links as unknown as { product?: MenuDishProductRecord | null }[]
@@ -136,6 +147,52 @@ export async function readRestaurantWithMenu(
     restaurant,
     menu: publishedMenuOf(restaurant.menu_categories ?? [], products),
   }
+}
+
+/**
+ * The Customer menu's dishes: their published prices, without Medusa's
+ * pricing. A published dish without a published price (one published before
+ * prices were recorded on the dish) still gets its calculated price, read for
+ * those dishes alone, so no dish disappears from the menu.
+ */
+async function readCustomerMenuProducts(
+  container: MedusaContainer,
+  restaurant_id: string,
+): Promise<MenuProductRecord[]> {
+  const products = await readMenuProducts(container, restaurant_id, {
+    withPrices: false,
+  })
+  const unpriced = products
+    .filter(
+      ({ status, menu_dish }) =>
+        status === "published" &&
+        menu_dish &&
+        menu_dish.published_price == null,
+    )
+    .map(({ id }) => id)
+  if (!unpriced.length) return products
+  const { data } = await container
+    .resolve(ContainerRegistrationKeys.QUERY)
+    .graph({
+      entity: "product",
+      fields: [
+        "id",
+        "variants.id",
+        ...CALCULATED_PRICE_FIELDS.map((field) => `variants.${field}`),
+      ],
+      filters: { id: unpriced },
+      context: { variants: calculatedPriceContext() },
+    })
+  const priced = new Map(
+    (data as unknown as Pick<MenuProductRecord, "id" | "variants">[]).map(
+      (product) => [product.id, product.variants],
+    ),
+  )
+  return products.map((product) =>
+    priced.has(product.id)
+      ? { ...product, variants: priced.get(product.id) }
+      : product,
+  )
 }
 
 /** Adds current owned photos only to views that expose images. */
@@ -195,7 +252,7 @@ export async function readCustomerMenu(
       readRestaurantRecord(container, restaurant_id),
     ),
     timing.time("dish_prices", () =>
-      readMenuProducts(container, restaurant_id),
+      readCustomerMenuProducts(container, restaurant_id),
     ),
     // Listed for the whole Restaurant: which dishes are published is known only later.
     timing.time("photos", () =>
@@ -206,7 +263,9 @@ export async function readCustomerMenu(
     ),
   ])
   if (!restaurant?.is_active) throw restaurantNotFound()
-  const menu = publishedMenuOf(restaurant.menu_categories ?? [], products)
+  const menu = publishedMenuOf(restaurant.menu_categories ?? [], products, {
+    pricedBy: "published",
+  })
   const dishes = menu.flatMap((category) => category.dishes)
   const published = new Set(dishes.map(({ id }) => id))
   const photos = await timing.time(

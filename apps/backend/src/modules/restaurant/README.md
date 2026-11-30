@@ -12,7 +12,7 @@ invitation table and the fifth the history entry table.
 
 | Model                      | Owns                                                                                                                                                                                                                                                                     |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Restaurant`               | Name, structured pickup address, contacts, `is_active`, `is_open`                                                                                                                                                                                                        |
+| `Restaurant`               | Name, structured pickup address, contacts, `is_active`, `is_open`, `cuisines` (codes from the fixed list, #279)                                                                                                                                                          |
 | `DeliveryAreaPostalCode`   | One four-digit `postal_code` the Restaurant delivers to. Unique per Restaurant among rows that are not soft-deleted                                                                                                                                                      |
 | `CommercialTermsAgreement` | The agreement to `terms_version` `common_mvp_v1`, with `agreed_at` (UTC, set when recorded) and `recorded_by` (the operator's user id). At most one current agreement per Restaurant; removed ones are soft-deleted                                                      |
 | `RestaurantStaff`          | A person who may operate the Restaurant: `name`, `email`, `status` (`pending`, `authorized` or `revoked`), `invited_by`, `accepted_at`, `revoked_at`, `revoked_by`. The email is unique among pending and authorized staff; revoked staff stay on record as former staff |
@@ -573,6 +573,33 @@ browsing filter only.
 Evidence: `src/workflows/restaurants/__tests__/delivery-area-match.unit.spec.ts`,
 `integration-tests/http/restaurant-browsing.spec.ts` and
 `apps/storefront/e2e/restaurant-browsing.spec.ts`.
+
+### Cuisines (#279)
+
+Each Restaurant has `cuisines`, a `text[]` column of codes from one fixed
+bilingual list: `pizza`, `burger`, `sushi`, `asian`, `thai`, `indian`,
+`italian`, `middle_eastern`, `mediterranean`, `latin_american`, `danish`,
+`seafood`, `grill`, `vegetarian`, `african` and `cafe`. The names live in
+`@dtc/i18n` (`CUISINE_CODES`, `CUISINE_NAMES`); the backend keeps the same
+codes in `src/workflows/restaurants/cuisines.ts` to refuse anything else, so a
+new cuisine is added in both places. A new Restaurant has none.
+
+`changeRestaurantCuisinesStep` stores the choice once each, in the list's
+order, and refuses a code outside the list with `restaurant_cuisine_unknown`;
+its compensation restores the previous choice. Staff change their own through
+`changeOwnRestaurantCuisinesWorkflow` (`src/workflows/restaurant-staff`) under
+the Restaurant's lock, after the staff member is checked again; the demo seed
+uses `setRestaurantCuisinesWorkflow`. The column sits on the Restaurant row, so
+the public listing returns `cuisines` without another query, and the
+homepage filters on it in the browser.
+
+`seed-demo-cuisines.ts` (also run by the demo world seed) gives every staging
+Restaurant its cuisines by name (`src/lib/demo-world/cuisines.ts`), keeping a
+choice staff already made unless `DEMO_CUISINES_REPLACE=1` is set.
+
+Evidence: `integration-tests/http/restaurant-browsing.spec.ts`,
+`packages/i18n/src/__tests__/cuisines.unit.spec.ts` and
+`apps/storefront/src/lib/util/__tests__/restaurant-filter.unit.spec.ts`.
 
 ## Staff dish publication
 

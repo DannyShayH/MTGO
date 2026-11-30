@@ -137,6 +137,13 @@ medusaIntegrationTestRunner({
             { reason: "Browsing test" },
             { headers: admin },
           ),
+        chooseCuisines: (cuisines: unknown, headers: object = staff) =>
+          api.post(
+            `/partner/restaurants/${id}/cuisines`,
+            { cuisines },
+            { headers, validateStatus: () => true },
+          ),
+        staff,
         changeDeliveryArea: (body: { add?: string[]; remove?: string[] }) =>
           api.post(`${path}/delivery-area-postal-codes/batch`, body, {
             headers: admin,
@@ -207,6 +214,7 @@ medusaIntegrationTestRunner({
             receiving_new_orders: false,
             reason: "restaurant_closed",
             cover: null,
+            cuisines: [],
           },
         ],
         count: 1,
@@ -222,6 +230,78 @@ medusaIntegrationTestRunner({
 
       await pizzeria.deactivate()
       expect(names(await browse())).toEqual([])
+    })
+
+    it("lists the cuisines staff choose, in the fixed list's order, on the next fetch", async () => {
+      const pizzeria = await setUpRestaurant(
+        details("Pizzeria Nørrebro", "2200", "København N"),
+        ["2200"],
+      )
+      const thai = await setUpRestaurant(
+        details("Thai Nørrebro", "2200", "København N"),
+        ["2200"],
+      )
+      await pizzeria.activate()
+      await thai.activate()
+
+      const chosen = await pizzeria.chooseCuisines([
+        "italian",
+        "pizza",
+        "pizza",
+      ])
+      expect(chosen.status).toBe(200)
+      expect(chosen.data).toEqual({ cuisines: ["pizza", "italian"] })
+
+      const cuisinesOf = async () =>
+        Object.fromEntries(
+          (await browse()).data.restaurants.map(
+            (restaurant: PublicRestaurant & { cuisines: string[] }) => [
+              restaurant.name,
+              restaurant.cuisines,
+            ],
+          ),
+        )
+      // A Restaurant without a cuisine is still listed, with none.
+      expect(await cuisinesOf()).toEqual({
+        "Pizzeria Nørrebro": ["pizza", "italian"],
+        "Thai Nørrebro": [],
+      })
+
+      expect((await pizzeria.chooseCuisines([])).data).toEqual({ cuisines: [] })
+      expect((await cuisinesOf())["Pizzeria Nørrebro"]).toEqual([])
+    })
+
+    it("refuses a cuisine outside the fixed list and another Restaurant's cuisines", async () => {
+      const pizzeria = await setUpRestaurant(
+        details("Pizzeria Nørrebro", "2200", "København N"),
+        ["2200"],
+      )
+      const thai = await setUpRestaurant(
+        details("Thai Nørrebro", "2200", "København N"),
+        ["2200"],
+      )
+      await pizzeria.chooseCuisines(["pizza"])
+
+      const unknown = await pizzeria.chooseCuisines(["pizza", "Fusion food"])
+      expect(unknown.status).toBe(400)
+      expect(unknown.data.code).toBe("restaurant_cuisine_unknown")
+      expect((await pizzeria.chooseCuisines("pizza")).status).toBe(400)
+
+      // Staff of another Restaurant get NOT_FOUND, as for one that does not exist.
+      const foreign = await pizzeria.chooseCuisines(["thai"], thai.staff)
+      expect(foreign.status).toBe(404)
+      expect(
+        (
+          await api.post(
+            `/partner/restaurants/${pizzeria.id}/cuisines`,
+            { cuisines: ["thai"] },
+            { validateStatus: () => true },
+          )
+        ).status,
+      ).toBe(401)
+
+      await pizzeria.activate()
+      expect((await browse()).data.restaurants[0].cuisines).toEqual(["pizza"])
     })
 
     it("filters an exact postal code by delivery-area membership, never by the pickup address", async () => {

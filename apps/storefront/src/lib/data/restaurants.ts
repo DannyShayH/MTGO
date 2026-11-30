@@ -19,6 +19,8 @@ export type PublicRestaurant = {
   receiving_new_orders: boolean
   reason: string | null
   cover: PhotoUrls | null
+  /** Cuisine codes from the fixed list (#279), in its order; may be empty. */
+  cuisines: string[]
   delivery_area_match?: {
     served_postal_codes: number
     location_postal_codes: number

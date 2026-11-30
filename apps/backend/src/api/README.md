@@ -886,6 +886,35 @@ Delivery's Restaurant, assigned agent and handover time into the Feedback.
 | `404`  |                              | Flag off, unknown Order or another Customer's Order                     |
 | `409`  | `feedback_already_submitted` | A repeat or a concurrent loser; `feedback` holds the recorded ratings   |
 
+## Restaurant cuisines (#279)
+
+### POST /partner/restaurants/:id/cuisines
+
+Replaces the Restaurant's cuisines with the whole choice sent, stored once
+each in the fixed list's order. An empty list clears it. The Customer homepage
+shows the change on its next fetch.
+
+**Actor:** Authorized Restaurant staff of `:id`
+
+| Field      | Type     | Required | Rules                                                                                 |
+| ---------- | -------- | -------- | ------------------------------------------------------------------------------------- |
+| `cuisines` | string[] | yes      | At most 32 codes from the fixed list in `@dtc/i18n`; repeats count once; may be empty |
+
+```json
+{ "cuisines": ["italian", "pizza"] }
+```
+
+**Success:** `200` with `{ "cuisines": ["pizza", "italian"] }`
+
+| Status | When                                                                                            |
+| ------ | ----------------------------------------------------------------------------------------------- |
+| `400`  | A code outside the list (`restaurant_cuisine_unknown`), or a body that is not a list of strings |
+| `401`  | No valid staff token, or the staff member's access was revoked                                  |
+| `404`  | `:id` is another Restaurant or does not exist (`restaurant_not_found`)                          |
+
+`GET /store/restaurants` and `GET /partner/restaurants/:id` include each
+Restaurant's `cuisines` (possibly empty) in the same read, with no extra query.
+
 ## Partner dish availability (#108)
 
 ### POST /partner/restaurants/:id/dishes/:dish_id/availability
@@ -3326,6 +3355,7 @@ At most one of the two. A code and a town together answer `location_ambiguous`.
       "receiving_new_orders": true,
       "reason": null,
       "cover": null,
+      "cuisines": ["pizza", "italian"],
       "delivery_area_match": {
         "served_postal_codes": 2,
         "location_postal_codes": 213
@@ -3341,6 +3371,7 @@ At most one of the two. A code and a town together answer `location_ambiguous`.
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `restaurants[]`                     | An explicit public allowlist: identity, name, pickup city, opening and eligibility. Staff, contacts, terms, history and internal keys are never included                               |
 | `restaurants[].cover`               | `null` before a cover is attached; otherwise the registered cover's read URL. Clients show the name placeholder when missing                                                           |
+| `restaurants[].cuisines`            | Codes from the fixed cuisine list (#279) in its order, possibly empty; names come from `@dtc/i18n`. Clients filter on them, so the read stays one query                                |
 | `restaurants[].delivery_area_match` | Only with a location: how many of the location's codes the delivery area contains. Below `location_postal_codes` means part of the town; exact eligibility needs the destination code  |
 | `location`                          | `null` without a filter. For a code: `kind` `postal_code`, `postal_code`, the town `name` and `postal_codes` `1`. For a town: `kind` `town`, `name` and the number of registered codes |
 

@@ -102,6 +102,7 @@ export const readPublicRestaurantsStep = createStep(
       address_city: restaurant.address_city,
       is_active: restaurant.is_active,
       is_open: restaurant.is_open,
+      cuisines: (restaurant.cuisines ?? []) as string[],
       delivery_area_postal_codes: (
         restaurant.delivery_area_postal_codes ?? []
       ).map(({ postal_code }) => postal_code),

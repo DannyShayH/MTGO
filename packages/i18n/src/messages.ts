@@ -13,6 +13,7 @@ export type MessageCode =
   | "invitation_invalid"
   | "password_too_short"
   | "restaurant_inactive_cannot_open"
+  | "restaurant_cuisine_unknown"
   | "restaurant_inactive"
   | "restaurant_closed"
   | "delivery_area_missing"
@@ -145,6 +146,8 @@ export const MESSAGES: Record<Locale, Messages> = {
       password_too_short: "Adgangskoden skal have mindst {min} tegn.",
       restaurant_inactive_cannot_open:
         "Restauranten kan ikke åbnes, før MTOGO har aktiveret den.",
+      restaurant_cuisine_unknown:
+        "Et af køkkenerne findes ikke længere. Genindlæs siden, og vælg igen.",
       restaurant_inactive: "restauranten ikke er aktiv",
       restaurant_closed: "restauranten er lukket",
       delivery_area_missing: "der ikke er noget leveringsområde",
@@ -215,6 +218,8 @@ export const MESSAGES: Record<Locale, Messages> = {
       password_too_short: "The password must have at least {min} characters.",
       restaurant_inactive_cannot_open:
         "The Restaurant cannot open until MTOGO has activated it.",
+      restaurant_cuisine_unknown:
+        "One of the cuisines no longer exists. Reload the page and choose again.",
       restaurant_inactive: "the Restaurant is not active",
       restaurant_closed: "the Restaurant is closed",
       delivery_area_missing: "there is no delivery area",

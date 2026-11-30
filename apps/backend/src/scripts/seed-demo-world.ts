@@ -80,6 +80,10 @@ import {
 } from "../lib/demo-world/restaurants"
 import { describeDemoCovers, seedDemoCovers } from "../lib/demo-world/covers"
 import {
+  describeDemoCuisines,
+  seedDemoCuisines,
+} from "../lib/demo-world/cuisines"
+import {
   describeDemoDishPhotos,
   seedDemoDishPhotos,
 } from "../lib/demo-world/dishes"
@@ -1479,6 +1483,8 @@ export default async function seedDemoWorld({ container }: ExecArgs) {
 
   // Food covers for the homepage (#278); existing covers are kept.
   const covers = await seedDemoCovers(container, { staff: options })
+  // Cuisines for the homepage chips (#279); existing choices are kept.
+  const cuisines = await seedDemoCuisines(container)
   // The prime Restaurants' dish photos (#278); existing photos are kept.
   const dishPhotos = await seedDemoDishPhotos(container)
 
@@ -1504,6 +1510,7 @@ export default async function seedDemoWorld({ container }: ExecArgs) {
       `Failed Full refund: ${order("failed_refund")}. Reported delivery problem: ${order("reported_problem")}.`,
       ...bonus,
       describeDemoCovers(covers),
+      describeDemoCuisines(cuisines),
       describeDemoDishPhotos(dishPhotos),
     ].join("\n"),
   )

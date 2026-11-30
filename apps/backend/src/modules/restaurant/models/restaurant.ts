@@ -15,6 +15,8 @@ const Restaurant = model
     is_active: model.boolean().default(false),
     is_open: model.boolean().default(false),
     cover_revision: model.number().default(1),
+    /** Codes from the fixed cuisine list (#279), in its order; none by default. */
+    cuisines: model.array().default([]),
     pickup_address_key: model.text(),
     delivery_area_postal_codes: model.hasMany(() => DeliveryAreaPostalCode, {
       mappedBy: "restaurant",

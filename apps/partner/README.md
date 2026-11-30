@@ -361,6 +361,11 @@ say so; another agent's or unknown work reads as not in the history.
   and transforms the image before storing it; the preview itself is never
   published. Local development stores outputs in the Git-ignored
   `apps/backend/static` directory and requires no Tigris account.
+- **Cuisine (#279).** Below the cover, staff toggle the cuisines their
+  Restaurant serves from the fixed list in `@dtc/i18n` and save the whole
+  choice with `POST /partner/restaurants/{id}/cuisines`. Save is enabled only
+  when the choice differs from the stored one; the Customer homepage shows it
+  on its next visit. A refused code reads `restaurant_cuisine_unknown`.
 - **Accepting an invitation.** The operator's invite link opens `/invite?token=…`,
   which shows the Restaurant's name and the invited name and email. The person
   chooses a password (at least 8 characters). On the server the app registers

@@ -224,3 +224,14 @@ export const GetPartnerRestaurantOperationsSchema = z.strictObject({
 export type GetPartnerRestaurantOperationsQuery = z.infer<
   typeof GetPartnerRestaurantOperationsSchema
 >
+
+/**
+ * A Restaurant's whole cuisine choice (#279); the workflow refuses a code
+ * outside the fixed list with restaurant_cuisine_unknown.
+ */
+export const PostPartnerRestaurantCuisinesSchema = z.strictObject({
+  cuisines: z.array(z.string().max(64)).max(32),
+})
+export type PostPartnerRestaurantCuisinesBody = z.infer<
+  typeof PostPartnerRestaurantCuisinesSchema
+>

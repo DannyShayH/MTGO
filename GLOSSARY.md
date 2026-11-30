@@ -24,6 +24,10 @@ _Avoid_: Current profile (when referring to an existing Order's contact details)
 One food preparation and pickup location supplying its own menu through MTOGO, including a catering business operating that way. Separate branches are separate Restaurants.
 _Avoid_: Chain, supplier account (when referring to one location)
 
+**Cuisine**:
+A kind of food a Restaurant serves, chosen by its Restaurant staff from MTOGO's fixed bilingual list (for example Pizza or Mellemøstligt). A Restaurant may have several or none; Customers filter the homepage by it.
+_Avoid_: Category (that is a menu section), tag, food type
+
 **Restaurant staff**:
 People authorized to operate a Restaurant on MTOGO.
 _Avoid_: Restaurant admin, platform admin

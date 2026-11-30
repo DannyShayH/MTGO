@@ -1,4 +1,10 @@
-import { CUSTOMER_HOME_TEXT, formatText, type Locale } from "@dtc/i18n"
+import {
+  CUISINE_NAMES,
+  CUSTOMER_HOME_TEXT,
+  formatText,
+  orderCuisines,
+  type Locale,
+} from "@dtc/i18n"
 import type { PublicRestaurant, SelectedLocation } from "@lib/data/restaurants"
 import { PhotoWithPlaceholder } from "@modules/common/components/photo-with-placeholder"
 import { clx } from "@modules/common/components/ui"
@@ -53,6 +59,9 @@ export default function RestaurantCard({
       ? { label: text.not_receiving, note: text.not_receiving_note }
       : { label: text.closed, note: text.closed_note }
   const coverage = coverageText(restaurant, location, text)
+  const cuisines = orderCuisines(restaurant.cuisines).map(
+    (code) => CUISINE_NAMES[locale][code],
+  )
   return (
     // No entrance: Customers open this page many times a day (design brief).
     <li
@@ -98,7 +107,7 @@ export default function RestaurantCard({
             </MenuLink>
           </h3>
           <p className="text-base leading-6 text-mtogo-text-secondary">
-            {restaurant.address_city}
+            {[...cuisines.slice(0, 2), restaurant.address_city].join(" · ")}
           </p>
           {coverage && (
             <p

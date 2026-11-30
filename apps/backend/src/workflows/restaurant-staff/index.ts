@@ -17,6 +17,7 @@ import {
 } from "../restaurants/steps/read-restaurants"
 import { restaurantLock } from "../restaurants/restaurant-lock"
 import { changeRestaurantOpeningStep } from "../restaurants/steps/change-opening"
+import { changeRestaurantCuisinesStep } from "../restaurants/steps/change-cuisines"
 import {
   HistoryEntryInput,
   recordRestaurantHistoryEntriesStep,
@@ -297,3 +298,35 @@ const changeRestaurantOpeningWorkflow = (isOpening: boolean) => {
 export const openRestaurantWorkflow = changeRestaurantOpeningWorkflow(true)
 /** Staff close their Restaurant; operators close only by deactivating. */
 export const closeRestaurantWorkflow = changeRestaurantOpeningWorkflow(false)
+
+/**
+ * Staff choose their own Restaurant's cuisines from the fixed list (#279).
+ * Under the Restaurant's lock the staff member is checked again; another
+ * Restaurant answers NOT_FOUND. The homepage shows the choice on its next
+ * read.
+ */
+export const changeOwnRestaurantCuisinesWorkflow = createWorkflow(
+  "change-own-restaurant-cuisines",
+  function (input: {
+    restaurant_id: string
+    staff_id: string
+    cuisines: string[]
+  }) {
+    const lock = transform({ input }, ({ input }) =>
+      restaurantLock(input.restaurant_id),
+    )
+    acquireLockStep(lock)
+    const current = retrieveAuthorizedStaffStep({ staff_id: input.staff_id })
+    const scope = transform({ input, current }, ({ input, current }) => ({
+      id: input.restaurant_id,
+      staff_restaurant_id: current.restaurant.id,
+    }))
+    assertOwnRestaurantStep(scope)
+    const changed = changeRestaurantCuisinesStep({
+      restaurant_id: input.restaurant_id,
+      cuisines: input.cuisines,
+    })
+    releaseLockStep(lock)
+    return new WorkflowResponse(changed)
+  },
+)

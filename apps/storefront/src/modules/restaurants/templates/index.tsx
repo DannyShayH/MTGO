@@ -28,12 +28,15 @@ export default function RestaurantsTemplate({
   query,
   result,
   lookup,
+  cuisine,
 }: {
   countryCode: string
   locale: Locale
   query: LocationQuery & { q?: string }
   result: RestaurantListingResult | null
   lookup: LocationLookupResult | null
+  /** The chosen cuisine from the URL (#279), kept through a location change. */
+  cuisine?: string
 }) {
   const text = CUSTOMER_HOME_TEXT[locale]
   const listing = result?.state === "listed" ? result.listing : null
@@ -98,6 +101,7 @@ export default function RestaurantsTemplate({
             choices={lookup.choices}
             countryCode={countryCode}
             locale={locale}
+            cuisine={cuisine}
           />
         )}
         {lookup?.state === "failed" && (
@@ -173,6 +177,7 @@ export default function RestaurantsTemplate({
             items={restaurants.map((restaurant, index) => ({
               id: restaurant.id,
               orderable: restaurant.is_open && restaurant.receiving_new_orders,
+              cuisines: restaurant.cuisines,
               card: (
                 <RestaurantCard
                   restaurant={restaurant}

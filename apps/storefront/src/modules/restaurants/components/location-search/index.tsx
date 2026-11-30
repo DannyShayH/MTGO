@@ -1,7 +1,8 @@
 "use client"
 
 import { CUSTOMER_HOME_TEXT, formatText, type Locale } from "@dtc/i18n"
-import { useRouter } from "next/navigation"
+import { MagnifyingGlass, MapPin, XMarkMini } from "@medusajs/icons"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useId, useRef, useState } from "react"
 
 import { searchLocations } from "@lib/data/restaurants"
@@ -40,6 +41,8 @@ export default function LocationSearch({
   const onPrimary = tone === "primary"
   const text = CUSTOMER_HOME_TEXT[locale]
   const router = useRouter()
+  // A chosen cuisine (#279) stays chosen in the new location, however it is picked.
+  const cuisine = useSearchParams().get("cuisine")
   const listId = useId()
   const [value, setValue] = useState(initialQuery)
   const [lookup, setLookup] = useState<Lookup>({ state: "idle" })
@@ -47,6 +50,7 @@ export default function LocationSearch({
   const [active, setActive] = useState(-1)
   const requestNumber = useRef(0)
   const blurTimer = useRef<number | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(
     () => () => {
@@ -83,7 +87,16 @@ export default function LocationSearch({
     requestNumber.current += 1
     setValue("")
     setLookup({ state: "idle" })
-    router.push(`/${countryCode}${choiceQuery(choice)}`)
+    const keepCuisine = cuisine ? `&cuisine=${encodeURIComponent(cuisine)}` : ""
+    router.push(`/${countryCode}${choiceQuery(choice)}${keepCuisine}`)
+  }
+
+  // Clearing keeps the focus in the field, ready for the next place.
+  const clear = () => {
+    requestNumber.current += 1
+    setValue("")
+    setLookup({ state: "idle" })
+    inputRef.current?.focus()
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -119,25 +132,41 @@ export default function LocationSearch({
       className="flex flex-col gap-2 xsmall:gap-3"
       onSubmit={() => setOpen(false)}
     >
+      {cuisine && <input type="hidden" name="cuisine" value={cuisine} />}
       <label
         htmlFor="location-search"
         className={clx(
           "text-balance font-medium",
           onPrimary
-            ? "text-base leading-6 xsmall:text-xl xsmall:leading-7"
+            ? "text-base leading-6 xsmall:text-lg xsmall:leading-7"
             : "text-base leading-6",
         )}
       >
         {text.search_label}
       </label>
-      <div className="relative flex flex-col gap-3 xsmall:flex-row">
-        <div className="relative flex-1">
+      <div className="relative">
+        {/* One field: where, what you typed, and go. The ring follows the
+            input's keyboard focus; the buttons inside keep their own. */}
+        <div
+          className={clx(
+            "flex items-center gap-1 rounded-2xl bg-mtogo-surface-card p-1.5 text-mtogo-text-primary has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-mtogo-focus-ring has-[input:focus-visible]:ring-offset-2",
+            onPrimary
+              ? "shadow-lg has-[input:focus-visible]:ring-offset-mtogo-action-primary"
+              : "border border-mtogo-border-control",
+          )}
+        >
+          <MapPin
+            aria-hidden="true"
+            className="ml-2 shrink-0 text-mtogo-action-primary"
+          />
           <input
+            ref={inputRef}
             id="location-search"
             name="q"
             type="search"
             role="combobox"
             autoComplete="off"
+            enterKeyHint="search"
             // Only set when the Customer has just asked to change location.
             autoFocus={autoFocus}
             aria-autocomplete="list"
@@ -169,68 +198,90 @@ export default function LocationSearch({
               }, 120)
             }}
             onKeyDown={onKeyDown}
-            className={clx(
-              "h-12 w-full rounded-md border border-mtogo-border-control bg-mtogo-surface-card px-4 text-base text-mtogo-text-primary placeholder:text-mtogo-text-secondary",
-              onPrimary && "focus-visible:ring-offset-mtogo-action-primary",
-              focusRing,
-            )}
+            className="h-11 min-w-0 flex-1 truncate bg-transparent px-1.5 text-base text-mtogo-text-primary placeholder:text-mtogo-text-secondary focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
             data-testid="location-search-input"
           />
-          <ul
-            id={listId}
-            role="listbox"
-            aria-label={text.suggestions_label}
-            hidden={!showList}
-            className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-20 max-h-80 overflow-y-auto rounded-card border border-mtogo-border-subtle bg-mtogo-surface-card py-1 text-mtogo-text-primary shadow-lg"
-            data-testid="location-suggestions"
+          {value && (
+            <button
+              type="button"
+              onClick={clear}
+              aria-label={text.search_clear}
+              className={clx(
+                "grid size-11 shrink-0 place-items-center rounded-full text-mtogo-text-secondary transition-[background-color,transform] duration-150 ease-out-strong hover:bg-mtogo-surface-selected hover:text-mtogo-text-primary motion-safe:active:scale-[0.97]",
+                focusRing,
+              )}
+              data-testid="location-search-clear"
+            >
+              <XMarkMini aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="submit"
+            className={clx(
+              "inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-mtogo-action-primary px-3 text-base font-medium text-mtogo-text-on-primary transition-[background-color,transform] duration-150 ease-out-strong hover:bg-mtogo-action-primary-hover active:bg-mtogo-action-primary-pressed motion-safe:active:scale-[0.97] xsmall:px-5",
+              focusRing,
+            )}
           >
-            {choices.map((choice, index) => {
-              const { primary, secondary } = describeChoice(choice, text)
-              return (
-                <li
-                  key={primary}
-                  id={`${listId}-${index}`}
-                  role="option"
-                  aria-selected={index === active}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => select(choice)}
-                  onMouseEnter={() => setActive(index)}
-                  className={clx(
-                    "flex min-h-11 cursor-pointer flex-col justify-center px-4 py-2",
-                    index === active && "bg-mtogo-surface-selected",
-                  )}
+            {/* On a phone the button is the magnifier; its name stays the same. */}
+            <MagnifyingGlass aria-hidden="true" className="xsmall:hidden" />
+            <span className="sr-only xsmall:not-sr-only">
+              {text.search_button}
+            </span>
+          </button>
+        </div>
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={text.suggestions_label}
+          hidden={!showList}
+          className="absolute inset-x-0 top-[calc(100%+0.5rem)] z-20 max-h-80 overflow-y-auto rounded-2xl border border-mtogo-border-subtle bg-mtogo-surface-card p-1.5 text-mtogo-text-primary shadow-lg"
+          data-testid="location-suggestions"
+        >
+          {choices.map((choice, index) => {
+            const { primary, secondary } = describeChoice(choice, text)
+            return (
+              <li
+                key={primary}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={index === active}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => select(choice)}
+                onMouseEnter={() => setActive(index)}
+                className={clx(
+                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-2",
+                  index === active && "bg-mtogo-surface-selected",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className="grid size-9 shrink-0 place-items-center rounded-full bg-mtogo-surface-selected text-mtogo-action-primary"
                 >
-                  <span className="text-base font-medium leading-6">
+                  <MapPin />
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-base font-medium leading-6">
                     {primary}
                   </span>
                   {secondary && (
-                    <span className="text-base leading-6 text-mtogo-text-secondary">
+                    <span className="truncate text-sm leading-5 text-mtogo-text-secondary">
                       {secondary}
                     </span>
                   )}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-        <button
-          type="submit"
-          className={clx(
-            "inline-flex h-12 shrink-0 items-center justify-center rounded-md px-5 text-base font-medium transition-[background-color,transform] duration-150 ease-out-strong active:scale-[0.97] motion-reduce:transition-none",
-            onPrimary
-              ? "bg-mtogo-surface-card text-mtogo-text-link hover:bg-mtogo-surface-selected focus-visible:ring-offset-mtogo-action-primary"
-              : "bg-mtogo-action-primary text-mtogo-text-on-primary hover:bg-mtogo-action-primary-hover active:bg-mtogo-action-primary-pressed",
-            focusRing,
-          )}
-        >
-          {text.search_button}
-        </button>
+                </span>
+              </li>
+            )
+          })}
+        </ul>
       </div>
       {/* On a phone the hint is read with the field but not shown, so the
           first Restaurants fit on the first screen (#278). */}
       <p
         id="location-search-hint"
-        className="sr-only text-base leading-6 xsmall:not-sr-only"
+        className={clx(
+          "sr-only text-sm leading-5 xsmall:not-sr-only",
+          onPrimary ? "opacity-90" : "text-mtogo-text-secondary",
+        )}
       >
         {text.search_hint}
       </p>

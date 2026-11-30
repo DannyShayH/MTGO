@@ -97,13 +97,22 @@ const bilingual = (da: string, en: string, max: number): Bilingual | null => {
     : null
 }
 
+/**
+ * Which price makes a dish valid: Medusa's calculated price, which a cart
+ * charges, or the dish's own published price, which the Customer menu shows.
+ */
+export type PricedBy = "calculated" | "published"
+
 /** Positive, with at most two decimal places; the amount is never rounded. */
 const isMenuAmount = (amount: number) =>
   Number.isFinite(amount) &&
   MathBN.gt(amount, 0) &&
   (MathBN.convert(amount).decimalPlaces() ?? Infinity) <= 2
 
-function publishedDishOf(product: MenuProductRecord): PublishedDish | null {
+function publishedDishOf(
+  product: MenuProductRecord,
+  pricedBy: PricedBy,
+): PublishedDish | null {
   const content = product.menu_dish
   if (
     product.status !== "published" ||
@@ -125,16 +134,24 @@ function publishedDishOf(product: MenuProductRecord): PublishedDish | null {
   if (hasDescription && !description) return null
   const variants = product.variants ?? []
   const [variant] = variants
-  const price = variant?.calculated_price
-  if (variants.length !== 1 || !variant || !price) return null
-  const amount = Number(content.published_price ?? price.calculated_amount)
+  if (variants.length !== 1 || !variant) return null
+  const price = variant.calculated_price
+  // "calculated" (the basket check, publication): Medusa's price must be a
+  // DKK price including tax that a cart can charge, or the dish is left out.
+  // "published" (the Customer menu, #278): the dish's own published price is
+  // shown, and a calculated price is checked only when one was read.
+  if (pricedBy === "calculated" && !price) return null
   if (
-    price.calculated_amount === null ||
-    price.currency_code !== MENU_CURRENCY ||
-    price.is_calculated_price_tax_inclusive !== true ||
-    !isMenuAmount(amount)
+    price &&
+    (price.calculated_amount === null ||
+      price.currency_code !== MENU_CURRENCY ||
+      price.is_calculated_price_tax_inclusive !== true)
   )
     return null
+  const published = content.published_price ?? price?.calculated_amount
+  if (published == null) return null
+  const amount = Number(published)
+  if (!isMenuAmount(amount)) return null
   return {
     id: product.id,
     variant_id: variant.id,
@@ -156,9 +173,10 @@ function publishedDishOf(product: MenuProductRecord): PublishedDish | null {
 export function publishedMenuOf(
   categories: MenuCategoryRecord[],
   products: (MenuProductRecord | null)[],
+  { pricedBy = "calculated" }: { pricedBy?: PricedBy } = {},
 ): PublishedCategory[] {
   const dishes = products.flatMap((product) => {
-    const dish = product && publishedDishOf(product)
+    const dish = product && publishedDishOf(product, pricedBy)
     return product && dish
       ? [
           {

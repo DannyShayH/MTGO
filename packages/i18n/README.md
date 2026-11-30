@@ -96,6 +96,13 @@ Restaurant cards' status and delivery-coverage text, and the empty, refused
 and failed listing states. `CUSTOMER_NAVIGATION_TEXT[locale]` supplies the
 Customer header, side menu and footer.
 
+`CUISINE_CODES` is the fixed cuisine list a Restaurant chooses from (#279), in
+the homepage chip order; `CUISINE_NAMES[locale]` names each code, and
+`CUISINE_TEXT[locale]` holds the chip row's and the partner app's text.
+`isCuisineCode` allowlists a code and `orderCuisines(codes)` keeps known codes
+once each in the list's order. The backend mirrors the codes in
+`apps/backend/src/workflows/restaurants/cuisines.ts`; add a cuisine in both.
+
 `createReviewedCheckout` creates the versioned, immutable checkout handoff used
 by Feature #46. `isReviewedCheckout` validates untrusted cart metadata, while
 `reviewedCheckoutMatchesCart` ensures the reviewed Customer, email and shipping

@@ -7,6 +7,7 @@ type CustomerHomeText = Record<
   | "search_label"
   | "search_placeholder"
   | "search_button"
+  | "search_clear"
   | "search_hint"
   | "suggestions_label"
   | "searching"
@@ -60,6 +61,7 @@ export const CUSTOMER_HOME_TEXT: Record<Locale, CustomerHomeText> = {
     search_label: "Hvor skal vi levere?",
     search_placeholder: "Postnummer eller by, fx 2200 eller København K",
     search_button: "Find restauranter",
+    search_clear: "Ryd søgningen",
     search_hint: "Vælg et postnummer eller en by fra listen.",
     suggestions_label: "Steder",
     searching: "Søger…",
@@ -111,6 +113,7 @@ export const CUSTOMER_HOME_TEXT: Record<Locale, CustomerHomeText> = {
     search_label: "Where should we deliver?",
     search_placeholder: "Postcode or town, for example 2200 or København K",
     search_button: "Find Restaurants",
+    search_clear: "Clear the search",
     search_hint: "Choose a postcode or a town from the list.",
     suggestions_label: "Locations",
     searching: "Searching…",

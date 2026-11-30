@@ -41,6 +41,7 @@ import {
   readPublicRestaurantsStep,
   resolveBrowsingLocationStep,
 } from "./steps/browse-restaurants"
+import { changeRestaurantCuisinesStep } from "./steps/change-cuisines"
 import {
   createRestaurantPickupLocationWorkflow,
   synchronizeRestaurantPickupLocationWorkflow,
@@ -63,6 +64,22 @@ export const browseRestaurantsWorkflow = createWorkflow(
   function (input: BrowseRestaurantsInput) {
     const location = resolveBrowsingLocationStep(input)
     return new WorkflowResponse(readPublicRestaurantsStep({ location }))
+  },
+)
+/**
+ * Sets a Restaurant's cuisines under its lock (#279); the demo seed uses it.
+ * Staff change their own through `changeOwnRestaurantCuisinesWorkflow`.
+ */
+export const setRestaurantCuisinesWorkflow = createWorkflow(
+  "set-restaurant-cuisines",
+  function (input: { restaurant_id: string; cuisines: string[] }) {
+    const lock = transform({ input }, ({ input }) =>
+      restaurantLock(input.restaurant_id),
+    )
+    acquireLockStep(lock)
+    const changed = changeRestaurantCuisinesStep(input)
+    releaseLockStep(lock)
+    return new WorkflowResponse(changed)
   },
 )
 export const retrieveRestaurantWorkflow = createWorkflow(

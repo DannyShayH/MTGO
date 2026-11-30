@@ -986,6 +986,22 @@
           "enumItems": [],
           "mappedType": "integer"
         },
+        "cuisines": {
+          "name": "cuisines",
+          "type": "text[]",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "'{}'",
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "array"
+        },
         "pickup_address_key": {
           "name": "pickup_address_key",
           "type": "text",

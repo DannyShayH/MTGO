@@ -107,6 +107,42 @@ describe("published menu", () => {
     expect(countPublishedDishes(menu)).toBe(1)
   })
 
+  it("needs a calculated price for the basket, but shows the published price on the Customer menu without one (#278)", () => {
+    const unread = dish(
+      "a",
+      { variants: [{ id: "variant_a" }] },
+      { published_price: "95" },
+    )
+    expect(publishedMenuOf([category("pizza", 0)], [unread])).toEqual([])
+    const [shown] = publishedMenuOf([category("pizza", 0)], [unread], {
+      pricedBy: "published",
+    })[0].dishes
+    expect(shown.price.amount).toBe(95)
+    const unpriced = dish("b", { variants: [{ id: "variant_b" }] })
+    expect(
+      publishedMenuOf([category("pizza", 0)], [unpriced], {
+        pricedBy: "published",
+      }),
+    ).toEqual([])
+    const wrongCurrency = dish(
+      "c",
+      {
+        variants: [
+          {
+            id: "variant_c",
+            calculated_price: price(95, { currency_code: "eur" }),
+          },
+        ],
+      },
+      { published_price: "95" },
+    )
+    expect(
+      publishedMenuOf([category("pizza", 0)], [wrongCurrency], {
+        pricedBy: "published",
+      }),
+    ).toEqual([])
+  })
+
   it("keeps a sold-out dish on the menu and counts it", () => {
     const menu = publishedMenuOf(
       [category("pizza", 0)],

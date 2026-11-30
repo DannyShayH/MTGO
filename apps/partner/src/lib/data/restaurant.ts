@@ -17,6 +17,8 @@ export type PartnerRestaurant = {
   is_open: boolean
   cover_revision: number
   cover: { url: string } | null
+  /** Cuisine codes from the fixed list (#279), in its order. */
+  cuisines: string[]
   receiving_new_orders: boolean
   reason: string | null
 }
