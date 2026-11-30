@@ -12,6 +12,8 @@ import {
   CUSTOMER_ADDRESS_TEXT,
   customerAddressErrorMessage,
   type Locale,
+  DANISH_PHONE_PREFIX,
+  nationalPhoneOf,
 } from "@dtc/i18n"
 import useToggleState from "@lib/hooks/use-toggle-state"
 import { PencilSquare as Edit, Trash } from "@medusajs/icons"
@@ -257,10 +259,12 @@ const EditAddress: React.FC<EditAddressProps> = ({
               <Input
                 label={text.phone}
                 name="phone"
+                prefix={DANISH_PHONE_PREFIX}
+                inputMode="tel"
                 type="tel"
                 autoComplete="tel"
                 required
-                defaultValue={address.phone || undefined}
+                defaultValue={nationalPhoneOf(address.phone) || undefined}
                 data-testid="phone-input"
               />
               <label className="flex items-center gap-3 py-2 text-small-regular">

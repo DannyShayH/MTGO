@@ -261,7 +261,7 @@ medusaIntegrationTestRunner({
           {
             shipping_address: {
               first_name: "Ada",
-              last_name: "L",
+              last_name: "Lovelace",
               address_1: "Testvej 1",
               postal_code: "2200",
               city: "København N",
@@ -340,7 +340,7 @@ medusaIntegrationTestRunner({
             {
               shipping_address: {
                 first_name: "Ada",
-                last_name: "L",
+                last_name: "Lovelace",
                 address_1: "Testvej 1",
                 postal_code,
                 city: "København",
@@ -382,6 +382,61 @@ medusaIntegrationTestRunner({
           const saved = await saveAddress(cartId, "2300")
           expect(saved.status).toBe(200)
           expect(saved.data.cart.shipping_address.postal_code).toBe("2300")
+        })
+
+        it("refuses markup in a name or billing address, naming the field, and keeps the previous address", async () => {
+          await servingTwoPostcodes()
+          const cartId = await reviewedCart()
+
+          const name = await api.post(
+            `/store/carts/${cartId}`,
+            { shipping_address: { first_name: "<script>alert(1)</script>" } },
+            { headers: store, validateStatus: () => true },
+          )
+          expect(name.status).toBe(400)
+          expect(name.data).toMatchObject({
+            code: "customer_address_name_invalid",
+            field: "first_name",
+          })
+          const billing = await api.post(
+            `/store/carts/${cartId}`,
+            { billing_address: { company: "<b>Firma</b>" } },
+            { headers: store, validateStatus: () => true },
+          )
+          expect(billing.data).toMatchObject({
+            code: "customer_address_details_invalid",
+            field: "company",
+          })
+          const { data } = await getContainer()
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "cart",
+              fields: [
+                "shipping_address.first_name",
+                "billing_address.company",
+              ],
+              filters: { id: cartId },
+            })
+          expect(data[0]).toMatchObject({
+            shipping_address: { first_name: "Ada" },
+          })
+          expect(data[0].billing_address?.company ?? "").toBe("")
+        })
+
+        it("refuses an unsafe address when a cart is created with one", async () => {
+          const created = await api.post(
+            "/store/carts",
+            {
+              region_id: regionId,
+              shipping_address: { city: "<img src=x onerror=alert(1)>" },
+            },
+            { headers: store, validateStatus: () => true },
+          )
+          expect(created.status).toBe(400)
+          expect(created.data).toMatchObject({
+            code: "customer_address_city_invalid",
+            field: "city",
+          })
         })
 
         it("does not check an empty basket", async () => {

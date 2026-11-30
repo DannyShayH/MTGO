@@ -6,11 +6,14 @@ import {
 import {
   addToCartWorkflow,
   completeCartWorkflow,
+  createCartWorkflow,
   updateCartWorkflow,
 } from "@medusajs/medusa/core-flows"
 import { StepResponse } from "@medusajs/framework/workflows-sdk"
 import { decideBasketAddition } from "../carts/basket-rules"
 import { servesDestination } from "../restaurants/eligibility"
+import { findCartAddressProblem } from "../carts/address-rules"
+import { withResponseFields } from "../common/response-fields"
 import {
   basketRefusal,
   cartVariantIds,
@@ -59,6 +62,30 @@ addToCartWorkflow.hooks.validate(async ({ input }, { container }) => {
   }
 })
 
+/**
+ * Refuses the first unsafe or malformed field of the shipping or billing
+ * address a request sends, naming the field, before anything is saved.
+ */
+function refuseInvalidCartAddresses(input: {
+  shipping_address?: unknown
+  billing_address?: unknown
+}) {
+  for (const address of [input.shipping_address, input.billing_address]) {
+    if (!address || typeof address !== "object") continue
+    const problem = findCartAddressProblem(address as Record<string, unknown>)
+    if (problem)
+      throw withResponseFields(
+        new MedusaError(MedusaError.Types.INVALID_DATA, problem.code),
+        { field: problem.field },
+      )
+  }
+}
+
+/** A cart created with an address meets the same address rule. */
+createCartWorkflow.hooks.validate(({ input }) => {
+  refuseInvalidCartAddresses(input)
+})
+
 type DeliveryAreaOfBasket = {
   items?:
     | {
@@ -75,12 +102,14 @@ type DeliveryAreaOfBasket = {
 }
 
 /**
- * The address step learns before payment that the basket's Restaurant does
+ * Every address a cart update sends meets the address rule. Then the address
+ * step learns before payment that the basket's Restaurant does
  * not deliver to the postcode, in the request that saves the address. It reads
  * only the delivery area; a closed or inactive Restaurant is still refused at
  * placement. An empty basket is not checked.
  */
 updateCartWorkflow.hooks.validate(async ({ input, cart }, { container }) => {
+  refuseInvalidCartAddresses(input)
   const postalCode = input.shipping_address?.postal_code
   if (!postalCode) return
   const { data } = await container

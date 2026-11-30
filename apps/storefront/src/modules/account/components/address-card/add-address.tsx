@@ -11,6 +11,7 @@ import {
   CUSTOMER_ADDRESS_TEXT,
   customerAddressErrorMessage,
   type Locale,
+  DANISH_PHONE_PREFIX,
 } from "@dtc/i18n"
 
 import { addCustomerAddress } from "@lib/data/customer"
@@ -137,6 +138,8 @@ const AddAddress = ({
               <Input
                 label={text.phone}
                 name="phone"
+                prefix={DANISH_PHONE_PREFIX}
+                inputMode="tel"
                 type="tel"
                 autoComplete="tel"
                 required

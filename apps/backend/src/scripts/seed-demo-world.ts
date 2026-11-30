@@ -69,6 +69,8 @@ import {
   type DemoWorldDish,
   type DemoWorldRestaurant,
 } from "../lib/demo-world/restaurants"
+import { describeDemoCovers, seedDemoCovers } from "../lib/demo-world/covers"
+import { ensureDemoLogin } from "../lib/demo-world/login"
 import { qualifyingMoment } from "../lib/statement-population-plan"
 import { syntheticSeedAllowed } from "../lib/synthetic-seed-allowed"
 import { DELIVERY_MODULE } from "../modules/delivery"
@@ -202,45 +204,6 @@ function settings() {
   return { password, domain, scale, max, workers }
 }
 
-/**
- * A login for `email` on `provider` with the demo password: registered on
- * the first run, its password set again on a later one.
- */
-async function ensureLogin(
-  container: MedusaContainer,
-  provider: string,
-  email: string,
-  password: string,
-  body: Record<string, unknown> = {},
-) {
-  const auth = container.resolve(Modules.AUTH)
-  const [existing] = await auth.listProviderIdentities(
-    { provider, entity_id: email },
-    { take: 1 },
-  )
-  if (existing) {
-    const { success, error } = await auth.updateProvider(provider, {
-      entity_id: email,
-      password,
-    })
-    if (!success)
-      throw refuse(
-        MedusaError.Types.UNEXPECTED_STATE,
-        `login_password_not_set: ${error ?? "unknown reason"}`,
-      )
-    return auth.retrieveAuthIdentity(existing.auth_identity_id!)
-  }
-  const { authIdentity, error } = await auth.register(provider, {
-    body: { email, password, ...body } as unknown as Record<string, string>,
-  })
-  if (!authIdentity)
-    throw refuse(
-      MedusaError.Types.INVALID_DATA,
-      `login_not_registered: ${error ?? "unknown reason"}`,
-    )
-  return authIdentity
-}
-
 /** The operator as a Medusa Admin user who can sign in to the Admin. */
 async function demoOperator(
   container: MedusaContainer,
@@ -250,7 +213,12 @@ async function demoOperator(
   const users = container.resolve(Modules.USER)
   const [existing] = await users.listUsers({ email })
   const user = existing ?? (await users.createUsers({ email, ...OPERATOR }))
-  const identity = await ensureLogin(container, STAFF_PROVIDER, email, password)
+  const identity = await ensureDemoLogin(
+    container,
+    STAFF_PROVIDER,
+    email,
+    password,
+  )
   if (identity.app_metadata?.user_id !== user.id)
     await container.resolve(Modules.AUTH).updateAuthIdentities({
       id: identity.id,
@@ -441,7 +409,7 @@ async function demoRestaurant(
     })
 
   const staff = context.plan.staff.find((s) => s.restaurant === plan.key)!
-  const identity = await ensureLogin(
+  const identity = await ensureDemoLogin(
     container,
     STAFF_PROVIDER,
     staff.email,
@@ -543,7 +511,7 @@ async function demoCustomers(
   }
   for (const customer of planned) {
     const customer_id = idOf.get(customer.email)!
-    const identity = await ensureLogin(
+    const identity = await ensureDemoLogin(
       container,
       CUSTOMER_PROVIDER,
       customer.email,
@@ -610,7 +578,7 @@ async function demoAgents(
         invited_by: operator_id,
         accepted_at: plan.from,
       }))
-    const identity = await ensureLogin(
+    const identity = await ensureDemoLogin(
       container,
       AGENT_PROVIDER,
       planned.email,
@@ -1391,6 +1359,9 @@ export default async function seedDemoWorld({ container }: ExecArgs) {
     input: {},
   })
 
+  // Food covers for the homepage (#278); existing covers are kept.
+  const covers = await seedDemoCovers(container, { staff: options })
+
   // Who shows what; neither the password nor a Customer's email is printed.
   const scarpetta = restaurants.get("scarpetta")!
   const primes = [...restaurants.values()].filter(({ plan }) => plan.prime)
@@ -1411,6 +1382,7 @@ export default async function seedDemoWorld({ container }: ExecArgs) {
       "  Customers: any seeded Customer; find one under Customers in the Admin.",
       `Now at ${scarpetta.plan.name}: ${order("awaiting_acceptance")} awaits acceptance, ${order("ready_unassigned_waiting")} is ready with no agent for over ten minutes, ${order("pending_refund")} has a pending Full refund.`,
       `Failed Full refund: ${order("failed_refund")}. Reported delivery problem: ${order("reported_problem")}.`,
+      describeDemoCovers(covers),
     ].join("\n"),
   )
 }

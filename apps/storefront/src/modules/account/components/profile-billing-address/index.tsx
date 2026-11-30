@@ -10,6 +10,8 @@ import {
   CUSTOMER_ADDRESS_TEXT,
   ACCOUNT_INFO_TEXT,
   type Locale,
+  DANISH_PHONE_PREFIX,
+  nationalPhoneOf,
 } from "@dtc/i18n"
 import { accountText } from "@lib/util/account-text"
 import { HttpTypes } from "@medusajs/types"
@@ -142,10 +144,14 @@ const ProfileBillingAddress: React.FC<MyInformationProps> = ({
           <Input
             label={text.phone}
             name="phone"
+            prefix={DANISH_PHONE_PREFIX}
+            inputMode="tel"
             type="tel"
             autoComplete="tel"
             required
-            defaultValue={billingAddress?.phone ?? customer?.phone ?? ""}
+            defaultValue={nationalPhoneOf(
+              billingAddress?.phone ?? customer?.phone,
+            )}
             data-testid="billing-phone-input"
           />
           <Input
@@ -167,7 +173,7 @@ const ProfileBillingAddress: React.FC<MyInformationProps> = ({
               name="postal_code"
               defaultValue={billingAddress?.postal_code || undefined}
               required
-              data-testid="billing-postcal-code-input"
+              data-testid="billing-postal-code-input"
             />
             <Input
               label={text.city}

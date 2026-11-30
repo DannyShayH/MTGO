@@ -2,6 +2,7 @@ import { CUSTOMER_MENU_TEXT, type Locale } from "@dtc/i18n"
 import type { RestaurantMenu } from "@lib/data/restaurant-menu"
 import { PhotoWithPlaceholder } from "@modules/common/components/photo-with-placeholder"
 import type { BasketLine } from "@modules/menu/components/add-dish-button"
+import HistoryBackLink from "@modules/menu/components/back-link"
 import BasketBar from "@modules/menu/components/basket-bar"
 import Dish from "@modules/menu/components/dish"
 
@@ -11,13 +12,12 @@ const page =
 /** Back to the homepage, keeping the selected location. */
 function BackLink({ href, locale }: { href: string; locale: Locale }) {
   return (
-    <a
+    <HistoryBackLink
       href={href}
       className="inline-flex min-h-11 w-fit items-center rounded-md text-base font-medium text-mtogo-text-link underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mtogo-focus-ring"
-      data-testid="menu-back-link"
     >
       {CUSTOMER_MENU_TEXT[locale].back_to_restaurants}
-    </a>
+    </HistoryBackLink>
   )
 }
 
@@ -102,6 +102,7 @@ export default function MenuTemplate({
                 url={restaurant.cover.url}
                 name={restaurant.name}
                 missingText={text.no_photo}
+                priority
               />
             </div>
           )}

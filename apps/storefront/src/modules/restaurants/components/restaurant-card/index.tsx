@@ -34,11 +34,14 @@ export default function RestaurantCard({
   location,
   menuSearch,
   locale,
+  priority = false,
 }: {
   restaurant: PublicRestaurant
   location: SelectedLocation | null
   menuSearch: string
   locale: Locale
+  /** In the first row: its cover loads at once instead of lazily. */
+  priority?: boolean
 }) {
   const text = CUSTOMER_HOME_TEXT[locale]
   const status = restaurant.is_open
@@ -69,6 +72,7 @@ export default function RestaurantCard({
               url={restaurant.cover?.url}
               name={restaurant.name}
               missingText={text.no_cover}
+              priority={priority}
             />
           </div>
           <span

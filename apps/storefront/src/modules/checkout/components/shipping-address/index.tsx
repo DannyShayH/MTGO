@@ -1,10 +1,13 @@
 import { HttpTypes } from "@medusajs/types"
+import { useTownFromPostalCode } from "@lib/hooks/use-town-from-postal-code"
 import {
   CUSTOMER_ADDRESS_TEXT,
   CUSTOMER_CHECKOUT_TEXT,
   LANGUAGE_NAMES,
   reviewedCheckoutLanguage,
   type Locale,
+  DANISH_PHONE_PREFIX,
+  nationalPhoneOf,
 } from "@dtc/i18n"
 import { Container } from "@modules/common/components/ui"
 import Checkbox from "@modules/common/components/checkbox"
@@ -48,11 +51,22 @@ const ShippingAddress = ({
     "shipping_address.city": cart?.shipping_address?.city || "",
     "shipping_address.country_code": cart?.shipping_address?.country_code || "",
     "shipping_address.province": cart?.shipping_address?.province || "",
-    "shipping_address.phone":
-      cart?.shipping_address?.phone || customer?.phone || "",
+    "shipping_address.phone": nationalPhoneOf(
+      cart?.shipping_address?.phone || customer?.phone,
+    ),
     email: cart?.email || "",
     order_language: reviewedLanguage || locale,
   })
+
+  useTownFromPostalCode(
+    formData["shipping_address.postal_code"],
+    formData["shipping_address.city"],
+    (town) =>
+      setFormData((previous) => ({
+        ...previous,
+        "shipping_address.city": town,
+      })),
+  )
 
   const countriesInRegion = useMemo(
     () => cart?.region?.countries?.map((c) => c.iso_2),
@@ -84,7 +98,7 @@ const ShippingAddress = ({
         "shipping_address.city": address?.city || "",
         "shipping_address.country_code": address?.country_code || "",
         "shipping_address.province": address?.province || "",
-        "shipping_address.phone": address?.phone || "",
+        "shipping_address.phone": nationalPhoneOf(address?.phone),
       }))
     }
 
@@ -265,6 +279,8 @@ const ShippingAddress = ({
         <Input
           label={addressText.phone}
           name="shipping_address.phone"
+          prefix={DANISH_PHONE_PREFIX}
+          inputMode="tel"
           required
           type="tel"
           error={errors["shipping_address.phone"]}

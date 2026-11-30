@@ -14,6 +14,9 @@ import RestaurantGrid from "@modules/restaurants/components/restaurant-grid"
 
 const LIST_HEADING_ID = "restaurants-heading"
 
+/** The widest grid's first row; those covers load at once, the rest lazily. */
+const FIRST_ROW = 4
+
 /** Restaurants a Customer can order from come first, then open ones, then closed ones. */
 const rank = (restaurant: PublicRestaurant) =>
   restaurant.is_open ? (restaurant.receiving_new_orders ? 0 : 1) : 2
@@ -166,7 +169,7 @@ export default function RestaurantsTemplate({
           <RestaurantGrid
             locale={locale}
             headingId={LIST_HEADING_ID}
-            items={restaurants.map((restaurant) => ({
+            items={restaurants.map((restaurant, index) => ({
               id: restaurant.id,
               orderable: restaurant.is_open && restaurant.receiving_new_orders,
               card: (
@@ -175,6 +178,7 @@ export default function RestaurantsTemplate({
                   location={location}
                   menuSearch={menuSearch}
                   locale={locale}
+                  priority={index < FIRST_ROW}
                 />
               ),
             }))}

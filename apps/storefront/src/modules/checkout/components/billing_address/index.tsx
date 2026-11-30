@@ -2,8 +2,11 @@ import {
   CUSTOMER_ADDRESS_TEXT,
   CUSTOMER_CHECKOUT_TEXT,
   type Locale,
+  DANISH_PHONE_PREFIX,
+  nationalPhoneOf,
 } from "@dtc/i18n"
 import { HttpTypes } from "@medusajs/types"
+import { useTownFromPostalCode } from "@lib/hooks/use-town-from-postal-code"
 import Input from "@modules/common/components/input"
 import React, { useState } from "react"
 import CountrySelect from "../country-select"
@@ -28,8 +31,18 @@ const BillingAddress = ({
     "billing_address.city": cart?.billing_address?.city || "",
     "billing_address.country_code": cart?.billing_address?.country_code || "",
     "billing_address.province": cart?.billing_address?.province || "",
-    "billing_address.phone": cart?.billing_address?.phone || "",
+    "billing_address.phone": nationalPhoneOf(cart?.billing_address?.phone),
   })
+
+  useTownFromPostalCode(
+    formData["billing_address.postal_code"],
+    formData["billing_address.city"],
+    (town) =>
+      setFormData((previous) => ({
+        ...previous,
+        "billing_address.city": town,
+      })),
+  )
 
   const handleChange = (
     e: React.ChangeEvent<
@@ -126,6 +139,9 @@ const BillingAddress = ({
         <Input
           label={addressText.phone}
           name="billing_address.phone"
+          prefix={DANISH_PHONE_PREFIX}
+          type="tel"
+          inputMode="tel"
           error={errors["billing_address.phone"]}
           autoComplete="tel"
           value={formData["billing_address.phone"]}

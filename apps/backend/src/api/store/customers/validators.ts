@@ -5,6 +5,42 @@ import {
   StoreUpdateCustomer,
   StoreUpdateCustomerAddress,
 } from "@medusajs/medusa/api/store/customers/validators"
+import {
+  ADDRESS_TEXT_MAX_LENGTH,
+  findCartAddressProblem,
+  isNameLike,
+  NAME_MIN_LENGTH,
+  safeText,
+} from "../../../workflows/carts/address-rules"
+
+/** A name given (not blank) must be letters, up to 100 characters. */
+const profileName = z
+  .string()
+  .refine((value) => !value.trim() || isNameLike(value.trim()), {
+    message: "customer_name_invalid",
+  })
+const companyName = z
+  .string()
+  .refine((value) => safeText(ADDRESS_TEXT_MAX_LENGTH)(value.trim()), {
+    message: "customer_profile_input_invalid",
+  })
+
+/**
+ * The cart's address rule guards the address book too: names, street,
+ * apartment, company, region, city and phone are plain, bounded text.
+ */
+const refuseUnsafeAddress = (
+  value: Record<string, unknown>,
+  context: z.RefinementCtx,
+) => {
+  const problem = findCartAddressProblem(value)
+  if (problem)
+    context.addIssue({
+      code: "custom",
+      path: [problem.field],
+      message: problem.code,
+    })
+}
 
 // Keep Medusa's account contract, while restricting MTOGO's language field.
 const customerMetadata = z.looseObject({
@@ -13,6 +49,9 @@ const customerMetadata = z.looseObject({
 
 export const PostStoreCustomerSchema = z.strictObject({
   ...StoreCreateCustomer.shape,
+  first_name: profileName.nullish(),
+  last_name: profileName.nullish(),
+  company_name: companyName.nullish(),
   metadata: customerMetadata.optional(),
 })
 export type PostStoreCustomerSchema = z.infer<typeof PostStoreCustomerSchema>
@@ -20,8 +59,9 @@ export type PostStoreCustomerSchema = z.infer<typeof PostStoreCustomerSchema>
 export const PostStoreUpdateCustomerSchema = z
   .strictObject({
     ...StoreUpdateCustomer.shape,
-    first_name: z.string().optional(),
-    last_name: z.string().optional(),
+    first_name: profileName.optional(),
+    last_name: profileName.optional(),
+    company_name: companyName.nullish(),
     phone: z
       .string()
       .refine(
@@ -69,6 +109,7 @@ const isDanishStreetAddress = (value: string) => {
   const houseNumber = normalized.slice(houseNumberIndex + 1)
   return (
     /^[A-Za-zÆØÅæøå]/.test(streetName) &&
+    streetName.replace(/[^A-Za-zÆØÅæøå]/g, "").length >= NAME_MIN_LENGTH &&
     /[A-Za-zÆØÅæøå.'-]/.test(streetName) &&
     /^\d+[A-Za-z]?([-/]\d+[A-Za-z]?)?$/.test(houseNumber)
   )
@@ -100,10 +141,12 @@ const DanishAddressFields = {
   phone: DanishAddressPhone,
 }
 
-export const PostStoreCreateCustomerAddressSchema = z.strictObject({
-  ...StoreCreateCustomerAddress.shape,
-  ...DanishAddressFields,
-})
+export const PostStoreCreateCustomerAddressSchema = z
+  .strictObject({
+    ...StoreCreateCustomerAddress.shape,
+    ...DanishAddressFields,
+  })
+  .superRefine(refuseUnsafeAddress)
 export type PostStoreCreateCustomerAddressSchema = z.infer<
   typeof PostStoreCreateCustomerAddressSchema
 >
@@ -119,6 +162,7 @@ export const PostStoreUpdateCustomerAddressSchema = z
     country_code: DanishAddressFields.country_code.optional(),
     phone: DanishAddressFields.phone.optional(),
   })
+  .superRefine(refuseUnsafeAddress)
   .superRefine((value, context) => {
     if (value.first_name === undefined && value.last_name === undefined) return
 

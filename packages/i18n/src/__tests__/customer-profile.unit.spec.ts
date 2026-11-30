@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  nationalPhoneOf,
+  normalizeCustomerPhone,
   validateCustomerName,
   validateCustomerPhone,
 } from "../customer-profile.ts"
@@ -31,6 +33,18 @@ const nameCases = [
     lastName: "Jensen",
     expected: null,
   },
+  {
+    reason: "BVA: two-letter names at the minimum",
+    firstName: "Bo",
+    lastName: "Ng",
+    expected: null,
+  },
+  {
+    reason: "BVA: a one-letter name below the minimum",
+    firstName: "m",
+    lastName: "Jensen",
+    expected: "customer_name_invalid",
+  },
 ] as const
 
 for (const row of nameCases) {
@@ -54,8 +68,23 @@ const phoneCases = [
     expected: null,
   },
   {
-    reason: "EP: missing country code",
-    value: "12345678",
+    reason: "EP: eight Danish digits without +45",
+    value: "22 94 94 11",
+    expected: null,
+  },
+  {
+    reason: "EP: Danish number written with 0045",
+    value: "0045 22949411",
+    expected: null,
+  },
+  {
+    reason: "BVA: nine digits after +45",
+    value: "+45 22 94 94 111",
+    expected: "customer_phone_invalid",
+  },
+  {
+    reason: "BVA: seven Danish digits",
+    value: "2294941",
     expected: "customer_phone_invalid",
   },
   {
@@ -73,5 +102,32 @@ const phoneCases = [
 for (const row of phoneCases) {
   test(`validates phone numbers (${row.reason})`, () => {
     assert.equal(validateCustomerPhone(row.value), row.expected)
+  })
+}
+
+const normalizedCases = [
+  { value: "22 94 94 11", expected: "+4522949411" },
+  { value: "0045 22 94 94 11", expected: "+4522949411" },
+  { value: "+45 22 94 94 11", expected: "+4522949411" },
+  { value: "+46 70 123 45 67", expected: "+46701234567" },
+  { value: "", expected: "" },
+] as const
+
+for (const row of normalizedCases) {
+  test(`stores a phone in international form (${row.value || "empty"})`, () => {
+    assert.equal(normalizeCustomerPhone(row.value), row.expected)
+  })
+}
+
+const nationalCases = [
+  { value: "+4522949411", expected: "22949411" },
+  { value: "+45 22 94 94 11", expected: "22 94 94 11" },
+  { value: "+46701234567", expected: "+46701234567" },
+  { value: null, expected: "" },
+] as const
+
+for (const row of nationalCases) {
+  test(`shows a Danish phone without +45 (${row.value})`, () => {
+    assert.equal(nationalPhoneOf(row.value), row.expected)
   })
 }

@@ -15,6 +15,11 @@ type InputProps = Omit<
   name: string
   passwordToggleLabel?: string
   topLabel?: string
+  /**
+   * Fixed text before the value, such as "+45" for a Danish phone. It shows
+   * once the field has focus or a value, so the empty label never covers it.
+   */
+  prefix?: string
 }
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
@@ -27,6 +32,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       touched: _touched,
       required,
       topLabel,
+      prefix,
       passwordToggleLabel = "Show or hide password",
       ...props
     },
@@ -65,8 +71,9 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
             placeholder=" "
             required={required}
             className={clx(
-              "block h-12 w-full appearance-none rounded-md border border-mtogo-border-control bg-mtogo-surface-card px-4 pb-1 pt-5 text-base text-mtogo-text-primary transition-[border-color,box-shadow] duration-150 hover:border-mtogo-text-secondary focus:border-mtogo-focus-ring focus:outline-none focus:ring-2 focus:ring-mtogo-focus-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+              "peer block h-12 w-full appearance-none rounded-md border border-mtogo-border-control bg-mtogo-surface-card px-4 pb-1 pt-5 text-base text-mtogo-text-primary transition-[border-color,box-shadow] duration-150 hover:border-mtogo-text-secondary focus:border-mtogo-focus-ring focus:outline-none focus:ring-2 focus:ring-mtogo-focus-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
               type === "password" && "pr-12",
+              prefix && "pl-14",
               // A field with an error reads as one at a glance, also while it
               // has focus (an error moves focus to its field), so the focus
               // ring turns red too. The message below still says why, so
@@ -78,6 +85,14 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             ref={inputRef}
           />
+          {prefix && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-4 top-5 hidden text-base leading-6 text-mtogo-text-secondary peer-focus:block peer-[:not(:placeholder-shown)]:block"
+            >
+              {prefix}
+            </span>
+          )}
           <label
             htmlFor={inputId}
             onClick={() => inputRef.current?.focus()}

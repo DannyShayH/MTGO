@@ -80,7 +80,9 @@ const ProfileName: React.FC<MyInformationProps> = ({ customer, locale }) => {
         errorMessage={
           state.error === "customer_name_required"
             ? profileText.name_required
-            : profileText.generic_error
+            : state.error === "customer_name_invalid"
+              ? profileText.name_invalid
+              : profileText.generic_error
         }
         data-testid="account-name-editor"
       >

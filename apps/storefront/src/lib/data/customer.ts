@@ -7,7 +7,12 @@ import { FetchError } from "@medusajs/js-sdk"
 import { httpStatus } from "@dtc/logging"
 import { logUpstreamFailure } from "@lib/logger"
 import { getLocale, setLocaleCookie } from "./locale-actions"
-import { resolveLocale, resolveCustomerLocale, isLocale } from "@dtc/i18n"
+import {
+  resolveLocale,
+  resolveCustomerLocale,
+  isLocale,
+  normalizeCustomerPhone,
+} from "@dtc/i18n"
 import {
   CustomerAuthCode,
   validateCustomerAddress,
@@ -53,7 +58,8 @@ const readCustomerAddressForm = (formData: FormData): CustomerAddressForm => ({
   postal_code: String(formData.get("postal_code") ?? "").trim(),
   province: String(formData.get("province") ?? "").trim(),
   country_code: String(formData.get("country_code") ?? "").trim(),
-  phone: String(formData.get("phone") ?? "").trim(),
+  // A Danish number is typed after a fixed "+45"; it is stored in full.
+  phone: normalizeCustomerPhone(String(formData.get("phone") ?? "")),
   is_default_shipping: formData.get("is_default_shipping") === "on",
 })
 
@@ -189,7 +195,13 @@ export const updateCustomer = async (body: HttpTypes.StoreUpdateCustomer) => {
   }
 
   const updateRes = await sdk.store.customer
-    .update(body, {}, headers)
+    .update(
+      body.phone
+        ? { ...body, phone: normalizeCustomerPhone(body.phone) }
+        : body,
+      {},
+      headers,
+    )
     .then(({ customer }) => customer)
     .catch(medusaError)
 
@@ -542,7 +554,7 @@ export const updateCustomerAddress = async (
 
   const address = addressFields as HttpTypes.StoreUpdateCustomerAddress
 
-  const phone = String(formData.get("phone") ?? "").trim()
+  const phone = normalizeCustomerPhone(String(formData.get("phone") ?? ""))
 
   address.phone = phone
 

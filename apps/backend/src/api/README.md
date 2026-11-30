@@ -426,14 +426,22 @@ httpOnly cookie and does not send it to browser JavaScript.
 An authenticated Customer may update `first_name`, `last_name`, `phone` and
 `metadata.preferred_language`. The endpoint updates only the Customer selected
 by the authenticated actor; an `id` in the request body is rejected. Name edits
-must include both nonblank names. A supplied phone must be an international,
+must include both nonblank names, each letters of any script with spaces,
+hyphens, apostrophes and periods, 2 to 100 characters; `company_name` is at
+most 100 characters without control characters or `<` `>`. `POST
+/store/customers` applies the same name and company rules. A supplied phone must be an international,
 country-code-prefixed number in display format; omission is allowed for partial
 metadata updates. Existing Orders keep their confirmed contact details.
 
 Successful edits return `200` with the updated `customer`. Invalid input returns
 `400` with `code` and `message` set to one of
-`customer_name_required`, `customer_phone_invalid` or
+`customer_name_required`, `customer_name_invalid`, `customer_phone_invalid` or
 `customer_profile_input_invalid`.
+
+The address book (`POST /store/customers/me/addresses` and
+`/addresses/:address_id`) checks the Danish address format and then the same
+address rule as a cart (below), refusing with the `customer_address_*` code in
+the `400` message.
 
 ## Customer cart ownership (#87)
 
@@ -464,6 +472,24 @@ the cart lock (#141): for each dish, its Danish and English names, allergen
 declaration and food labels at the revision the Customer reviewed. Placement,
 including a retried or delayed one, copies them onto the Order and never
 rereads the menu. See `GET /partner/orders`.
+
+### POST /store/carts and POST /store/carts/:id: the address rule
+
+The `validate` hooks of `createCartWorkflow` and `updateCartWorkflow` check
+every field of a `shipping_address` or `billing_address` the request sends
+(`workflows/carts/address-rules.ts`), before anything is saved. Names and city
+are letters of any script with spaces, hyphens, apostrophes and periods, up to
+100 characters and at least 2. The street name needs at least 2 letters
+(in the address book) and the street is at most 150 characters,
+apartment, company and region at most 100, and none of them may hold control
+characters or `<` `>`. A postcode is four digits and a phone an international
+number. The first problem returns `400` with `code` set to
+`customer_address_name_invalid`, `customer_address_street_required`,
+`customer_address_details_invalid`, `customer_address_postal_code_invalid`,
+`customer_address_city_invalid` or `customer_address_phone_invalid`, and
+`field` naming the field. Absent or empty fields are not checked: completeness
+is checked at placement. The storefront applies the same limits first
+(`@dtc/i18n` `findCustomerAddressProblem`); screens still escape all output.
 
 ### POST /store/carts/:id (the address step, #272)
 

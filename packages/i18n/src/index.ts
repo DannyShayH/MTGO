@@ -65,12 +65,18 @@ export {
   validateCustomerName,
   validateCustomerPhone,
   isCustomerProfileError,
+  isNameLike,
+  DANISH_PHONE_PREFIX,
+  nationalPhoneOf,
+  normalizeCustomerPhone,
   type CustomerProfileError,
 } from "./customer-profile.ts"
 export {
   CUSTOMER_ADDRESS_TEXT,
   customerAddressErrorMessage,
+  findCustomerAddressProblem,
   validateCustomerAddress,
+  type CustomerAddressProblem,
   type CustomerAddressError,
   type CustomerAddressText,
 } from "./customer-address.ts"

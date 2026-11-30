@@ -52,6 +52,16 @@ const invalidProfileUpdates = [
     body: { phone: "+999 12 34 56 78" },
     code: "customer_phone_invalid",
   },
+  {
+    reason: "EP: markup in a name",
+    body: { first_name: "<script>alert(1)</script>", last_name: "Jensen" },
+    code: "customer_name_invalid",
+  },
+  {
+    reason: "BVA: one character over the name limit",
+    body: { first_name: "Maja", last_name: "a".repeat(101) },
+    code: "customer_name_invalid",
+  },
 ] as const
 
 medusaIntegrationTestRunner({
@@ -133,6 +143,28 @@ medusaIntegrationTestRunner({
         },
       }
     }
+    it("refuses markup in a name when a Customer is created", async () => {
+      const registration = await registerAndVerify(
+        "unsafe-name@example.test",
+        password,
+      )
+      const created = await api.post(
+        "/store/customers",
+        {
+          email: "unsafe-name@example.test",
+          first_name: "<img src=x onerror=alert(1)>",
+        },
+        {
+          headers: {
+            ...headers,
+            authorization: `Bearer ${registration.data.token}`,
+          },
+          validateStatus: () => true,
+        },
+      )
+      expect(created.status).toBe(400)
+    })
+
     it("paginates private Order history and preserves historical details after profile edits", async () => {
       const owner = await createProfileCustomer("history-owner@example.test")
       const other = await createProfileCustomer("history-other@example.test")
@@ -1707,6 +1739,25 @@ medusaIntegrationTestRunner({
         { headers: owner.ownerHeaders, validateStatus: () => true },
       )
       expect(invalidAddress.status).toBe(400)
+      // The cart's address rule guards the address book too.
+      const unsafe = [
+        { first_name: "<script>alert(1)</script>" },
+        { company: "<b>Firma</b>" },
+        { city: "a".repeat(101) },
+      ]
+      for (const change of unsafe) {
+        const created = await createAddress(owner.ownerHeaders, {
+          first_name: "Maja",
+          last_name: "Jensen",
+          address_1: "Testvej 12",
+          postal_code: "2100",
+          city: "København",
+          country_code: "dk",
+          phone: "+45 12 34 56 78",
+          ...change,
+        }).catch((error) => error.response)
+        expect(created.status).toBe(400)
+      }
 
       const firstAddress = first.data.customer.addresses.find(
         (address: { address_1: string }) => address.address_1 === "Testvej 12",

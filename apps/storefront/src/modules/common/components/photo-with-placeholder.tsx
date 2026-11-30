@@ -7,11 +7,17 @@ export function PhotoWithPlaceholder({
   name,
   missingText,
   kind,
+  priority = false,
 }: {
   url: string | null | undefined
   name: string
   missingText: string
   kind: "dish" | "cover"
+  /**
+   * Seen on the first screen: load at once and first. Every other photo loads
+   * only as it nears the screen, so a page of covers costs only what is seen.
+   */
+  priority?: boolean
 }) {
   const [failed, setFailed] = useState(false)
   const isCover = kind === "cover"
@@ -21,6 +27,9 @@ export function PhotoWithPlaceholder({
       <img
         src={url}
         alt={isCover ? "" : name}
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : "auto"}
+        decoding="async"
         onError={() => setFailed(true)}
         className={
           isCover

@@ -9,7 +9,7 @@ import { HttpTypes } from "@medusajs/types"
 import {
   CUSTOMER_ADDRESS_TEXT,
   customerAddressErrorMessage,
-  validateCustomerAddress,
+  findCustomerAddressProblem,
   CUSTOMER_CHECKOUT_TEXT,
   LANGUAGE_NAMES,
   customerCheckoutErrorMessage,
@@ -193,35 +193,31 @@ const Addresses = ({
               }
             }
             const data = new FormData(form)
-            const field = (name: string) =>
-              String(data.get(`shipping_address.${name}`) ?? "").trim()
-            const code = validateCustomerAddress({
-              first_name: field("first_name"),
-              last_name: field("last_name"),
-              address_1: field("address_1"),
-              postal_code: field("postal_code"),
-              city: field("city"),
-              country_code: field("country_code"),
-              phone: field("phone"),
-            })
-            if (code) {
-              const key = code.includes("name")
-                ? field("first_name")
-                  ? "last_name"
-                  : "first_name"
-                : code.includes("street")
-                  ? "address_1"
-                  : code.includes("postal")
-                    ? "postal_code"
-                    : code.includes("city")
-                      ? "city"
-                      : code.includes("country")
-                        ? "country_code"
-                        : "phone"
-              errors[`shipping_address.${key}`] = customerAddressErrorMessage(
-                code,
-                CUSTOMER_ADDRESS_TEXT[locale],
-              )
+            // Each address the form sends meets the shared address rule,
+            // marked on the field it is about.
+            for (const prefix of sameAsBilling
+              ? ["shipping_address"]
+              : ["shipping_address", "billing_address"]) {
+              const field = (name: string) =>
+                String(data.get(`${prefix}.${name}`) ?? "").trim()
+              const problem = findCustomerAddressProblem({
+                first_name: field("first_name"),
+                last_name: field("last_name"),
+                address_1: field("address_1"),
+                address_2: field("address_2"),
+                company: field("company"),
+                province: field("province"),
+                postal_code: field("postal_code"),
+                city: field("city"),
+                country_code: field("country_code"),
+                phone: field("phone"),
+              })
+              if (problem)
+                errors[`${prefix}.${problem.field}`] ??=
+                  customerAddressErrorMessage(
+                    problem.code,
+                    CUSTOMER_ADDRESS_TEXT[locale],
+                  )
             }
             setFieldErrors(errors)
             if (!Object.keys(errors).length)
@@ -245,7 +241,8 @@ const Addresses = ({
               cart={cart}
               locale={locale}
               postalCodeHelp={
-                unservedPostalCode && (
+                unservedPostalCode &&
+                fieldErrors[POSTAL_CODE_FIELD] && (
                   <LocalizedClientLink
                     href={restaurantsSearch(unservedPostalCode)}
                     className="mt-1 self-start text-sm font-medium text-mtogo-text-primary underline underline-offset-2 hover:text-mtogo-text-secondary"

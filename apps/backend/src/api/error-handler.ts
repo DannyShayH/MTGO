@@ -8,6 +8,7 @@ import {
   MedusaError,
 } from "@medusajs/framework/utils"
 import { correlateError, isSignInRequest } from "./request-logging"
+import { CART_ADDRESS_PROBLEM_CODES } from "../workflows/carts/address-rules"
 import {
   ErrorResponseFields,
   responseFieldsOf,
@@ -68,6 +69,7 @@ function customerProfileInputCode({ message }: { message: string }): string {
     return "customer_phone_invalid"
   if (message.includes("customer_name_required"))
     return "customer_name_required"
+  if (message.includes("customer_name_invalid")) return "customer_name_invalid"
   return "customer_profile_input_invalid"
 }
 
@@ -274,6 +276,7 @@ export function mtogoErrorHandler(): MedusaErrorHandlerFunction {
     "basket_not_a_dish",
     "basket_review_required",
     "basket_destination_not_served",
+    ...CART_ADDRESS_PROBLEM_CODES,
     "order_export_unavailable",
     "order_not_found",
     "order_placement_incomplete",

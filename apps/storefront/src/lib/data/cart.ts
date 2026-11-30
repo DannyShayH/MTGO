@@ -32,6 +32,7 @@ import {
   reviewedCheckoutIsComplete,
   validateCustomerAddress,
   type ReviewedCheckoutAddress,
+  normalizeCustomerPhone,
 } from "@dtc/i18n"
 
 /**
@@ -389,7 +390,8 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
         city: field("shipping_address.city"),
         country_code: field("shipping_address.country_code"),
         province: field("shipping_address.province"),
-        phone: field("shipping_address.phone"),
+        // A Danish number is typed after a fixed "+45"; it is stored in full.
+        phone: normalizeCustomerPhone(field("shipping_address.phone")),
       },
       email: field("email"),
     }
@@ -434,8 +436,12 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
         city: field("billing_address.city"),
         country_code: field("billing_address.country_code"),
         province: field("billing_address.province"),
-        phone: field("billing_address.phone"),
+        phone: normalizeCustomerPhone(field("billing_address.phone")),
       }
+    const billingError = validateCustomerAddress(
+      data.billing_address as ReviewedCheckoutAddress,
+    )
+    if (billingError) throw new Error(billingError)
     try {
       await updateCart({
         ...data,

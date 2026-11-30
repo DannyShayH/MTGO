@@ -11,6 +11,8 @@ import {
   CUSTOMER_PROFILE_TEXT,
   validateCustomerPhone,
   type Locale,
+  DANISH_PHONE_PREFIX,
+  nationalPhoneOf,
 } from "@dtc/i18n"
 
 type MyInformationProps = {
@@ -21,7 +23,7 @@ type MyInformationProps = {
 const ProfilePhone: React.FC<MyInformationProps> = ({ customer, locale }) => {
   const profileText = CUSTOMER_PROFILE_TEXT[locale]
   const [successState, setSuccessState] = React.useState(false)
-  const [phone, setPhone] = React.useState(customer.phone ?? "")
+  const [phone, setPhone] = React.useState(nationalPhoneOf(customer.phone))
 
   const updateCustomerPhone = async (
     _currentState: Record<string, unknown>,
@@ -78,13 +80,15 @@ const ProfilePhone: React.FC<MyInformationProps> = ({ customer, locale }) => {
             : profileText.generic_error
         }
         clearState={clearState}
-        onCancel={() => setPhone(customer.phone ?? "")}
+        onCancel={() => setPhone(nationalPhoneOf(customer.phone))}
         data-testid="account-phone-editor"
       >
         <div className="grid grid-cols-1 gap-y-2">
           <Input
             label={profileText.phone}
             name="phone"
+            prefix={DANISH_PHONE_PREFIX}
+            inputMode="tel"
             type="tel"
             autoComplete="tel"
             required
