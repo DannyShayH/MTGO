@@ -9,6 +9,7 @@ import {
   type Locale,
 } from "@dtc/i18n"
 import { checkDeliveryClaim, claimDelivery } from "@lib/data/delivery-agent"
+import { ownProjection } from "@lib/own-projection"
 import { settleAction } from "./action-settle"
 import { CLAIM_HINT_ID, PRESSABLE, type DeliveryCopy as Copy } from "./copy"
 import { SETTLED_AFTER_MS, useStatusChecks } from "./use-status-checks"
@@ -78,10 +79,14 @@ export function ClaimDelivery({
   const claim = async () => {
     setState({ kind: "pending" })
     sentAt.current = Date.now()
+    const finish = ownProjection.begin("delivery")
     const result = await settleAction(claimDelivery(orderId, identity), {
       status: "uncertain" as const,
     })
-    if (result.status === "navigating") return
+    finish(result.status === "navigating")
+    if (result.status === "navigating") {
+      return
+    }
     if (result.status === "refused")
       return setState({ kind: "refused", code: result.code })
     setState({ kind: "checking" })

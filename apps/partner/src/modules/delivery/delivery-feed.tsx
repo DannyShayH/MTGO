@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Text, clx } from "@medusajs/ui"
 import { formatText } from "@dtc/i18n"
+import { createProjectionReloadGate, ownProjection } from "@lib/own-projection"
 import type { DeliveryCheck } from "@lib/data/delivery-feed-relay"
 import {
   deliveryEndedPath,
@@ -132,9 +133,17 @@ export function DeliveryFeed({
     }
     // Several hints in quick succession cause one reread. When the check
     // fails, the last good projections stay on screen.
-    const reload = () => {
+    const reloadGate = createProjectionReloadGate("delivery")
+    const reload = (hint = false) => {
+      if (!hint) reloadGate.force()
       if (timers.reload) return
       timers.reload = setTimeout(async () => {
+        const skip = await reloadGate.shouldSkip(hint)
+        if (isDisposed) return
+        if (skip) {
+          delete timers.reload
+          return
+        }
         const check = await checkBeforeReading()
         delete timers.reload
         if (isDisposed) return
@@ -149,6 +158,7 @@ export function DeliveryFeed({
     }
     const endSession = (code: FeedEndedCode) => {
       isDisposed = true
+      reloadGate.force()
       closeStream()
       for (const timer of Object.keys(timers) as Timer[]) clear(timer)
       window.location.assign(deliveryEndedPath(code))
@@ -161,6 +171,7 @@ export function DeliveryFeed({
       const { effects } = next
       if (
         effects.reload &&
+        !ownProjection.skip("delivery", event) &&
         !shouldSkipReload({
           event,
           isNewRender,
@@ -170,7 +181,7 @@ export function DeliveryFeed({
         })
       ) {
         hasReread = true
-        reload()
+        reload(event === "orders_hinted")
       }
       if (effects.stopPolling) clear("poll")
       if (effects.openStreamInMs !== undefined)
@@ -232,6 +243,7 @@ export function DeliveryFeed({
     openStream()
     return () => {
       isDisposed = true
+      reloadGate.force()
       closeStream()
       for (const timer of Object.keys(timers) as Timer[]) clear(timer)
       clearInterval(reconcile)

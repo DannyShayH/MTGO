@@ -11,6 +11,7 @@ import {
 } from "@dtc/i18n"
 import { Alert, Button, Text, clx } from "@medusajs/ui"
 import { Check, FireSolid, ShoppingBag, Spinner } from "@medusajs/icons"
+import { ownProjection } from "@lib/own-projection"
 import { runOrderAction } from "@lib/data/order-actions"
 import type { MilestoneAction, RestaurantOrder } from "@lib/data/orders"
 import { ACTION_BUTTON, PRIMARY_ACTION } from "../action-styles"
@@ -100,16 +101,20 @@ export function OrderProgressAction({
     startTransition(async () => {
       setError(undefined)
       setDone(undefined)
+      const finish = ownProjection.begin("orders")
       const result = await runOrderAction(order.id, action).catch(() => ({
         error: "unknown_error" as const,
         order: undefined,
       }))
+      finish(!result.error)
       // A recorded step revalidates /orders on the server, so the answer
       // already carries the new page; refresh only to resync after a refusal (#253).
       if (result.error) {
         setError(result.error)
         router.refresh()
-      } else setDone(action)
+      } else {
+        setDone(action)
+      }
     })
 
   return (

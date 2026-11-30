@@ -19,6 +19,7 @@ import {
   confirmPickup,
   recordArrival,
 } from "@lib/data/delivery-agent"
+import { ownProjection } from "@lib/own-projection"
 import { settleAction } from "./action-settle"
 import { PRESSABLE, type DeliveryCopy as Copy } from "./copy"
 import { SETTLED_AFTER_MS, useStatusChecks } from "./use-status-checks"
@@ -221,12 +222,16 @@ export function ConfirmMilestone({
   const send = async () => {
     setState({ kind: "pending" })
     sentAt.current = Date.now()
+    const finish = ownProjection.begin("delivery")
     const result = await settleAction(
       ACTIONS[milestone].send(orderId, identity, locale),
       UNCERTAIN,
     )
+    finish(result.status === "done" || result.status === "navigating")
     // Recorded: stays pending until the refreshed page replaces this control.
-    if (result.status === "done" || result.status === "navigating") return
+    if (result.status === "done" || result.status === "navigating") {
+      return
+    }
     if (result.status === "refused")
       return setState({ kind: "refused", message: result.message })
     setState({ kind: "checking" })

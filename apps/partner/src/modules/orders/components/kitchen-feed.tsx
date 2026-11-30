@@ -24,6 +24,7 @@ import {
   type ConnectionEvent,
   type ConnectionStatus,
 } from "../connection"
+import { createProjectionReloadGate, ownProjection } from "@lib/own-projection"
 import { fetchOrdersCheck } from "../orders-check"
 import { useNoticeArrivals } from "./arrival-alerts"
 
@@ -110,9 +111,17 @@ export function KitchenFeedProvider({
     }
     // Several hints in quick succession cause one reread. When the check
     // fails, the last good Orders stay on screen with their "Loaded" time.
-    const reload = () => {
+    const reloadGate = createProjectionReloadGate("orders")
+    const reload = (hint = false) => {
+      if (!hint) reloadGate.force()
       if (timers.reload) return
       timers.reload = setTimeout(async () => {
+        const skip = await reloadGate.shouldSkip(hint)
+        if (isDisposed) return
+        if (skip) {
+          delete timers.reload
+          return
+        }
         const check = await checkBeforeReading()
         delete timers.reload
         // Only the Orders pages show Orders; elsewhere the check alone keeps
@@ -129,6 +138,7 @@ export function KitchenFeedProvider({
     }
     const endSession = (code: FeedEndedCode) => {
       isDisposed = true
+      reloadGate.force()
       closeStream()
       window.location.assign(endedPath(code))
     }
@@ -138,7 +148,8 @@ export function KitchenFeedProvider({
       state = next.state
       setStatus(state.status)
       const { effects } = next
-      if (effects.reload) reload()
+      if (effects.reload && !ownProjection.skip("orders", event))
+        reload(event === "orders_hinted")
       if (effects.stopPolling) clear("poll")
       if (effects.openStreamInMs !== undefined)
         schedule("stream", effects.openStreamInMs, openStream)
@@ -199,6 +210,7 @@ export function KitchenFeedProvider({
     openStream()
     return () => {
       isDisposed = true
+      reloadGate.force()
       closeStream()
       for (const timer of Object.keys(timers) as Timer[]) clear(timer)
       clearInterval(reconcile)

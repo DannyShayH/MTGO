@@ -1101,3 +1101,10 @@ minus all amounts already recognized. Its signed net contributes only to
 adjustments; it does not also enter ordinary credit, commission or fee totals.
 The original-month link has its own keyboard focus above the Order row's hit
 area, and remains available on narrow layouts and in either language.
+
+The Delivery agent and kitchen live feeds suppress hints briefly after the
+same tab's successful action has rendered a fresh projection (#265). A hint
+received during an action waits for its outcome; an uncertain or
+refused action does not mark the projection fresh. Reconnects, focus, polling
+and periodic reconciliation interrupt that wait and perform their authorized checks. Each tab
+keeps its own signal, and a skipped hint never confirms an action.
