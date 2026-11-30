@@ -145,3 +145,7 @@ Operators see every month on the read-only **Agent bonuses** Admin page
 the [API routes](../../api/README.md)): a finalized month exactly as stored,
 with its awards, and the months not yet finalized calculated when read, with
 the same rules as the agent's estimate. Nothing there writes.
+
+The demo world seed (#242) finalizes a storm month with a Carried loss and the
+month that earns it back, next to the provisional month; see
+[Demonstrating agent bonuses](/MTGO/product/agent-bonuses-demo/).

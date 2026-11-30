@@ -12,7 +12,8 @@
 
 type Bilingual = { da: string; en: string }
 
-export type DemoDishRole = "main" | "side" | "drink" | "dessert"
+/** `breakfast` dishes are ordered in the morning (`serviceMinute`). */
+export type DemoDishRole = "main" | "side" | "drink" | "dessert" | "breakfast"
 
 export type DemoWorldDish = {
   /** Stable within the Restaurant; keys the dish's creation request. */
@@ -1072,10 +1073,11 @@ export const DEMO_WORLD_RESTAURANTS: DemoWorldRestaurant[] = [
     contact: "shuk.falafel",
     staff: { first_name: "Noa", last_name: "Ben-David" },
     delivery_area: ["2200", "1360", "2100"],
-    orders_per_day: 1.0,
+    // Late-night falafel gives the agents late pickups (#242).
+    orders_per_day: 1.4,
     food_quality: 4.3,
     opens: 11 * HOUR,
-    closes: 21 * HOUR,
+    closes: 23 * HOUR + 30,
     menu: [
       category("pita", "Pita", "Pita", [
         dish(
@@ -1556,11 +1558,38 @@ export const DEMO_WORLD_RESTAURANTS: DemoWorldRestaurant[] = [
     contact: "hej.grontoggodt",
     staff: { first_name: "Ida", last_name: "Holmgaard" },
     delivery_area: ["2200", "2100", "1360"],
-    orders_per_day: 0.7,
+    // Breakfast from 06:00 gives the agents early pickups (#242).
+    orders_per_day: 1.2,
     food_quality: 4.0,
-    opens: 10 * HOUR + 30,
+    opens: 6 * HOUR,
     closes: 20 * HOUR,
     menu: [
+      category("breakfast", "Morgenmad", "Breakfast", [
+        dish(
+          "chia",
+          "breakfast",
+          "Chiagrød med kokos og bær",
+          "Chia pudding with coconut and berries",
+          75,
+          [],
+        ),
+        dish(
+          "rye-avocado",
+          "breakfast",
+          "Rugbrød med avocado og æg",
+          "Rye bread with avocado and egg",
+          85,
+          ["cereals:rye", "eggs"],
+        ),
+        dish(
+          "granola",
+          "breakfast",
+          "Yoghurt med granola",
+          "Yoghurt with granola",
+          69,
+          ["milk", "nuts:almond"],
+        ),
+      ]),
       category("bowls", "Bowls", "Bowls", [
         dish("buddha", "main", "Buddha bowl", "Buddha bowl", 115, [
           "sesame",

@@ -1,3 +1,4 @@
+import { MathBN } from "@medusajs/framework/utils"
 import {
   addCopenhagenDays,
   copenhagenDateOf,
@@ -5,6 +6,10 @@ import {
   copenhagenMonthOf,
   copenhagenMonthPeriod,
 } from "../../workflows/shared/copenhagen-time"
+import { latestMonthDueForFinalization } from "../../workflows/agent-bonus/calculation"
+import { VAT_RATE } from "../../workflows/order-operations/unassigned-cancellation-rules"
+import { marginalCommission } from "../../workflows/restaurant-finance/calculation"
+import { COMMON_MVP_TERMS_V1 } from "../../workflows/restaurants/commercial-terms"
 import { seededRandom } from "../seeded-random"
 import {
   shiftMonth,
@@ -125,7 +130,10 @@ export type DemoWorldPlan = {
   now: Date
   /** Copenhagen midnight on the first day of the window. */
   from: Date
-  /** The three statement months, oldest first; the last is the current. */
+  /**
+   * The statement months, oldest first; the last is the current. Three,
+   * or four from the 1st to the 7th (`demoWorldWindow`).
+   */
   months: string[]
   restaurants: {
     key: string
@@ -139,6 +147,8 @@ export type DemoWorldPlan = {
   agents: DemoWorldAgent[]
   orders: DemoWorldOrder[]
   now_orders: DemoWorldNowOrder[]
+  /** The storm's Copenhagen dates in the oldest month (`stormOf`). */
+  storm_dates: string[]
 }
 
 /** How often each unfulfilled outcome happens; the rest are delivered. */
@@ -152,6 +162,13 @@ export const UNFULFILLED_SHARES: Record<
   unassigned_timeout: 0.007,
   operator_cancelled: 0.008,
 }
+
+/**
+ * The Carried loss the storm leaves, as a share of its month's commission
+ * (#242): deep enough to show, shallow enough that the next month still
+ * funds a pool after earning it back.
+ */
+export const STORM_LOSS_SHARE = 0.3
 
 /** Busier weekends: Sunday (0) to Saturday (6). */
 const WEEKDAY_FACTOR = [1.25, 0.8, 0.85, 0.9, 1, 1.35, 1.45]
@@ -197,10 +214,17 @@ function ratingAround(mean: number, random: () => number) {
 
 const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay()
 
-/** The window's first day: the first of the month two months before now. */
+/**
+ * The window's months, oldest first: from the month before the latest month
+ * due for Bonus finalization (#242) to the current month. From the 8th that
+ * is the two previous months and the current one; from the 1st to the 7th
+ * the window reaches one month further back, so two finalized Bonus months
+ * can be shown on any date.
+ */
 export function demoWorldWindow(now: Date) {
   const current = copenhagenMonthOf(now)
-  const months = [shiftMonth(current, -2), shiftMonth(current, -1), current]
+  const months = [shiftMonth(latestMonthDueForFinalization(now), -1)]
+  while (months.at(-1)! < current) months.push(shiftMonth(months.at(-1)!, 1))
   return { months, from: copenhagenMonthPeriod(months[0]).starts_at }
 }
 
@@ -287,12 +311,12 @@ function planPeople(email_domain: string) {
 }
 
 /**
- * The pause of the paused Restaurant: five days in the middle month of the
- * window, deactivated in the morning of the first and activated again in
+ * The pause of the paused Restaurant: five days in the month before the
+ * current one, deactivated in the morning of the first and activated again in
  * the morning after the last.
  */
 function pauseOf(months: string[]) {
-  const start = `${months[1]}-10`
+  const start = `${months.at(-2)}-10`
   const dates = [0, 1, 2, 3, 4].map((days) => addCopenhagenDays(start, days))
   return {
     dates,
@@ -303,12 +327,37 @@ function pauseOf(months: string[]) {
   }
 }
 
+/** The storm's dates: the 17th to the 19th of the window's oldest month. */
+const stormOf = (months: string[]) =>
+  [17, 18, 19].map((day) => `${months[0]}-${day}`)
+
+const servesBreakfast = (restaurant: DemoWorldRestaurant) =>
+  restaurant.menu.some(({ dishes }) =>
+    dishes.some(({ role }) => role === "breakfast"),
+  )
+
+/** Breakfast handovers end by 09:15, so their pickups are early ones. */
+const BREAKFAST_ENDS = 9 * 60 + 15 // Europe/Copenhagen minutes of the day
+
+/**
+ * A kitchen open an hour past this serves the night too: Europe/Copenhagen
+ * minutes of the day, as every service window here.
+ */
+const LATE_SERVICE_STARTS = 21 * 60 + 30
+
 /** The minute of the day an Order is handed over (or placed, if cancelled). */
 function serviceMinute(restaurant: DemoWorldRestaurant, random: () => number) {
   const windows = [
+    ...(servesBreakfast(restaurant)
+      ? [{ share: 0.6, start: 7 * 60, end: BREAKFAST_ENDS }]
+      : []),
     { share: 0.35, start: 11 * 60, end: 13 * 60 + 30 },
     { share: 0.55, start: 17 * 60, end: 20 * 60 + 30 },
     { share: 0.1, start: restaurant.opens, end: restaurant.closes },
+    // A late kitchen's night service: pickups from 21:00 (#242).
+    ...(restaurant.closes > LATE_SERVICE_STARTS + 60
+      ? [{ share: 0.45, start: LATE_SERVICE_STARTS, end: restaurant.closes }]
+      : []),
   ]
     .map((window) => ({
       ...window,
@@ -404,7 +453,11 @@ export const lastMomentOf = (timeline: PopulationTimeline) =>
  * A basket: one to four mains, often with a side, drinks or a dessert, now
  * and then a large office order. Repeated dishes merge into one line.
  */
-function basketOf(restaurant: DemoWorldRestaurant, random: () => number) {
+function basketOf(
+  restaurant: DemoWorldRestaurant,
+  random: () => number,
+  isBreakfast: boolean,
+) {
   const { pick } = randomTools(random)
   const dishes = restaurant.menu.flatMap(({ dishes }) => dishes)
   const lines = new Map<string, number>()
@@ -415,7 +468,8 @@ function basketOf(restaurant: DemoWorldRestaurant, random: () => number) {
     lines.set(chosen, (lines.get(chosen) ?? 0) + quantity)
   }
   const roll = random()
-  if (roll < 0.03) officeBasket(add, random)
+  if (isBreakfast) breakfastBasket(add, random)
+  else if (roll < 0.03) officeBasket(add, random)
   else everydayBasket(add, roll, random)
   // A Restaurant without mains (or an empty pick) still sells something.
   if (!lines.size) lines.set(dishes[0].key, 1)
@@ -423,6 +477,14 @@ function basketOf(restaurant: DemoWorldRestaurant, random: () => number) {
 }
 
 type AddDish = (role: DemoDishRole, quantity: number) => void
+
+/** Breakfast: one or two breakfast dishes, often with a drink. */
+function breakfastBasket(add: AddDish, random: () => number) {
+  const { between } = randomTools(random)
+  const dishes = between(1, 2)
+  for (let dish = 0; dish < dishes; dish++) add("breakfast", 1)
+  if (random() < 0.6) add("drink", between(1, dishes))
+}
 
 /** An office order: several mains of each kind, sides and many drinks. */
 function officeBasket(add: AddDish, random: () => number) {
@@ -504,6 +566,7 @@ type DayContext = {
   latest: number
   /** The first Copenhagen date after the window's first three days. */
   firstDaysEnd: string
+  storm_dates: string[]
 }
 
 /** One Restaurant's Orders on one Copenhagen date, from that day's own seed. */
@@ -553,7 +616,8 @@ function drawOrder(
     context.customersOf.get(restaurant.key)!,
     ({ regular }) => (regular ? 5 : 1),
   )
-  const basket = basketOf(restaurant, random)
+  const isBreakfast = minute <= BREAKFAST_ENDS
+  const basket = basketOf(restaurant, random, isBreakfast)
   const draws = drawDetails(restaurant, agent, random)
   if (lastMomentOf(timeline) > context.latest) return null
   const order: DemoWorldOrder = {
@@ -625,6 +689,126 @@ function deliveredDetails(
   return rating
 }
 
+/** The common terms' commission tiers, as the finance rules take them. */
+const COMMISSION_TIERS = COMMON_MVP_TERMS_V1.commission_tiers.map((tier) => ({
+  from_amount: String(tier.from_amount),
+  to_amount: tier.to_amount === null ? null : String(tier.to_amount),
+  rate_percent: String(tier.rate_percent),
+}))
+
+const DISH_PRICES = new Map(
+  DEMO_WORLD_RESTAURANTS.map(({ key, menu }) => [
+    key,
+    new Map(
+      menu
+        .flatMap(({ dishes }) => dishes)
+        .map((dish) => [dish.key, dish.price]),
+    ),
+  ]),
+)
+
+/** The Order's food value excluding VAT, as finance books it. */
+export const foodValueOf = (
+  order: Pick<DemoWorldOrder, "restaurant" | "basket">,
+) =>
+  MathBN.div(
+    order.basket.reduce(
+      (sum, { dish, quantity }) =>
+        MathBN.add(
+          sum,
+          MathBN.mult(DISH_PRICES.get(order.restaurant)!.get(dish)!, quantity),
+        ),
+      MathBN.convert(0),
+    ),
+    MathBN.add(1, VAT_RATE),
+  )
+
+/**
+ * What the Order adds to its month's Bonus funding: a delivered Order its
+ * commission, an Order cancelled after its food was cooked minus the
+ * MTOGO-funded food credit (spec #53 §3, ADR-0006). Its month is that of the
+ * handover or the cancellation.
+ */
+export function bonusFundingOf(order: DemoWorldOrder) {
+  const at = order.timeline.handed_over_at ?? order.timeline.cancelled_at!
+  const month = copenhagenMonthOf(at)
+  if (order.outcome === "delivered")
+    return {
+      month,
+      amount: MathBN.convert(
+        marginalCommission(foodValueOf(order).toString(), COMMISSION_TIERS),
+      ),
+    }
+  const isCooked =
+    order.outcome === "unassigned_timeout" ||
+    order.outcome === "operator_cancelled"
+  return {
+    month,
+    amount: isCooked ? MathBN.mult(foodValueOf(order), -1) : MathBN.convert(0),
+  }
+}
+
+/**
+ * The storm (#242): on the storm dates few agents could ride, so Orders the
+ * Restaurants were already cooking were cancelled at the claim deadline, and
+ * MTOGO credited the food. Delivered storm Orders, in an order drawn per
+ * slot, become such cancellations in `orders` (replaced in place) until the
+ * oldest month's food credits outweigh its commission by `STORM_LOSS_SHARE`
+ * of it. That month then leaves a Carried loss and no Bonus pool, and the
+ * next month earns the loss back before its pool. The oldest month lies
+ * wholly in the past, so a rerun storms the same Orders; other days are
+ * untouched.
+ */
+function stormOrdersInPlace(orders: DemoWorldOrder[], storm_dates: string[]) {
+  const stormMonth = storm_dates[0].slice(0, 7)
+  let commission = MathBN.convert(0)
+  let funding = MathBN.convert(0)
+  for (const order of orders) {
+    const { month, amount } = bonusFundingOf(order)
+    if (month !== stormMonth) continue
+    funding = MathBN.add(funding, amount)
+    if (order.outcome === "delivered")
+      commission = MathBN.add(commission, amount)
+  }
+  const roll = (slot: string) =>
+    seededRandom(hashOf(`${DEMO_WORLD_KEY}:storm:${slot}`))()
+  const candidates = orders
+    .map((order, index) => ({ order, index, roll: roll(order.slot) }))
+    .filter(
+      ({ order }) =>
+        order.outcome === "delivered" &&
+        storm_dates.includes(order.slot.slice(0, 10)),
+    )
+    .sort((a, b) => a.roll - b.roll)
+  for (const { order, index } of candidates) {
+    if (MathBN.lt(funding, MathBN.mult(commission, -STORM_LOSS_SHARE))) break
+    const before = bonusFundingOf(order).amount
+    const { between } = randomTools(
+      seededRandom(hashOf(`${DEMO_WORLD_KEY}:storm-timeline:${order.slot}`)),
+    )
+    const stormed: DemoWorldOrder = {
+      slot: order.slot,
+      restaurant: order.restaurant,
+      customer: order.customer,
+      agent: order.agent,
+      outcome: "unassigned_timeout",
+      basket: order.basket,
+      // Placed when it would have been handed over: still the evening rush.
+      timeline: timelineOf(
+        "unassigned_timeout",
+        order.timeline.handed_over_at!.getTime(),
+        between,
+      ),
+    }
+    orders[index] = stormed
+    commission = MathBN.sub(commission, before)
+    funding = MathBN.add(
+      funding,
+      MathBN.sub(bonusFundingOf(stormed).amount, before),
+    )
+  }
+}
+
 /**
  * The same plan on every run at the same `now`, and the same history days
  * at any later `now`. `scale` multiplies every Restaurant's daily volume, so
@@ -647,6 +831,7 @@ export function planDemoWorld(input: {
     // History ends 10 minutes before now; the "now" set covers the present.
     latest: now.getTime() - 10 * MINUTE,
     firstDaysEnd: addCopenhagenDays(copenhagenDateOf(from), 3),
+    storm_dates: stormOf(months),
   }
   const today = copenhagenDateOf(now)
   const orders: DemoWorldOrder[] = []
@@ -658,6 +843,7 @@ export function planDemoWorld(input: {
     for (const [index, restaurant] of DEMO_WORLD_RESTAURANTS.entries())
       if (!restaurants[index].paused_dates.includes(date))
         orders.push(...planDay(restaurant, date, scale, context))
+  stormOrdersInPlace(orders, context.storm_dates)
   orders.sort(
     (a, b) => a.timeline.placed_at.getTime() - b.timeline.placed_at.getTime(),
   )
@@ -672,8 +858,58 @@ export function planDemoWorld(input: {
     agents,
     orders,
     now_orders: planNowOrders(now, customers, agents),
+    storm_dates: context.storm_dates,
   }
 }
+
+/**
+ * Whether a history slot lies in a finalized Bonus month (`finalized_through`
+ * is the latest one). A finalized month never changes (spec #53 §4), so a
+ * rerun neither replaces nor adds Orders there: facts recorded now would
+ * count in no Bonus month.
+ */
+export const isInFinalizedMonth = (
+  slot: string,
+  finalized_through: string | null,
+) => finalized_through !== null && slot.slice(0, 7) <= finalized_through
+
+/**
+ * Whether a rerun keeps a seeded history Order as it is: in a finalized
+ * Bonus month always; before the window always; inside it when the plan has
+ * its slot and the Order is on plan. Any other Order belongs to an earlier
+ * plan or an interrupted run and is replaced.
+ */
+export function isSeededHistoryKept(input: {
+  slot: string
+  /** Whether this run's plan has the slot. */
+  is_planned: boolean
+  /** Whether its recorded finance moment, placement and acceptance are planned. */
+  is_on_plan: boolean
+  /** The window's first Copenhagen date. */
+  first_day: string
+  finalized_through: string | null
+}) {
+  if (isInFinalizedMonth(input.slot, input.finalized_through)) return true
+  return input.is_planned
+    ? input.is_on_plan
+    : input.slot.slice(0, 10) < input.first_day
+}
+
+/**
+ * Whether the storm month was finalized before it became the window's oldest
+ * month, so its storm was never seeded. The window starts one month before
+ * the latest month due, so a month finalized while it was itself the latest
+ * month due was the window's second month then. That is what the daily job
+ * does on a long-lived database. A rerun keeps a finalized month's Orders, so
+ * such a month never shows a Carried loss; only a fresh database can.
+ */
+export const isFinalizedBeforeTheStorm = (
+  storm_month: string,
+  finalized_at: Date,
+) => latestMonthDueForFinalization(finalized_at) <= storm_month
+
+/** "Now" Orders fall in the lunch and dinner services. */
+const NOT_BREAKFAST = false
 
 /**
  * The present: Open Orders in every stage, an unassigned delivery waiting
@@ -814,7 +1050,7 @@ export function planNowOrders(
     restaurant: planned.restaurant,
     customer: pick(customersOf.get(planned.restaurant)!).key,
     agent: Math.floor(random() * agents.length),
-    basket: basketOf(byKey.get(planned.restaurant)!, random),
+    basket: basketOf(byKey.get(planned.restaurant)!, random, NOT_BREAKFAST),
     timeline: planned.timeline,
     ...(planned.outcome ? { outcome: planned.outcome } : {}),
     ...(planned.note ? { note: planned.note } : {}),

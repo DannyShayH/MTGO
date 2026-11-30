@@ -11,19 +11,31 @@
  * every planned rating up to then was given; and every ended month is closed
  * for every seeded Restaurant, with its service fee accrued and nothing
  * pending when it closed, the month before the window included. Delivered history Orders are carried by their planned
- * agent. It prints what it found and fails on the first kind of mismatch. Neither passwords nor Customer emails are printed.
+ * agent. Every Bonus month already due is finalized (#242), the storm month
+ * with a Carried loss and the month after it with a pool. A storm month the
+ * daily job finalized before its storm was seeded only warns, since a
+ * long-lived database cannot show it; Orders in a
+ * finalized month are not compared with the plan, since a rerun keeps them.
+ * It prints what it found and fails on the first kind of mismatch. Neither
+ * passwords nor Customer emails are printed.
  */
 import type { ExecArgs, MedusaContainer } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
+  MathBN,
   MedusaError,
   Modules,
 } from "@medusajs/framework/utils"
 import {
   asciiOf,
+  isFinalizedBeforeTheStorm,
+  isInFinalizedMonth,
   planDemoWorld,
   type DemoWorldPlan,
 } from "../lib/demo-world/plan"
+import { AGENT_BONUS_MODULE } from "../modules/agent-bonus"
+import type AgentBonusModuleService from "../modules/agent-bonus/service"
+import { latestMonthDueForFinalization } from "../workflows/agent-bonus/calculation"
 import { DEMO_WORLD_RESTAURANTS } from "../lib/demo-world/restaurants"
 import { syntheticSeedAllowed } from "../lib/synthetic-seed-allowed"
 import { FEEDBACK_MODULE } from "../modules/feedback"
@@ -37,7 +49,12 @@ import type DeliveryModuleService from "../modules/delivery/service"
 import { readRestaurantWithMenu } from "../workflows/menu/steps/read-menu"
 import { statementMonths } from "../workflows/restaurant-finance/statement-rules"
 import { copenhagenMonthPeriod } from "../workflows/shared/copenhagen-time"
-import { finishedOrders, OPERATOR, placedOrders } from "./seed-demo-world"
+import {
+  finishedOrders,
+  latestFinalizedBonusMonth,
+  OPERATOR,
+  placedOrders,
+} from "./seed-demo-world"
 
 type Check = {
   container: MedusaContainer
@@ -45,6 +62,8 @@ type Check = {
   domain: string
   now: Date
   fail: (message: string) => void
+  /** Something the demo cannot show that is expected on this database. */
+  warn: (message: string) => void
 }
 
 /** Every Restaurant active, with its staff member and planned dishes. */
@@ -113,16 +132,28 @@ async function checkLogins({ container, plan, domain, fail }: Check) {
 async function checkHistory(check: Check, restaurant_ids: string[]) {
   const { container, plan, fail } = check
   const placed = await placedOrders(container, restaurant_ids)
-  const { finished, unfinished } = await finishedOrders(container, plan, placed)
+  const finalizedThrough = await latestFinalizedBonusMonth(container)
+  const { finished, unfinished } = await finishedOrders(
+    container,
+    plan,
+    placed,
+    finalizedThrough,
+  )
   if (unfinished.length)
     fail(`${unfinished.length} seeded Orders are off their planned history`)
-  const seeded = plan.orders.filter(({ slot }) => finished.has(slot))
+  // A finalized Bonus month keeps the Orders it had, planned or not.
+  const seeded = plan.orders.filter(
+    ({ slot }) =>
+      finished.has(slot) && !isInFinalizedMonth(slot, finalizedThrough),
+  )
   const newest = Math.max(
     ...seeded.map(({ timeline }) => timeline.placed_at.getTime()),
   )
   const missing = plan.orders.filter(
     ({ slot, timeline }) =>
-      !finished.has(slot) && timeline.placed_at.getTime() <= newest,
+      !finished.has(slot) &&
+      !isInFinalizedMonth(slot, finalizedThrough) &&
+      timeline.placed_at.getTime() <= newest,
   )
   if (missing.length) fail(`${missing.length} planned Orders were never seeded`)
 
@@ -151,8 +182,65 @@ async function checkHistory(check: Check, restaurant_ids: string[]) {
   return {
     seeded,
     rated: rated.size,
-    later: plan.orders.length - seeded.length - missing.length,
+    later: plan.orders.filter(
+      ({ slot, timeline }) =>
+        !finished.has(slot) && timeline.placed_at.getTime() > newest,
+    ).length,
   }
+}
+
+/**
+ * Every Bonus month already due is finalized (#242). The storm month (the
+ * window's oldest) finalized with no pool and a Carried loss, and the month
+ * after it with a pool and Bonus awards; a storm month finalized before its
+ * storm was seeded only warns. Each window month is described: its
+ * pool, awards and retained remainder, or its Carried loss. The remainder is
+ * only listed, since rounding can leave it at zero.
+ */
+async function checkBonusMonths({ container, plan, now, fail, warn }: Check) {
+  const due = latestMonthDueForFinalization(now)
+  const months = await container
+    .resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
+    .listBonusMonths(
+      { month: plan.months },
+      {
+        select: [
+          "month",
+          "pool",
+          "carried_loss_out",
+          "total_awarded",
+          "retained_remainder",
+          "finalized_at",
+        ],
+        order: { month: "ASC" },
+      },
+    )
+  if (((await latestFinalizedBonusMonth(container)) ?? "") < due)
+    fail(`Bonus months up to ${due} are due but not finalized`)
+  const [stormMonth, recoveryMonth] = plan.months
+  const stored = new Map(months.map((month) => [month.month, month]))
+  const storm = stored.get(stormMonth)
+  if (storm && (storm.pool !== null || !MathBN.gt(storm.carried_loss_out, 0)))
+    if (isFinalizedBeforeTheStorm(stormMonth, new Date(storm.finalized_at)))
+      warn(
+        `${stormMonth} was finalized before its storm was seeded, so it shows no Carried loss; reseed a fresh database to show one`,
+      )
+    else
+      fail(
+        `${stormMonth} was finalized as the storm month without a Carried loss`,
+      )
+  const recovery = stored.get(recoveryMonth)
+  if (
+    recovery &&
+    (recovery.pool === null || !MathBN.gt(recovery.total_awarded, 0))
+  )
+    fail(`${recoveryMonth} was finalized without a pool and Bonus awards`)
+  return months.map(
+    ({ month, pool, carried_loss_out, total_awarded, retained_remainder }) =>
+      pool === null
+        ? `${month} Carried loss DKK ${Number(carried_loss_out).toFixed(2)}`
+        : `${month} pool DKK ${Number(pool).toFixed(2)}, awarded DKK ${Number(total_awarded).toFixed(2)}, retained DKK ${Number(retained_remainder).toFixed(2)}`,
+  )
 }
 
 /** Delivered history Orders whose delivery another agent carried. */
@@ -256,6 +344,7 @@ export default async function checkDemoWorld({ container }: ExecArgs) {
     )
   const now = new Date()
   const failures: string[] = []
+  const warnings: string[] = []
   const check: Check = {
     container,
     domain,
@@ -266,11 +355,13 @@ export default async function checkDemoWorld({ container }: ExecArgs) {
       scale: Number(process.env.DEMO_WORLD_SCALE ?? "1"),
     }),
     fail: (message) => failures.push(message),
+    warn: (message) => warnings.push(message),
   }
   const ids = [...(await checkRestaurants(check)).values()]
   await checkLogins(check)
   const history = await checkHistory(check, ids)
   const months = await checkMonths(check, ids)
+  const bonus = await checkBonusMonths(check)
   const { seeded } = history
   const unfulfilled = seeded.filter(({ outcome }) => outcome !== "delivered")
   const share = (unfulfilled.length / Math.max(seeded.length, 1)) * 100
@@ -281,6 +372,8 @@ export default async function checkDemoWorld({ container }: ExecArgs) {
         `Demo world check: ${ids.length} of ${DEMO_WORLD_RESTAURANTS.length} Restaurants, ${check.plan.customers.length} Customers, ${check.plan.agents.length} agents.`,
         `  ${seeded.length} history Orders on plan (${share.toFixed(1)}% unfulfilled), ${history.rated} rated; ${history.later} planned since the last run.`,
         `  Closed months: ${months.closed} of ${months.expected} (${months.ended.join(", ") || "none ended"}).`,
+        `  Finalized Bonus months: ${bonus.join(", ") || "none"}.`,
+        ...warnings.map((warning) => `WARNING: ${warning}`),
         failures.length
           ? `FAILED:\n  ${failures.join("\n  ")}`
           : "OK: the database matches the plan.",

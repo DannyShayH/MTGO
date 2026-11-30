@@ -520,6 +520,14 @@ workflows, with Feedback, statements and a fresh "now". The plan and its
 rules are in `apps/backend/src/lib/demo-world/`; the seed is
 `apps/backend/src/scripts/seed-demo-world.ts`.
 
+The window starts one month before the latest month due for Bonus
+finalization, so from the 1st to the 7th it covers four months. A storm in its
+oldest month leaves a Carried loss. When the history is complete, the seed
+finalizes the due Bonus months, so the agent bonus journeys (#242) are ready
+at once. A rerun never changes or adds Orders in a finalized Bonus month. See
+[Demonstrating agent bonuses](/MTGO/product/agent-bonuses-demo/) for the
+journey and for when a Carried loss can still appear.
+
 **Agreement with the staging administrator.** The seed reaches the staging
 database only through this administrator subcommand, which runs it in the
 current release's backend image. Nobody receives a database password or a

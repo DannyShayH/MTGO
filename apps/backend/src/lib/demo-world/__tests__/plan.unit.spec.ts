@@ -1,7 +1,15 @@
-import { copenhagenParts } from "../../../workflows/shared/copenhagen-time"
+import { MathBN } from "@medusajs/framework/utils"
+import { marginalCommission } from "../../../workflows/restaurant-finance/calculation"
+import { COMMON_MVP_TERMS_V1 } from "../../../workflows/restaurants/commercial-terms"
+import {
+  copenhagenMonthOf,
+  copenhagenParts,
+} from "../../../workflows/shared/copenhagen-time"
 import { STREETS } from "../people"
 import {
   DEMO_WORLD_CUSTOMER_COUNT,
+  isFinalizedBeforeTheStorm,
+  isSeededHistoryKept,
   lastMomentOf,
   NOW_SLOT_PREFIX,
   planDemoWorld,
@@ -10,6 +18,13 @@ import {
   type DemoWorldOrder,
 } from "../plan"
 import { DEMO_WORLD_RESTAURANTS, PAUSED_RESTAURANT_KEY } from "../restaurants"
+
+/** The common terms' commission tiers, as the finance rules take them. */
+const COMMISSION_TIERS = COMMON_MVP_TERMS_V1.commission_tiers.map((tier) => ({
+  from_amount: String(tier.from_amount),
+  to_amount: tier.to_amount === null ? null : String(tier.to_amount),
+  rate_percent: String(tier.rate_percent),
+}))
 
 const MINUTE = 60 * 1000
 const DOMAIN = "corral.dk"
@@ -83,7 +98,9 @@ describe("demo world plan (#258)", () => {
       (hour) => (hour >= 11 && hour < 14) || (hour >= 17 && hour < 21),
     )
     expect(peak.length / hours.length).toBeGreaterThan(0.75)
-    const night = hours.filter((hour) => hour < 10 || hour >= 23)
+    // Breakfast from 06:00 and a late kitchen bring the early and late
+    // pickups agent bonuses reward (#242); nothing comes in the night.
+    const night = hours.filter((hour) => hour < 6)
     expect(night).toHaveLength(0)
   })
 
@@ -459,4 +476,261 @@ describe("An earlier run's delivered now Order", () => {
       timeline.handed_over_at!.getTime(),
     )
   })
+})
+
+describe("demo world bonus months (#242)", () => {
+  // The 8th at 00:00 Copenhagen time (UTC+1 in December) makes the previous
+  // month due, so the window shrinks back to three months then.
+  it.each([
+    {
+      now: "2026-12-07T22:59:59Z",
+      months: ["2026-09", "2026-10", "2026-11", "2026-12"],
+      reason:
+        "BVA: the 7th at 23:59: November is not due yet, October is the latest due, so the window starts in September",
+    },
+    {
+      now: "2026-12-07T23:00:00Z",
+      months: ["2026-10", "2026-11", "2026-12"],
+      reason: "BVA: the 8th at 00:00: November is due, the usual three months",
+    },
+    {
+      now: "2026-11-28T15:00:00Z",
+      months: ["2026-09", "2026-10", "2026-11"],
+      reason: "EP: late in the month: the usual three months",
+    },
+  ])(
+    "starts the window a month before the latest month due ($reason)",
+    ({ now, months }) => {
+      expect(
+        planDemoWorld({ now: new Date(now), email_domain: DOMAIN, scale: 0.1 })
+          .months,
+      ).toEqual(months)
+    },
+  )
+
+  // The funding is worked out here from the finance rules and the menu
+  // prices, not with the plan's own helpers, so the test checks the plan
+  // against the spec (§8.2).
+  const priceOf = new Map(
+    DEMO_WORLD_RESTAURANTS.map(({ key, menu }) => [
+      key,
+      new Map(
+        menu
+          .flatMap(({ dishes }) => dishes)
+          .map((dish) => [dish.key, dish.price]),
+      ),
+    ]),
+  )
+  /** Food value excluding VAT (25%), as finance books it. */
+  const foodOf = (order: DemoWorldOrder) =>
+    MathBN.div(
+      MathBN.sum(
+        ...order.basket.map(({ dish, quantity }) =>
+          MathBN.mult(priceOf.get(order.restaurant)!.get(dish)!, quantity),
+        ),
+      ),
+      1.25,
+    )
+  /** Commission less MTOGO-funded food credits, by Copenhagen month. */
+  const fundingOf = (orders: DemoWorldOrder[]) => {
+    const funding = new Map<string, number>()
+    for (const order of orders) {
+      const at = order.timeline.handed_over_at ?? order.timeline.cancelled_at!
+      const month = copenhagenMonthOf(at)
+      let amount = MathBN.convert(0)
+      if (order.outcome === "delivered")
+        amount = MathBN.convert(
+          marginalCommission(foodOf(order).toString(), COMMISSION_TIERS),
+        )
+      // Prepared food cancelled after acceptance is credited in full.
+      if (
+        order.outcome === "unassigned_timeout" ||
+        order.outcome === "operator_cancelled"
+      )
+        amount = MathBN.mult(foodOf(order), -1)
+      funding.set(month, MathBN.add(funding.get(month) ?? 0, amount).toNumber())
+    }
+    return funding
+  }
+
+  it("has a three-day storm in the oldest month whose food credits outweigh its commission, earned back the next month", () => {
+    expect(plan.storm_dates).toEqual(["2026-09-17", "2026-09-18", "2026-09-19"])
+    const stormed = plan.orders.filter((order) =>
+      plan.storm_dates.includes(dateOf(order)),
+    )
+    const unassigned = stormed.filter(
+      ({ outcome }) => outcome === "unassigned_timeout",
+    )
+    expect(unassigned.length / stormed.length).toBeGreaterThan(0.15)
+    expect(unassigned.length / stormed.length).toBeLessThan(0.9)
+
+    const funding = fundingOf(plan.orders)
+    const carriedLoss = -funding.get("2026-09")!
+    // A Carried loss, but small enough that October still has a pool.
+    expect(carriedLoss).toBeGreaterThan(1000)
+    expect(funding.get("2026-10")! - carriedLoss).toBeGreaterThan(1000)
+    // Away from the storm, every month funds a pool on its own.
+    expect(funding.get("2026-10")!).toBeGreaterThan(0)
+    expect(funding.get("2026-11")!).toBeGreaterThan(0)
+  })
+
+  it("gives the finalized month's deliveries early, late and normal pickups, every kind of agent rating and agents with different volumes", () => {
+    const delivered = plan.orders.filter(
+      (order) =>
+        order.outcome === "delivered" &&
+        copenhagenMonthOf(order.timeline.handed_over_at!) === "2026-10",
+    )
+    const hourOf = (order: DemoWorldOrder) =>
+      copenhagenParts(order.timeline.picked_up_at!).hour
+    const early = delivered.filter(
+      (order) => hourOf(order) >= 6 && hourOf(order) < 9,
+    )
+    const late = delivered.filter((order) => hourOf(order) >= 21)
+    expect(early.length).toBeGreaterThanOrEqual(10)
+    expect(late.length).toBeGreaterThanOrEqual(10)
+    expect(early.length + late.length).toBeLessThan(delivered.length * 0.15)
+
+    const ratings = delivered.map((order) => order.rating?.agent_rating)
+    expect(
+      ratings.filter((rating) => rating && rating >= 4).length,
+    ).toBeGreaterThan(100)
+    expect(
+      ratings.filter((rating) => rating && rating < 4).length,
+    ).toBeGreaterThan(20)
+    expect(ratings.filter((rating) => !rating).length).toBeGreaterThan(100)
+
+    const volumes = new Map<number, number>()
+    for (const { agent } of delivered)
+      volumes.set(agent, (volumes.get(agent) ?? 0) + 1)
+    expect(volumes.size).toBe(plan.agents.length)
+    expect(Math.max(...volumes.values())).toBeGreaterThan(
+      2 * Math.min(...volumes.values()),
+    )
+  })
+
+  // October is finalized; the window starts on 1 October. Decision table:
+  // R1 finalized month → kept; R2 open, planned, on plan → kept; R3 open,
+  // planned, off plan → replaced; R4 open, not planned, before the window →
+  // kept; R5 open, not planned, inside the window → replaced.
+  it.each([
+    {
+      slot: "2026-10-17:scarpetta:03",
+      is_planned: true,
+      is_on_plan: false,
+      finalized_through: "2026-10",
+      kept: true,
+      reason: "DT R1: finalized month, off plan: kept as it is",
+    },
+    {
+      slot: "2026-10-17:scarpetta:09",
+      is_planned: false,
+      is_on_plan: false,
+      finalized_through: "2026-10",
+      kept: true,
+      reason: "DT R1: finalized month, no longer planned: kept as it is",
+    },
+    {
+      slot: "2026-10-31:scarpetta:03",
+      is_planned: true,
+      is_on_plan: false,
+      finalized_through: "2026-10",
+      kept: true,
+      reason: "DT R1, BVA: last day of the finalized month, off plan: kept",
+    },
+    {
+      slot: "2026-11-01:scarpetta:03",
+      is_planned: true,
+      is_on_plan: false,
+      finalized_through: "2026-10",
+      kept: false,
+      reason:
+        "DT R3, BVA: first day after the finalized month, off plan: replaced",
+    },
+    {
+      slot: "2026-11-02:scarpetta:03",
+      is_planned: true,
+      is_on_plan: true,
+      finalized_through: "2026-10",
+      kept: true,
+      reason: "DT R2: open month, on plan: kept",
+    },
+    {
+      slot: "2026-11-02:scarpetta:03",
+      is_planned: true,
+      is_on_plan: false,
+      finalized_through: "2026-10",
+      kept: false,
+      reason: "DT R3: open month, off plan: replaced",
+    },
+    {
+      slot: "2026-11-02:scarpetta:09",
+      is_planned: false,
+      is_on_plan: false,
+      finalized_through: "2026-10",
+      kept: false,
+      reason: "DT R5: open month, no longer planned: replaced",
+    },
+    {
+      slot: "2026-09-30:scarpetta:01",
+      is_planned: false,
+      is_on_plan: false,
+      finalized_through: null,
+      kept: true,
+      reason: "DT R4, BVA: the day before the window: kept as it is",
+    },
+    {
+      slot: "2026-10-01:scarpetta:01",
+      is_planned: false,
+      is_on_plan: false,
+      finalized_through: null,
+      kept: false,
+      reason: "DT R5, BVA: the window's first day, no longer planned: replaced",
+    },
+    {
+      slot: "2026-10-17:scarpetta:03",
+      is_planned: true,
+      is_on_plan: false,
+      finalized_through: null,
+      kept: false,
+      reason: "DT R3: nothing finalized, off plan: replaced",
+    },
+  ])("a rerun keeps a seeded Order: $reason", ({ kept, ...input }) => {
+    expect(isSeededHistoryKept({ ...input, first_day: "2026-10-01" })).toBe(
+      kept,
+    )
+  })
+
+  // September becomes the window's oldest month at 00:00 Copenhagen time on
+  // 8 November (UTC+1), when October falls due.
+  it.each([
+    {
+      finalized_at: "2026-10-08T00:05:00Z",
+      before: true,
+      reason:
+        "EP: the daily job on 8 October, while September was the second month",
+    },
+    {
+      finalized_at: "2026-11-07T22:59:59Z",
+      before: true,
+      reason: "BVA: 7 November at 23:59:59, September still the latest due",
+    },
+    {
+      finalized_at: "2026-11-07T23:00:00Z",
+      before: false,
+      reason: "BVA: 8 November at 00:00, September the oldest month",
+    },
+    {
+      finalized_at: "2026-11-30T13:37:00Z",
+      before: false,
+      reason:
+        "EP: a fresh seed late in November finalizes it as the storm month",
+    },
+  ])(
+    "tells whether the storm month was finalized before the storm ($reason)",
+    ({ finalized_at, before }) => {
+      expect(isFinalizedBeforeTheStorm("2026-09", new Date(finalized_at))).toBe(
+        before,
+      )
+    },
+  )
 })

@@ -37,6 +37,13 @@
  * deliveries onto believable ready, pickup and handover times, so they do
  * not show as hours of processing and transit time.
  *
+ * For agent bonuses (#242) the window starts a month before the latest month
+ * due for finalization (four months from the 1st to the 7th), and a storm in
+ * its oldest month leaves a Carried loss. Once the history is complete the
+ * seed finalizes the due Bonus months, as the daily job would. A finalized
+ * month never changes, so a rerun keeps its Orders as they are and adds
+ * none there.
+ *
  * DEMO_WORLD_SCALE (default 1) multiplies every Restaurant's daily volume,
  * and DEMO_WORLD_MAX_ORDERS stops after that many new history Orders, for a
  * timed trial run. The seed sends no email and prints neither the password
@@ -54,6 +61,8 @@ import { placeDemoPaidOrder, type DemoDish } from "../lib/demo-paid-order"
 import {
   asciiOf,
   DEMO_WORLD_KEY,
+  isInFinalizedMonth,
+  isSeededHistoryKept,
   NOW_SLOT_PREFIX,
   planDemoWorld,
   planNowOrders,
@@ -77,6 +86,8 @@ import {
 import { ensureDemoLogin } from "../lib/demo-world/login"
 import { qualifyingMoment } from "../lib/statement-population-plan"
 import { syntheticSeedAllowed } from "../lib/synthetic-seed-allowed"
+import { AGENT_BONUS_MODULE } from "../modules/agent-bonus"
+import type AgentBonusModuleService from "../modules/agent-bonus/service"
 import { DELIVERY_MODULE } from "../modules/delivery"
 import type DeliveryModuleService from "../modules/delivery/service"
 import { FEEDBACK_MODULE } from "../modules/feedback"
@@ -89,6 +100,7 @@ import { RESTAURANT_MODULE } from "../modules/restaurant"
 import type RestaurantModuleService from "../modules/restaurant/service"
 import { RESTAURANT_FINANCE_MODULE } from "../modules/restaurant-finance"
 import type RestaurantFinanceModuleService from "../modules/restaurant-finance/service"
+import { finalizeAgentBonusesWorkflow } from "../workflows/agent-bonus/finalize"
 import { claimDeliveryWorkflow } from "../workflows/delivery/assignment"
 import { recoverDeliveryAttentionWorkflow } from "../workflows/delivery/attention"
 import {
@@ -657,16 +669,29 @@ export async function placedOrders(
   return placed
 }
 
+/** The latest finalized Bonus month, or null before the first (#242). */
+export async function latestFinalizedBonusMonth(container: MedusaContainer) {
+  const [latest] = await container
+    .resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
+    .listBonusMonths(
+      {},
+      { select: ["month"], order: { month: "DESC" }, take: 1 },
+    )
+  return latest?.month ?? null
+}
+
 /**
  * History Orders already finished: their finance receipt records their
  * planned moment, the last step of seeding one, and their placement and
- * acceptance are the planned ones. Any other seeded history
+ * acceptance are the planned ones. Orders in a finalized Bonus month are
+ * kept as they are (`isSeededHistoryKept`). Any other seeded history
  * Order was left by an interrupted run; "now" Orders are never discarded.
  */
 export async function finishedOrders(
   container: MedusaContainer,
   plan: DemoWorldPlan,
   placed: Placed[],
+  finalized_through: string | null,
 ) {
   const history = placed.filter(({ slot }) => !slot.startsWith(NOW_SLOT_PREFIX))
   const recorded = await receiptMoments(
@@ -681,12 +706,16 @@ export async function finishedOrders(
     const planned = bySlot.get(order.slot)
     const isKept =
       !finished.has(order.slot) &&
-      (planned
-        ? recorded.get(order.order_id) ===
-            qualifyingMoment(planned).getTime() && isOnPlan(order, planned)
-        : // A day before the window is kept as it is; inside the window, a
-          // slot the plan does not have belongs to an earlier plan.
-          order.slot.slice(0, 10) < firstDay)
+      isSeededHistoryKept({
+        slot: order.slot,
+        is_planned: Boolean(planned),
+        is_on_plan: planned
+          ? recorded.get(order.order_id) ===
+              qualifyingMoment(planned).getTime() && isOnPlan(order, planned)
+          : false,
+        first_day: firstDay,
+        finalized_through,
+      })
     if (isKept) finished.add(order.slot)
     else unfinished.push(order.order_id)
   }
@@ -1089,6 +1118,65 @@ async function finalizeRestaurants(context: Context) {
 }
 
 /**
+ * Once the history is complete, finalizes every Bonus month already due, as
+ * the daily job would (#242), so the carried-loss month and the month that
+ * earns it back are final at once. Returns the lines naming what to show:
+ * the agent with the largest award in the latest finalized month signs in to
+ * see it explained per delivery next to the provisional month.
+ */
+async function finalizeBonusMonths(context: Context) {
+  const { container, plan } = context
+  const { result } = await finalizeAgentBonusesWorkflow(container).run({
+    input: { now: new Date() },
+  })
+  const bonuses = container.resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
+  const months = await bonuses.listBonusMonths(
+    { month: plan.months },
+    {
+      select: ["month", "pool", "carried_loss_out", "total_awarded"],
+      order: { month: "ASC" },
+    },
+  )
+  if (!months.length) return []
+  const latest = months.at(-1)!
+  const awards = await bonuses.listBonusAwards(
+    { month: latest.month },
+    { select: ["agent_id", "amount", "delivery_count"] },
+  )
+  // The largest award whose deliveries show the early or late multiplier,
+  // so the per-delivery explanation shows every kind of multiplier.
+  const timed = new Set(
+    (
+      await bonuses.listBonusDeliveries(
+        { month: latest.month, time_bonus: true },
+        { select: ["agent_id"], take: null },
+      )
+    ).map(({ agent_id }) => agent_id),
+  )
+  awards.sort(
+    (a, b) =>
+      Number(timed.has(b.agent_id)) - Number(timed.has(a.agent_id)) ||
+      Number(b.amount) - Number(a.amount),
+  )
+  const [top] = awards
+  const agent = top && plan.agents[context.agents.indexOf(top.agent_id)]
+  const dkk = (value: unknown) => `DKK ${Number(value ?? 0).toFixed(2)}`
+  return [
+    `Agent bonuses (MTOGO_FF_AGENT_BONUS=true): finalized ${result.finalized.filter(({ outcome }) => outcome === "finalized").length} months this run.`,
+    ...months.map((month) =>
+      month.pool === null
+        ? `  ${month.month}: no pool, Carried loss ${dkk(month.carried_loss_out)} (the storm of ${plan.storm_dates[0]} to ${plan.storm_dates.at(-1)})`
+        : `  ${month.month}: pool ${dkk(month.pool)}, awarded ${dkk(month.total_awarded)}`,
+    ),
+    ...(agent
+      ? [
+          `  Delivery agent to sign in as, ${latest.month} award ${dkk(top.amount)} for ${top.delivery_count} deliveries${timed.has(top.agent_id) ? ", early or late pickups among them" : ""}: ${agent.name} (find the email under Delivery agents in the Admin)`,
+        ]
+      : []),
+  ]
+}
+
+/**
  * Delivers the "now" Orders of earlier runs whose agent still holds them, so
  * their agents are free again. An agent carries one delivery at a time, so
  * otherwise every rerun takes a few more agents out of the history and the
@@ -1304,14 +1392,37 @@ export default async function seedDemoWorld({ container }: ExecArgs) {
       `Demo world: moved ${settled} delivered "now" Orders of earlier runs onto believable handover times`,
     )
   context.busy = await busyAgents(container, context.agents)
-  const { finished, unfinished } = await finishedOrders(container, plan, placed)
+  const finalizedThrough = await latestFinalizedBonusMonth(container)
+  if (finalizedThrough)
+    logger.info(
+      `Demo world: Bonus months up to ${finalizedThrough} are finalized; their Orders stay as they are`,
+    )
+  const [stormMonth] = await container
+    .resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
+    .listBonusMonths(
+      { month: plan.months[0] },
+      { select: ["carried_loss_out"] },
+    )
+  if (stormMonth && !Number(stormMonth.carried_loss_out))
+    logger.info(
+      `Demo world: ${plan.months[0]} was finalized before the storm was seeded, so it shows no Carried loss. Seed a database whose window is not finalized yet to show one.`,
+    )
+  const { finished, unfinished } = await finishedOrders(
+    container,
+    plan,
+    placed,
+    finalizedThrough,
+  )
   if (unfinished.length) {
     logger.info(
       `Demo world: discarding ${unfinished.length} unfinished Orders of an interrupted run`,
     )
     await discardOrders(container, unfinished)
   }
-  const missing = plan.orders.filter(({ slot }) => !finished.has(slot))
+  const missing = plan.orders.filter(
+    ({ slot }) =>
+      !finished.has(slot) && !isInFinalizedMonth(slot, finalizedThrough),
+  )
   const batch = missing.slice(0, options.max)
   logger.info(
     `Demo world: ${plan.orders.length} history Orders planned, ${finished.size} already seeded, creating ${batch.length}`,
@@ -1344,8 +1455,11 @@ export default async function seedDemoWorld({ container }: ExecArgs) {
     }),
   )
   const complete = batch.length === missing.length
-  if (complete) await finalizeRestaurants(context)
-  else
+  let bonus: string[] = []
+  if (complete) {
+    await finalizeRestaurants(context)
+    bonus = await finalizeBonusMonths(context)
+  } else
     logger.info(
       `Demo world: stopped after ${batch.length} Orders (DEMO_WORLD_MAX_ORDERS); run again to continue. Months close once the history is complete.`,
     )
@@ -1388,6 +1502,7 @@ export default async function seedDemoWorld({ container }: ExecArgs) {
       "  Customers: any seeded Customer; find one under Customers in the Admin.",
       `Now at ${scarpetta.plan.name}: ${order("awaiting_acceptance")} awaits acceptance, ${order("ready_unassigned_waiting")} is ready with no agent for over ten minutes, ${order("pending_refund")} has a pending Full refund.`,
       `Failed Full refund: ${order("failed_refund")}. Reported delivery problem: ${order("reported_problem")}.`,
+      ...bonus,
       describeDemoCovers(covers),
       describeDemoDishPhotos(dishPhotos),
     ].join("\n"),
