@@ -28,6 +28,10 @@ export const POPULATION_OPERATOR = {
 export const populationStaffEmail = (restaurant: { slug: string }) =>
   `${restaurant.slug}-staff@example.test`
 
+/** The sign-in of the plan's Delivery agent at `index` (zero-based). */
+export const populationAgentEmail = (index: number) =>
+  `population-agent-${index + 1}@example.test`
+
 const MINUTE = 60 * 1000
 
 type Bilingual = { da: string; en: string }
@@ -534,7 +538,8 @@ const FLOORS = [
   "3. mf.",
   "4. tv.",
 ]
-const AGENT_NAMES = [
+/** The population's Delivery agents, in plan order. */
+export const POPULATION_AGENT_NAMES = [
   "Mikkel Thomsen",
   "Sara Lindberg",
   "Yusuf Demir",
@@ -829,7 +834,7 @@ export function planStatementPopulation(input: {
     return {
       restaurant: POPULATION_RESTAURANTS[restaurant].key,
       customer,
-      agent: between(0, AGENT_NAMES.length - 1),
+      agent: between(0, POPULATION_AGENT_NAMES.length - 1),
       outcome,
       basket: basketOf(menu, random, between),
       timeline,
@@ -858,7 +863,7 @@ export function planStatementPopulation(input: {
     anchor_month,
     months,
     restaurants,
-    agents: AGENT_NAMES,
+    agents: POPULATION_AGENT_NAMES,
     customers,
     orders,
   }

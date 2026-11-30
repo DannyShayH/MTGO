@@ -31,6 +31,7 @@ import {
   MedusaError,
   Modules,
 } from "@medusajs/framework/utils"
+import { summarizeReads } from "../lib/read-timing"
 import { RESTAURANT_MODULE } from "../modules/restaurant"
 import type RestaurantModuleService from "../modules/restaurant/service"
 
@@ -39,9 +40,6 @@ const TARGET_MS = 2000
 
 type Read = "partner: own Restaurant" | "admin: one Restaurant" | "admin: all"
 type Timed = { read: Read; status: number; ms: number }
-
-const percentile = (sorted: number[], share: number) =>
-  sorted[Math.min(sorted.length - 1, Math.ceil(share * sorted.length) - 1)]
 
 /** One authorized staff member per Restaurant that has one. */
 async function staffedRestaurants(container: MedusaContainer) {
@@ -119,26 +117,12 @@ export default async function checkOperationsPerformance({
         )
       ).flat(),
     )
-  const summarize = (rows: Timed[]) => {
-    const sorted = rows.map(({ ms }) => ms).sort((a, b) => a - b)
-    const within = rows.filter(
-      ({ ms, status }) => status === 200 && ms <= TARGET_MS,
-    ).length
-    return {
-      requests: rows.length,
-      failed: rows.filter(({ status }) => status !== 200).length,
-      within_2s: `${((100 * within) / rows.length).toFixed(1)}%`,
-      p50_ms: Math.round(percentile(sorted, 0.5)),
-      p95_ms: Math.round(percentile(sorted, 0.95)),
-      max_ms: Math.round(sorted.at(-1)!),
-    }
-  }
   const reads: Read[] = [
     "partner: own Restaurant",
     "admin: one Restaurant",
     "admin: all",
   ]
-  const overall = summarize(timings)
+  const overall = summarizeReads(timings, TARGET_MS)
 
   const count = async (
     list: (
@@ -164,12 +148,15 @@ export default async function checkOperationsPerformance({
     timing: {
       workload: `${JOURNEYS} simultaneous journeys x ${rounds} rounds, 3 reads each (staff: own Restaurant; operator: the same Restaurant, all Restaurants), rotating over ${restaurants.length} Restaurants with authorized staff, after one unmeasured warm-up journey`,
       target: "95% within 2000 ms",
-      met: overall.failed === 0 && Number.parseFloat(overall.within_2s) >= 95,
+      met: overall.met,
       overall,
       by_read: Object.fromEntries(
         reads.map((read) => [
           read,
-          summarize(timings.filter((row) => row.read === read)),
+          summarizeReads(
+            timings.filter((row) => row.read === read),
+            TARGET_MS,
+          ),
         ]),
       ),
     },

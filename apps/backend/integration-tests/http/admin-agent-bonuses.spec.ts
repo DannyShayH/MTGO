@@ -384,6 +384,67 @@ medusaIntegrationTestRunner({
       })
     })
 
+    it("gives simultaneous readers of a provisional month the figures a read alone gives, and keeps no result after it is calculated", async () => {
+      const month = MONTH
+      const rated = await agentFor()
+      const other = await agentFor()
+      await rate(await handOver(rated), rated, 5)
+      await handOver(other)
+      // Commission DKK 500.00: pool 100.
+      await recordFact(month, { kind: "delivered_order", commission: "490.88" })
+      setFlag(true)
+      const withoutTime = ({
+        calculated_at,
+        ...figures
+      }: Record<string, unknown>) => figures
+
+      // Twenty simultaneous journeys share the month's calculation (#243).
+      const journeys = await Promise.all(
+        Array.from({ length: 20 }, (_, index) =>
+          Promise.all([
+            get("/admin/agent-bonuses"),
+            get(`/admin/agent-bonuses/${month}`),
+            get(
+              "/partner/delivery-agent/bonus",
+              (index % 2 ? other : rated).headers,
+            ),
+          ]),
+        ),
+      )
+      const alone = await Promise.all([
+        get("/admin/agent-bonuses"),
+        get(`/admin/agent-bonuses/${month}`),
+        get("/partner/delivery-agent/bonus", rated.headers),
+        get("/partner/delivery-agent/bonus", other.headers),
+      ])
+
+      for (const [index, [list, detail, estimate]] of journeys.entries()) {
+        expect([list.status, detail.status, estimate.status]).toEqual([
+          200, 200, 200,
+        ])
+        expect(withoutTime(list.data.months[0])).toEqual(
+          withoutTime(alone[0].data.months[0]),
+        )
+        expect({
+          ...detail.data,
+          month: withoutTime(detail.data.month),
+        }).toEqual({
+          ...alone[1].data,
+          month: withoutTime(alone[1].data.month),
+        })
+        expect(withoutTime(estimate.data)).toEqual(
+          withoutTime(alone[index % 2 ? 3 : 2].data),
+        )
+      }
+      expect(alone[1].data.month).toMatchObject({ pool: "100" })
+
+      // A fact recorded after those reads counts in the next one at once.
+      await recordFact(month, { kind: "delivered_order", commission: "500" })
+      expect(
+        (await get(`/admin/agent-bonuses/${month}`)).data.month,
+      ).toMatchObject({ commission: "1000", pool: "200" })
+    })
+
     it("shows every month from the first bonus month as provisional before any is finalized, agents with equal points by name", async () => {
       const month = MONTH
       const previous = "2026-02"

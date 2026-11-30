@@ -48,6 +48,7 @@ import {
   POPULATION_AREAS,
   POPULATION_KEY,
   POPULATION_OPERATOR,
+  populationAgentEmail,
   populationStaffEmail,
   POPULATION_RESTAURANTS,
   qualifyingMoment,
@@ -298,7 +299,7 @@ async function populationAgents(container: MedusaContainer, names: string[]) {
   const delivery = container.resolve<DeliveryModuleService>(DELIVERY_MODULE)
   const ids: string[] = []
   for (const [index, name] of names.entries()) {
-    const email = `population-agent-${index + 1}@example.test`
+    const email = populationAgentEmail(index)
     const [existing] = await delivery.listDeliveryAgents({ email }, { take: 1 })
     const agent =
       existing ??

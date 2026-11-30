@@ -21,7 +21,7 @@ import {
 } from "../shared/copenhagen-time"
 import { calculateBonusAwards, monthsFrom } from "./calculation"
 import { readBonusEvidenceWarning } from "./evidence-warning"
-import { readBonusMonthFacts, readPreviousBonusMonth } from "./month-facts"
+import { readProvisionalBonusMonthFacts } from "./month-facts"
 
 /**
  * One Bonus month as operators inspect it (spec #53 §6): its status and the
@@ -108,9 +108,10 @@ async function provisionalMonth(
   month: string,
   now: Date,
 ) {
-  const { deliveries, funding } = await readBonusMonthFacts(container, month, {
-    previous: await readPreviousBonusMonth(container, month),
-  })
+  const { deliveries, funding } = await readProvisionalBonusMonthFacts(
+    container,
+    month,
+  )
   const sharing = calculateBonusAwards(
     funding.pool,
     deliveries.flatMap(({ delivery, calculation }) =>

@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { createCalculationSharing } from "../../lib/shared-calculation"
 import { AGENT_BONUS_MODULE } from "../../modules/agent-bonus"
 import type AgentBonusModuleService from "../../modules/agent-bonus/service"
 import { financialBasisView } from "../order-operations/financial-basis"
@@ -191,4 +192,29 @@ export async function readBonusMonthFacts(
     previous?.carried_loss_out ?? "0",
   )
   return { deliveries: scored, funding }
+}
+
+/** A month's scored deliveries and funding, as `readBonusMonthFacts` gives them. */
+type BonusMonthFacts = Awaited<ReturnType<typeof readBonusMonthFacts>>
+
+const shareProvisionalFacts = createCalculationSharing<BonusMonthFacts>()
+
+/**
+ * A month not yet finalized, from every fact recorded so far and the stored
+ * month before it, as the agent's estimate and the Admin page calculate it
+ * when read. Readers of the same month at about the same time share one
+ * calculation that starts after each of them asked (#243), so twenty
+ * simultaneous journeys calculate a month about twice instead of twenty
+ * times, and every reader still sees all it would have seen alone. Nothing
+ * is stored.
+ */
+export function readProvisionalBonusMonthFacts(
+  container: MedusaContainer,
+  month: string,
+) {
+  return shareProvisionalFacts(month, async () =>
+    readBonusMonthFacts(container, month, {
+      previous: await readPreviousBonusMonth(container, month),
+    }),
+  )
 }

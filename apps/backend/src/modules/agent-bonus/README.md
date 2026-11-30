@@ -146,6 +146,16 @@ the [API routes](../../api/README.md)): a finalized month exactly as stored,
 with its awards, and the months not yet finalized calculated when read, with
 the same rules as the agent's estimate. Nothing there writes.
 
+Both reads calculate a month not yet finalized through
+`readProvisionalBonusMonthFacts`. Readers of the same month at about the same
+time share one calculation, which starts after each of them asked, so each
+still sees every fact recorded before its request. Nothing is kept once the
+calculation finishes (#243). On the 100-Customer, 500-Order baseline, every
+read completed within two seconds under twenty simultaneous journeys, and one
+job run finalized each month in about 0.2 seconds. See
+[Agent bonus performance](/MTGO/quality/agent-bonus-performance/), measured
+with `src/scripts/check-bonus-population.ts`.
+
 The demo world seed (#242) finalizes a storm month with a Carried loss and the
 month that earns it back, next to the provisional month; see
 [Demonstrating agent bonuses](/MTGO/product/agent-bonuses-demo/).

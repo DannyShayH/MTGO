@@ -23,8 +23,7 @@ import {
 } from "./calculation"
 import {
   DELIVERY_FIELDS,
-  readBonusMonthFacts,
-  readPreviousBonusMonth,
+  readProvisionalBonusMonthFacts,
   scoreDeliveries,
   type DeliveryFacts,
 } from "./month-facts"
@@ -214,15 +213,12 @@ const readAgentBonusStep = createStep(
     const month = copenhagenMonthOf(now)
     // Every agent's delivered work this month: the estimate shares the pool
     // by all points so far, but only the caller's own figures leave here.
+    // Once last month is finalized, its Carried loss and the facts recorded
+    // since its cut-off count here. Until its 8th they still count there.
     const {
       deliveries: scoredDeliveries,
       funding: { pool },
-    } = await readBonusMonthFacts(container, month, {
-      // Once last month is finalized, its Carried loss and the facts
-      // recorded since its cut-off count here. Until its 8th they still
-      // count there.
-      previous: await readPreviousBonusMonth(container, month),
-    })
+    } = await readProvisionalBonusMonthFacts(container, month)
     const sumDeliveryPoints = (rows: typeof scoredDeliveries) =>
       sumPoints(rows.flatMap(({ calculation }) => calculation?.points ?? []))
     const allPoints = sumDeliveryPoints(scoredDeliveries)

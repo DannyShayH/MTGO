@@ -32,6 +32,7 @@ import {
   MedusaError,
   Modules,
 } from "@medusajs/framework/utils"
+import { summarizeReads } from "../lib/read-timing"
 import {
   expectedStatementManifest,
   type ExpectedStatement,
@@ -210,9 +211,6 @@ function reconcile(
   return problems
 }
 
-const percentile = (sorted: number[], share: number) =>
-  sorted[Math.min(sorted.length - 1, Math.ceil(share * sorted.length) - 1)]
-
 export default async function checkStatementPopulation({
   container,
 }: ExecArgs) {
@@ -341,33 +339,20 @@ export default async function checkStatementPopulation({
         )
       ).flat(),
     )
-  const summarize = (rows: Timed[]) => {
-    const sorted = rows.map(({ ms }) => ms).sort((a, b) => a - b)
-    const within = rows.filter(
-      ({ ms, status }) => status === 200 && ms <= TARGET_MS,
-    ).length
-    return {
-      requests: rows.length,
-      failed: rows.filter(({ status }) => status !== 200).length,
-      within_2s: `${((100 * within) / rows.length).toFixed(1)}%`,
-      p50_ms: Math.round(percentile(sorted, 0.5)),
-      p95_ms: Math.round(percentile(sorted, 0.95)),
-      max_ms: Math.round(sorted.at(-1)!),
-    }
-  }
   const byRead = Object.fromEntries(
     [...new Set(timings.map(({ surface, read }) => `${surface}: ${read}`))].map(
       (label) => [
         label,
-        summarize(
+        summarizeReads(
           timings.filter(
             ({ surface, read }) => `${surface}: ${read}` === label,
           ),
+          TARGET_MS,
         ),
       ],
     ),
   )
-  const overall = summarize(timings)
+  const overall = summarizeReads(timings, TARGET_MS)
   const report = {
     population: manifest.population,
     statements: manifest.statements.map(
@@ -389,7 +374,7 @@ export default async function checkStatementPopulation({
     timing: {
       workload: `${JOURNEYS} simultaneous journeys x ${rounds} rounds, 8 reads each (staff and operator: month list, ${closed} entries 1-20 and 21-40, ${current} entries 1-20), after one unmeasured warm-up journey`,
       target: "95% within 2000 ms",
-      met: overall.failed === 0 && Number.parseFloat(overall.within_2s) >= 95,
+      met: overall.met,
       overall,
       by_read: byRead,
     },
