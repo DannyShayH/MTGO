@@ -81,6 +81,7 @@ import {
 } from "./store/orders/validators"
 import { requireFeatureFlag, requireFeatureFlagFor } from "./feature-flag"
 import AgentBonusFeatureFlag from "../feature-flags/agent-bonus"
+import { GetAdminAgentBonusesSchema } from "./admin/agent-bonuses/validators"
 import { GetFeedbackStatisticsSchema } from "./admin/feedback/statistics/validators"
 import { GetAdminOperationsSchema } from "./admin/operations/validators"
 import RestaurantStatementsFeatureFlag from "../feature-flags/restaurant-statements"
@@ -780,6 +781,16 @@ export default defineMiddlewares({
       matcher: "/admin/operations",
       method: "GET",
       middlewares: [validateAndTransformQuery(GetAdminOperationsSchema, {})],
+    },
+    {
+      // Agent bonuses (#241) are withheld while their flag is off.
+      matcher: "/admin/agent-bonuses*",
+      middlewares: [requireFeatureFlag(AgentBonusFeatureFlag.key)],
+    },
+    {
+      matcher: "/admin/agent-bonuses",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(GetAdminAgentBonusesSchema, {})],
     },
     {
       // MTOGO's earnings (#256) follow the statements they add up.

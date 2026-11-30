@@ -140,4 +140,8 @@ the month's stored `BonusDelivery` rows and prices each at the stored
 differ. Months finalized before those rows were stored have none; their
 explanation still scores the agent's deliveries again with the Feedback
 recorded before the month's `cut_off_at`.
-Operators will see months in the Admin page.
+Operators see every month on the read-only **Agent bonuses** Admin page
+(#241, `GET /admin/agent-bonuses` and `GET /admin/agent-bonuses/{month}`, see
+the [API routes](../../api/README.md)): a finalized month exactly as stored,
+with its awards, and the months not yet finalized calculated when read, with
+the same rules as the agent's estimate. Nothing there writes.

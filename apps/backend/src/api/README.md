@@ -2071,6 +2071,92 @@ Every statement response (staff and operator) now also carries
 withheld exactly when `food_credits` is. Closures stored before #256 derive it
 from their stored entries on read.
 
+### GET /admin/agent-bonuses and GET /admin/agent-bonuses/{month}
+
+**Actor:** MTOGO operator (`user`, session or bearer). The Bonus pool per
+Copenhagen month and how each Delivery agent's award was reached (#241, spec
+[Sustainable agent bonuses](/MTGO/product/agent-bonuses-spec/) §6). Read-only:
+there is no route that triggers, re-runs or edits a finalization, and no
+salary, payroll, payout or profitability figure. Amounts are exact decimal
+strings in DKK; points are exact and never rounded.
+
+Each month is `{ month, status, cut_off_at, finalized_at, calculated_at,
+commission, reversals, compensation, carried_loss_in, balance, pool,
+all_points, total_awarded, retained_remainder, carried_loss_out,
+evidence_warning }`. A `finalized` month is the stored `BonusMonth` exactly as
+finalization recorded it, with its cut-off and actual finalization time (a
+late run shows as a later `finalized_at`). A `provisional` month is every month
+not yet finalized: from the month after the latest finalized one (or the
+first bonus month, the earliest month with a #52 journal fact) to the current
+Copenhagen month, which is always shown. It is calculated when read, with
+`calculated_at`, through the same `month-facts.ts` and `calculateBonusAwards`
+as finalization, so its figures are those of the agent's estimate (#237): once
+the previous month is finalized its Carried loss out and the facts recorded
+since its cut-off count here. While the month before is itself still
+provisional (the 1st to the 7th, a missed run, or before the first month is
+finalized), its Carried loss out is not yet this month's Carried loss in, as
+in the estimate; finalization, oldest first, carries it. `pool` is `null`
+without a positive balance.
+`evidence_warning` is the stored #52 warning, or for a provisional month the
+evidence incomplete so far, as `{ problems: [{ code, count }] }`, else `null`.
+
+`GET /admin/agent-bonuses` lists months newest first, provisional months
+before finalized ones. Query: `limit` (1–24, default 12) and `offset`
+(default 0). **Success:** `200` with `{ months, count, limit, offset,
+timezone, currency_code }`.
+
+`GET /admin/agent-bonuses/{month}` returns `{ month, agents, timezone,
+currency_code }`. Each of `agents` is `{ agent: { id, name }, delivery_count,
+points, amount }`, most points first. For a finalized month these are the
+stored `BonusAward` rows, DKK 0.00 awards included. For a provisional month
+`amount` is each agent's estimate, the figure that agent's Bonus page shows, or
+`null` without a pool. `name` is `null` if the agent no longer exists.
+
+```bash
+curl "http://localhost:9000/admin/agent-bonuses/2026-10" \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+```json
+{
+  "month": {
+    "month": "2026-10",
+    "status": "finalized",
+    "cut_off_at": "2026-11-08T00:05:00.000Z",
+    "finalized_at": "2026-11-08T00:05:01.000Z",
+    "calculated_at": null,
+    "commission": "1000",
+    "reversals": "100",
+    "compensation": "400",
+    "carried_loss_in": "0",
+    "balance": "500",
+    "pool": "100",
+    "all_points": "159.6",
+    "total_awarded": "99.99",
+    "retained_remainder": "0.01",
+    "carried_loss_out": "0",
+    "evidence_warning": null
+  },
+  "agents": [
+    {
+      "agent": { "id": "dagent_01", "name": "Demo Agent 1" },
+      "delivery_count": 1,
+      "points": "83.6",
+      "amount": "52.38"
+    }
+  ],
+  "timezone": "Europe/Copenhagen",
+  "currency_code": "dkk"
+}
+```
+
+| Status | When                                                                                                                                                              |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `{month}` is not a real `YYYY-MM` month (`agent_bonus_month_invalid`), or `limit`/`offset` is outside 1–24 / 0+, or the query has another parameter               |
+| `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                                                                                               |
+| `404`  | `code: "agent_bonus_month_not_found"`: a month neither finalized nor provisional (before the first bonus month, or in the future)                                 |
+| `404`  | The `agent_bonus` flag is off. A signed-in operator gets `404` as for a path that never existed (ADR-0022); a signed-out caller gets `401` as on every Admin path |
+
 ## Partner app: Restaurant staff
 
 `/partner/*` is the namespace for the partner app (ADR-0017). Medusa gives it no

@@ -187,7 +187,10 @@ const problemTexts: Record<string, string> = {
   earlier_month_service_fee_pending:
     "The service fee of {count} earlier months is not fully booked and will appear later as an adjustment.",
 }
-export const problemText = ({ code, count }: StatementProblem) =>
+export const problemText = ({
+  code,
+  count,
+}: Pick<StatementProblem, "code" | "count">) =>
   (problemTexts[code] ?? "Some financial evidence needs attention ({code}).")
     .replace("{count}", String(count))
     .replace("{code}", code)

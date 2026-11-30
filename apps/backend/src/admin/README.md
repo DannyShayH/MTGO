@@ -676,3 +676,60 @@ favicon with the MTOGO mark (the same SVG as the partner app's
 `src/app/icon.svg`) and rewrites the tab title suffix the dashboard sets, so
 tabs read "Operations - MTOGO". Medusa has no setting for either; the plugin
 changes presentation only.
+
+## Agent bonuses (#241)
+
+`routes/agent-bonuses/page.tsx` is the **Agent bonuses** sidebar entry (icon
+`Trophy`): the Bonus pool per Copenhagen month and how each Delivery agent's
+award was reached, for MTOGO operators, in English (ADR-0018). It reads
+`GET /admin/agent-bonuses` (12 months a page) and
+`GET /admin/agent-bonuses/{month}`; `lib/agent-bonus-api.ts` holds the
+response types and column labels, and amounts use the exact-decimal
+formatting of `lib/statement-api.ts`. The page is read-only: it has no
+button that triggers, re-runs or edits a finalization, and shows no salary,
+payroll, payout or profitability figure.
+
+- **Months**: one row per month, newest first, provisional months first. Each
+  row shows a `Provisional` or `Finalized` badge (plus `Finalized late` when
+  finalization committed after the 8th of the following month), the actual
+  finalization time (or when provisional figures were calculated),
+  commission, reversals, compensation, Carried loss in, balance, pool ("No
+  pool" when the balance is not positive), total awarded, retained remainder,
+  Carried loss out and whether the #52 evidence was complete. The table
+  scrolls in its own focusable region on narrow screens. **Newer months** and
+  **Older months** page through more than 12.
+- **Month**: the month's name is a button; the selected month lives in the
+  URL (`?month=YYYY-MM`, the newest month by default). Its card states when
+  and with which cut-off it was finalized, or that it is provisional; a
+  warning lists the #52 evidence problems in the statements' wording; the
+  funding evidence follows as a definition list; and a table lists each
+  agent's deliveries, points and award (or estimate, marked "≈", for a
+  provisional month). A footnote explains the rounding down and the
+  retained remainder.
+
+The `sync-agent-bonus-navigation` job keeps `core:nav:/agent-bonuses` hidden in
+the shared default sidebar while `agent_bonus` is off, the same way
+`sync-statement-navigation` does for Earnings. The direct URL then says agent
+bonuses are not released, and both API routes answer `404`.
+`integration-tests/http/admin-agent-bonuses.spec.ts` proves the evidence
+matches the stored finalization, the provisional month matches the agent's
+estimate, operator-only access, that no write route exists, the `404` and the
+sidebar job.
+
+Inspection evidence (30 November 2026): checked in the running Admin
+(`medusa develop` on the dev database, migrated, after finalizing October
+once with the finalization workflow) in headless Chromium at 1280px, 400px
+and 320px. With the flag on, the sidebar showed Agent bonuses with its icon.
+November 2026 was provisional (commission DKK 1,092.60, compensation
+DKK 1,064.00, balance DKK 28.60, pool DKK 5.72, DKK 5.70 awarded) and October
+2026 finalized late on 30 November (commission DKK 1,290.48, pool
+DKK 258.096, DKK 258.07 awarded to five agents, DKK 0.026 retained). Tab
+reached the months table, the month buttons and the agents table; Enter on
+October selected it (`?month=2026-10`). A second pass rewrote the November
+response with a 96-character agent name, a seven-digit estimate and two
+evidence problems: the warning listed both, the name wrapped and nothing
+overflowed. The page itself never scrolled sideways at 400px or 320px. The
+"Finalized late" badge first wrapped inside its row and now stays on one
+line. With the flag off, the sidebar hid the entry, the URL said agent
+bonuses are not released and `GET /admin/agent-bonuses` answered `404`. No
+runtime errors came from the page.
