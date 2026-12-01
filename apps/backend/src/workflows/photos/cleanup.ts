@@ -15,6 +15,7 @@ import {
 import type { IFileModuleService } from "@medusajs/framework/types"
 import { RESTAURANT_MODULE } from "../../modules/restaurant"
 import type RestaurantModuleService from "../../modules/restaurant/service"
+import { PHOTO_FILES_LOCK_KEY } from "./locks"
 
 async function removeIntent(
   file: IFileModuleService,
@@ -71,7 +72,7 @@ async function removeFile(file: IFileModuleService, fileId: string) {
 
 const cleanupStep = createStep("cleanup", async (_, { container }) => {
   await container.resolve(Modules.LOCKING).execute(
-    "photo-files",
+    PHOTO_FILES_LOCK_KEY,
     async (signal) => {
       const service =
         container.resolve<RestaurantModuleService>(RESTAURANT_MODULE)

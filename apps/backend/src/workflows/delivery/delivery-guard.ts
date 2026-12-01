@@ -2,12 +2,12 @@ import { MedusaError, Modules } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ORDER_OPERATION_MODULE } from "../../modules/order-operation"
 import type OrderOperationModuleService from "../../modules/order-operation/service"
-import { orderOperationLock } from "../order-operations/locks"
 import { deliveryAgentAccessRevoked } from "./agent-access"
 import type { ArrivalRefusal, ContactAttemptRefusal } from "./arrival-rules"
 import { isActiveOrderState } from "./assignment-rules"
 import type { LocationRefusal } from "./location-rules"
-import { deliveryAgentLockKey } from "./locks"
+import { executeInOrder } from "../shared/ordered-locks"
+import { deliveryLockKeys } from "./locks"
 
 /**
  * Runs a write on the agent's active delivery holding the agent's capacity
@@ -21,12 +21,9 @@ export async function underDeliveryGuard<T>(
   input: { order_id: string; agent_id: string },
   write: (guarded: { order_active: boolean; now: Date }) => Promise<T>,
 ) {
-  const keys = [
-    deliveryAgentLockKey(input.agent_id),
-    orderOperationLock(input.order_id).key,
-  ]
-  return container.resolve(Modules.LOCKING).execute(
-    keys,
+  return executeInOrder(
+    container.resolve(Modules.LOCKING),
+    deliveryLockKeys(input),
     async () => {
       const [operation] = await container
         .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)

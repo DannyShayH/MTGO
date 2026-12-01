@@ -7,10 +7,12 @@ import { redisModules } from "./src/config/redis-modules"
 loadEnv(process.env.NODE_ENV || "development", process.cwd())
 
 // Also moves Medusa's session store to Redis. Unset in CI, which keeps the
-// local fallbacks.
+// local fallbacks. Tests ignore REDIS_URL; TEST_REDIS_URL opts one local run
+// into Redis, for example the competing-request cases of #195 under Redis
+// locking.
 const redisUrl =
   process.env.NODE_ENV === "test"
-    ? undefined
+    ? process.env.TEST_REDIS_URL || undefined
     : process.env.REDIS_URL || undefined
 
 // Development uses local files. Staging keeps objects private in Tigris and

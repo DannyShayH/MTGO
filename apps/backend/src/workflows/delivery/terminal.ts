@@ -16,7 +16,8 @@ import { orderOperationLock } from "../order-operations/locks"
 import { deliveryAgentAccessRevoked } from "./agent-access"
 import { isActiveOrderState } from "./assignment-rules"
 import { readCompletedDeliveryStep } from "./history"
-import { deliveryAgentLockKey } from "./locks"
+import { executeInOrder } from "../shared/ordered-locks"
+import { deliveryLockKeys } from "./locks"
 import { settleNativeFulfillment } from "./native-fulfillment"
 import { recordDeliveryEndOnOrderStep } from "./order-outcome"
 import { recognizeDeliveredOrderStep } from "../restaurant-finance/recognition"
@@ -61,12 +62,9 @@ type HandoverInput = {
 export const recordHandoverStep = createStep(
   "record-handover",
   async (input: HandoverInput, { container }) => {
-    const keys = [
-      deliveryAgentLockKey(input.agent_id),
-      orderOperationLock(input.order_id).key,
-    ]
-    const result = await container.resolve(Modules.LOCKING).execute(
-      keys,
+    const result = await executeInOrder(
+      container.resolve(Modules.LOCKING),
+      deliveryLockKeys(input),
       async () =>
         container.resolve<DeliveryModuleService>(DELIVERY_MODULE).endDelivery(
           {

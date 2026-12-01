@@ -26,7 +26,11 @@ describe("redisModules", () => {
               resolve: "@medusajs/medusa/locking-redis",
               id: "locking-redis",
               is_default: true,
-              options: { redisUrl: url },
+              options: {
+                redisUrl: url,
+                defaultRetryInterval: 20,
+                maximumRetryInterval: 100,
+              },
             },
           ],
         },

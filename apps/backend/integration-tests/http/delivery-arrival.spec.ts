@@ -383,6 +383,25 @@ medusaIntegrationTestRunner({
         ).toHaveLength(4)
       })
 
+      // #195: with Redis locking (REDIS_URL) the two keys used to stall each
+      // other for the 10-second timeout and stay held afterwards.
+      it("finishes twenty simultaneous attempts within two seconds, and the next one is not held up", async () => {
+        const { order, agent } = await collectedOrder({ arrived: true })
+        const started = Date.now()
+        const burst = await Promise.all(
+          Array.from({ length: 20 }, () => contact(agent.headers, order.id)),
+        )
+        expect(Date.now() - started).toBeLessThan(2000)
+        expect(burst.map(({ status }) => status)).toEqual(
+          Array.from({ length: 20 }, () => 200),
+        )
+        const nextStarted = Date.now()
+        const next = await contact(agent.headers, order.id)
+        expect(Date.now() - nextStarted).toBeLessThan(1000)
+        expect(next.status).toBe(400)
+        expect(next.data.code).toBe("contact_attempt_limit_reached")
+      })
+
       it("serializes a contact attempt racing the handover: recorded before it, or refused once delivered", async () => {
         const { order, agent } = await collectedOrder({ arrived: true })
         const [attempt, delivered] = await Promise.all([

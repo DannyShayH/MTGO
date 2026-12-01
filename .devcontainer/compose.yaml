@@ -13,6 +13,9 @@ services:
       DB_PORT: "5432"
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
+      # The Redis locking spec (#195) only; REDIS_URL would move the whole
+      # backend, HTTP specs included, onto Redis.
+      LOCKING_TEST_REDIS_URL: redis://redis:6379
     volumes:
       - ..:/workspaces/mtogo:cached
     depends_on:

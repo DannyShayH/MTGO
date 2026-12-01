@@ -19,6 +19,8 @@ import type RestaurantModuleService from "../../modules/restaurant/service"
 import { restaurantLock } from "../restaurants/restaurant-lock"
 import { checkPhotoQuota } from "../../modules/restaurant/photo-quota"
 import { processPhoto } from "./process-photo"
+import { executeInOrder } from "../shared/ordered-locks"
+import { PHOTO_FILES_LOCK_KEY } from "./locks"
 import { signedPhotoUrl } from "./signed-url"
 
 export type PhotoCommand = {
@@ -192,8 +194,9 @@ const attachPhotoStep = createStep(
   "attach-photo",
   async (input: PhotoCommand, { container }) => {
     const locking = container.resolve(Modules.LOCKING)
-    const result = await locking.execute(
-      [restaurantLock(input.restaurant_id).key, "photo-files"],
+    const result = await executeInOrder(
+      locking,
+      [restaurantLock(input.restaurant_id).key, PHOTO_FILES_LOCK_KEY],
       async (signal) => {
         const service =
           container.resolve<RestaurantModuleService>(RESTAURANT_MODULE)

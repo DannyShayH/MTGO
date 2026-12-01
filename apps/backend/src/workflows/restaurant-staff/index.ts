@@ -16,6 +16,7 @@ import {
   retrieveRestaurantDetailStep,
 } from "../restaurants/steps/read-restaurants"
 import { restaurantLock } from "../restaurants/restaurant-lock"
+import { staffEmailLockKey } from "./locks"
 import { changeRestaurantOpeningStep } from "../restaurants/steps/change-opening"
 import { changeRestaurantCuisinesStep } from "../restaurants/steps/change-cuisines"
 import { changeRestaurantDescriptionStep } from "../restaurants/steps/change-description"
@@ -105,18 +106,25 @@ export const inviteRestaurantStaffWorkflow = createWorkflow(
   "invite-restaurant-staff",
   function (input: StaffInvitationInput) {
     // The email must be free across every Restaurant, so it gets a lock too.
-    const lock = transform({ input }, ({ input }) => {
+    // The Restaurant's key first, then the email's, one acquire each (#195):
+    // one acquire of both keeps the key it got when the other is busy, and
+    // then cannot take it again on retry. A timed-out wait for the email
+    // fails the workflow, whose compensation releases the Restaurant's key.
+    const locks = transform({ input }, ({ input }) => {
       const restaurant = restaurantLock(input.restaurant_id)
+      const email = staffEmailLockKey(input.email)
       return {
-        ...restaurant,
-        key: [restaurant.key, `staff-email:${input.email.toLowerCase()}`],
+        restaurant,
+        email: { ...restaurant, key: email },
+        both: { ...restaurant, key: [restaurant.key, email] },
       }
     })
-    acquireLockStep(lock)
+    acquireLockStep(locks.restaurant)
+    acquireLockStep(locks.email).config({ name: "acquire-staff-email-lock" })
     assertStaffEmailAvailableStep({ email: input.email })
     const staff = createPendingStaffStep(input)
     const issued = createStaffInvitationStep(staff)
-    releaseLockStep(lock)
+    releaseLockStep(locks.both)
     const restaurant = retrieveRestaurantDetailStep({ id: input.restaurant_id })
     emailInvitation(issued, restaurant)
     return new WorkflowResponse(withRestaurant(issued, restaurant))

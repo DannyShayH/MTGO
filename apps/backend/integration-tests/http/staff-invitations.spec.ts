@@ -350,6 +350,35 @@ medusaIntegrationTestRunner({
       },
     )
 
+    // #195: the Restaurant and email keys are taken one at a time. Taken in
+    // one acquire, the request that lost the email kept its Restaurant key,
+    // could not retake it and timed out, and the key blocked that Restaurant.
+    it("invites the same email at two Restaurants at once: one invitation and one refusal, and the losing Restaurant is not held up", async () => {
+      const other = `/admin/restaurants/${await createRestaurant("Other kitchen")}`
+      const responses = await Promise.all([invite(mette), invite(mette, other)])
+      expect(responses.map(({ status }) => status).sort()).toEqual([200, 400])
+      expect(responses.find(({ status }) => status === 400)!.data.code).toBe(
+        "email_has_login",
+      )
+      const started = Date.now()
+      const loser = responses[0].status === 400 ? path : other
+      const next = await invite(
+        { name: "Sofie Hansen", email: "sofie@pizzeria.example" },
+        loser,
+      )
+      expect(next.status).toBe(200)
+      expect(Date.now() - started).toBeLessThan(2000)
+    })
+
+    it("invites two people at one Restaurant at once", async () => {
+      const responses = await Promise.all([
+        invite(mette),
+        invite({ name: "Sofie Hansen", email: "sofie@pizzeria.example" }),
+      ])
+      expect(responses.map(({ status }) => status)).toEqual([200, 200])
+      expect((await staffOf()).pending).toHaveLength(2)
+    })
+
     it.each(["login@pizzeria.example", "Login@Pizzeria.Example"])(
       "allows a staff invitation alongside a Customer login: %s",
       async (email) => {

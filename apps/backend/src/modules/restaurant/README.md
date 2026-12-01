@@ -75,7 +75,10 @@ from Admin and sends it themselves.
   else is `staff_invitation_not_found` (`NOT_FOUND`).
 - All three take the `restaurant:<id>` lock. Inviting also takes a
   `staff-email:<lowercased email>` lock, so two Restaurants cannot invite the
-  same email at once.
+  same email at once. It takes the two in that order, one `acquireLockStep`
+  each (#195): a single acquire of both kept the key it got when the other was
+  busy and could not take it back, so the losing invitation timed out with a
+  500 and its Restaurant stayed locked for the lease.
 - The pure `isStaffInvitationUsable` rule decides whether a token still works: it
   must be the invitation's current token and not yet expired.
 
@@ -800,6 +803,9 @@ partner endpoints `POST /partner/restaurants/:id/cover` and
 resource revision and base64 image. `DELETE` on either route accepts the UUID
 and revision. Every action checks current staff access, ownership and the
 revision under the Restaurant lock; stale changes return `photo_stale`.
+An attach or removal holds `restaurant:{restaurant_id}` and then `photo-files`
+(the key the cleanup job takes alone), one at a time through `executeInOrder`
+(`src/workflows/shared/ordered-locks.ts`, #195), never both in one `execute`.
 Successful responses contain the new revision and image URL (or null after
 removal). Replacement processes and stores the image before atomically changing
 the reference, revision, cleanup queue and actor/time history. A failed

@@ -99,6 +99,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # Only for the Redis locking spec (#195), through LOCKING_TEST_REDIS_URL.
+      redis:
+        image: redis:7.4.5
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Checkout
@@ -131,6 +141,7 @@ jobs:
           # default stays 1 (in band) to fit an 8 GB devcontainer.
           JEST_MAX_WORKERS: 3
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LOCKING_TEST_REDIS_URL: redis://localhost:6379
           DB_HOST: localhost
           DB_PORT: 5432
           DB_USERNAME: postgres

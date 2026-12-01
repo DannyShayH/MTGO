@@ -86,6 +86,47 @@ It approves every Restaurant's own postal code and delivery-area codes, or
 `SEED_AGENT_POSTAL_CODES` (comma-separated) instead. A rerun sets the password
 and areas again.
 
+## Lock order (#195)
+
+Assignment, pickup, handover, arrival, contact attempts, location samples and
+problem reports hold two locking-module keys: the agent's capacity key
+`delivery-agent:{agent_id}` and then the Order's guard
+`order-operation:{order_id}`. Always in that order, and one key at a time
+through `executeInOrder` (`src/workflows/shared/ordered-locks.ts`), never
+both in one `execute`. Medusa's Redis provider takes the keys of one
+`execute` in parallel: two requests for the same delivery could each take one
+key and wait for the other until the 10-second timeout, and a timed-out wait
+kept the key it had taken until its lease expired, so the next request
+stalled too. Nested single-key waits never hold one key while waiting for a
+key earlier in the order, and a wait that times out releases what it holds.
+The 10 seconds bound the whole wait, not each key, except that the provider gives every wait at least one second. Anything that takes only
+the Order's guard (cancellation, the recovery sweep, the terminal sweep) must
+never take the agent key under it. Our Redis configuration
+(`src/config/redis-modules.ts`) also caps the provider's retry backoff at
+100 ms, so twenty requests queued on one delivery finish within two seconds
+instead of sleeping up to a second after a key is free.
+The provider behavior is reported upstream: multi-key `execute` in
+[medusajs/medusa#16995](https://github.com/medusajs/medusa/issues/16995) and
+multi-key `acquire` (behind `acquireLockStep`) in
+[medusajs/medusa#17284](https://github.com/medusajs/medusa/issues/17284). Once
+both are fixed, `executeInOrder` and the one-key-per-step invitation locks can
+go back to a single call.
+
+`src/workflows/shared/__tests__/ordered-locks.unit.spec.ts` runs against a
+real Redis server when `LOCKING_TEST_REDIS_URL` is set: the devcontainer
+sets it, and the ready flow's coverage shards run a Redis service for it.
+Elsewhere (the pre-commit checks on runners without Redis) those cases skip. It reproduces the provider's
+behavior with a multi-key `execute` (a timed-out wait keeps a key; twenty
+competing requests time out) and shows that `executeInOrder` finishes twenty
+competing requests within two seconds and leaves nothing held after a
+timeout. The HTTP specs keep in-memory locking, as before. To run them
+against Redis, set `TEST_REDIS_URL` (the test configuration ignores
+`REDIS_URL`): with `TEST_REDIS_URL=redis://redis:6379`, the
+`delivery-arrival.spec.ts` case "finishes twenty simultaneous attempts within
+two seconds" took 10.2 s with 18 `Timed-out acquiring lock.` before the fix
+(1 December 2026) and passes after it, along with the competing-request and
+sweep-versus-handover cases.
+
 ## Assignment (#157)
 
 `IntendedDelivery` also records the one responsibility: `assigned_agent_id`

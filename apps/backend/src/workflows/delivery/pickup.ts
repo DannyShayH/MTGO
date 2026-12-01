@@ -11,11 +11,11 @@ import type DeliveryModuleService from "../../modules/delivery/service"
 import { ORDER_OPERATION_MODULE } from "../../modules/order-operation"
 import type OrderOperationModuleService from "../../modules/order-operation/service"
 import { logMilestone, milestoneActor } from "../../observability/milestone-log"
-import { orderOperationLock } from "../order-operations/locks"
 import { deliveryAgentAccessRevoked } from "./agent-access"
 import { readCurrentDeliveryStep } from "./assignment"
 import { stalledAttentionDueAt } from "./attention-rules"
-import { deliveryAgentLockKey } from "./locks"
+import { executeInOrder } from "../shared/ordered-locks"
+import { deliveryLockKeys } from "./locks"
 import { settleNativeFulfillment } from "./native-fulfillment"
 import { recordPickupOnOrderStep } from "./order-pickup"
 import {
@@ -51,12 +51,9 @@ type PickupInput = {
 export const recordPickupStep = createStep(
   "record-pickup",
   async (input: PickupInput, { container }) => {
-    const keys = [
-      deliveryAgentLockKey(input.agent_id),
-      orderOperationLock(input.order_id).key,
-    ]
-    const result = await container.resolve(Modules.LOCKING).execute(
-      keys,
+    const result = await executeInOrder(
+      container.resolve(Modules.LOCKING),
+      deliveryLockKeys(input),
       async () => {
         // Decided at the guarded moment, not when the request arrived.
         const now = new Date()

@@ -17,7 +17,6 @@ import type { AssignmentSource } from "../../modules/delivery/models/intended-de
 import { ORDER_OPERATION_MODULE } from "../../modules/order-operation"
 import type OrderOperationModuleService from "../../modules/order-operation/service"
 import { logMilestone, milestoneActor } from "../../observability/milestone-log"
-import { orderOperationLock } from "../order-operations/locks"
 import { commitUnassignedCancellation } from "../order-operations/unassigned-cancellation"
 import { settleCancellation } from "../order-operations/cancellation"
 import { SYSTEM_ACTOR } from "../order-operations/rules"
@@ -36,7 +35,8 @@ import {
   deliveryAgentAccessRevoked,
   requireAuthorizedDeliveryAgent,
 } from "./agent-access"
-import { deliveryAgentLockKey } from "./locks"
+import { executeInOrder } from "../shared/ordered-locks"
+import { deliveryLockKeys } from "./locks"
 import { distanceKm } from "./distance"
 import { recordAssignmentOnOrderStep } from "./order-assignment"
 
@@ -86,12 +86,9 @@ async function orderIsActive(container: MedusaContainer, order_id: string) {
 export const assignDeliveryStep = createStep(
   "assign-delivery",
   async (input: AssignInput, { container }) => {
-    const keys = [
-      deliveryAgentLockKey(input.agent_id),
-      orderOperationLock(input.order_id).key,
-    ]
-    const result = await container.resolve(Modules.LOCKING).execute(
-      keys,
+    const result = await executeInOrder(
+      container.resolve(Modules.LOCKING),
+      deliveryLockKeys(input),
       async () => {
         const order_active = await orderIsActive(container, input.order_id)
         // Decided at the guarded moment, not when the request arrived.
