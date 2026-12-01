@@ -16,6 +16,7 @@ export async function GET(
       customer_id: req.auth_context.actor_id,
     },
     pagination: req.queryConfig.pagination,
+    dishNames: true,
   })
   res.json(result)
 }

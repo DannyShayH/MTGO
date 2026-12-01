@@ -12,6 +12,7 @@ import {
 } from "@lib/data/basket-dishes"
 import { deleteLineItem } from "@lib/data/cart"
 import { restaurantIdOfCart } from "@lib/util/basket"
+import { dishLineName } from "@lib/util/dish-line-name"
 import { basketChangeRefreshesPage } from "@lib/util/basket-refresh"
 import { beginCartChange, notifyCartUpdated } from "@lib/util/cart-events"
 import { Trash } from "@medusajs/icons"
@@ -198,7 +199,7 @@ export default function BasketLines({
     <ul className="divide-y divide-mtogo-border-subtle">
       {sorted.map((item) => {
         const dish = item.variant_id ? dishes?.dishes[item.variant_id] : null
-        const name = dish?.name[locale] ?? item.product_title ?? item.title
+        const name = dishLineName(item, locale, dishes)
         const unitPrice = formatDkk(item.unit_price ?? 0, locale)
         const lineAmount = item.total ?? item.unit_price * item.quantity
         const lineTotal = (

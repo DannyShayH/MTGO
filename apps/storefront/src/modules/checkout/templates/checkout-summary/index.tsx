@@ -1,13 +1,18 @@
 import { CUSTOMER_CHECKOUT_TEXT, type Locale } from "@dtc/i18n"
+import type { BasketDishes } from "@lib/data/basket-dishes"
+import { dishLineName } from "@lib/util/dish-line-name"
 import { convertToLocale } from "@lib/util/money"
 import { HttpTypes } from "@medusajs/types"
 
 export default function CheckoutSummary({
   cart,
   locale,
+  dishes,
 }: {
   cart: HttpTypes.StoreCart
   locale: Locale
+  /** Dish names in both languages, as the basket shows them (#288). */
+  dishes: BasketDishes | null
 }) {
   const text = CUSTOMER_CHECKOUT_TEXT[locale]
   const money = (amount: number) =>
@@ -32,7 +37,7 @@ export default function CheckoutSummary({
         {cart.items?.map((item) => (
           <li key={item.id} className="flex justify-between gap-4 py-4">
             <span className="min-w-0 break-words text-mtogo-text-primary">
-              {item.quantity} × {item.title}
+              {item.quantity} × {dishLineName(item, locale, dishes)}
             </span>
             <span className="shrink-0 font-medium tabular-nums text-mtogo-text-primary">
               {money(item.total ?? 0)}

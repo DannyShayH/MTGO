@@ -14,6 +14,8 @@ type Input = {
   fields: string[]
   filters: Record<string, unknown>
   pagination: Pagination
+  /** Give each line its names as bought; the Customer's history shows them (#288). */
+  dishNames?: boolean
 }
 
 type Row = OrderFacts & { id: string }
@@ -74,7 +76,9 @@ export async function listVisibleOrders(
     })
   const rows = withAggregateStatuses(data, requested) as unknown as Row[]
   return {
-    orders: await withOrderOperations(container, rows),
+    orders: await withOrderOperations(container, rows, {
+      dishNames: input.dishNames,
+    }),
     count: metadata?.count,
     offset: metadata?.skip,
     limit: metadata?.take,

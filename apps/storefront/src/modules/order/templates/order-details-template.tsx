@@ -8,6 +8,7 @@ import {
 import { ArrowLeft, Calendar, MapPin, ShoppingBag } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import { convertToLocale } from "@lib/util/money"
+import { dishLineName } from "@lib/util/dish-line-name"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import type { OrderFeedbackRead, OrderProgressRead } from "@lib/data/orders"
 import OrderProgressPanel from "@modules/order/components/order-progress"
@@ -125,50 +126,51 @@ export default function OrderDetailsTemplate({
           className="mt-4 divide-y divide-mtogo-border-subtle border-y border-mtogo-border-subtle"
           data-testid="products-table"
         >
-          {order.items?.map((item) => (
-            <li
-              key={item.id}
-              className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 py-5 sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:gap-x-4"
-            >
-              <div className="row-span-2 h-16 w-16 overflow-hidden rounded-lg border border-mtogo-border-subtle sm:h-24 sm:w-24">
-                <Thumbnail
-                  thumbnail={item.thumbnail}
-                  size="square"
-                  alt={item.product_title || item.title || ""}
-                  className="h-full !rounded-none !p-0 !shadow-none"
-                />
-              </div>
-              <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
-                <p className="font-medium">
-                  {item.product_title || item.title}
-                </p>
-                {item.variant_title &&
-                  item.variant_title !== item.product_title &&
-                  !["regular", "default variant"].includes(
-                    item.variant_title.toLowerCase(),
-                  ) && (
-                    <p className="mt-1 text-sm text-mtogo-text-secondary">
-                      {item.variant_title}
-                    </p>
-                  )}
-                <p className="mt-2 text-sm tabular-nums text-mtogo-text-secondary">
-                  {item.quantity} ×{" "}
+          {order.items?.map((item) => {
+            const name = dishLineName(item, locale)
+            return (
+              <li
+                key={item.id}
+                className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 py-5 sm:grid-cols-[96px_minmax(0,1fr)_auto] sm:gap-x-4"
+              >
+                <div className="row-span-2 h-16 w-16 overflow-hidden rounded-lg border border-mtogo-border-subtle sm:h-24 sm:w-24">
+                  <Thumbnail
+                    thumbnail={item.thumbnail}
+                    size="square"
+                    alt={name}
+                    className="h-full !rounded-none !p-0 !shadow-none"
+                  />
+                </div>
+                <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+                  <p className="font-medium">{name}</p>
+                  {item.variant_title &&
+                    item.variant_title !== item.product_title &&
+                    !["regular", "default variant"].includes(
+                      item.variant_title.toLowerCase(),
+                    ) && (
+                      <p className="mt-1 text-sm text-mtogo-text-secondary">
+                        {item.variant_title}
+                      </p>
+                    )}
+                  <p className="mt-2 text-sm tabular-nums text-mtogo-text-secondary">
+                    {item.quantity} ×{" "}
+                    {convertToLocale({
+                      amount: item.unit_price,
+                      currency_code: order.currency_code,
+                      locale: locale === "da" ? "da-DK" : "en-GB",
+                    })}
+                  </p>
+                </div>
+                <span className="col-start-2 text-sm font-semibold tabular-nums sm:col-start-3 sm:row-start-1 sm:text-base">
                   {convertToLocale({
-                    amount: item.unit_price,
+                    amount: item.total ?? item.unit_price * item.quantity,
                     currency_code: order.currency_code,
                     locale: locale === "da" ? "da-DK" : "en-GB",
                   })}
-                </p>
-              </div>
-              <span className="col-start-2 text-sm font-semibold tabular-nums sm:col-start-3 sm:row-start-1 sm:text-base">
-                {convertToLocale({
-                  amount: item.total ?? item.unit_price * item.quantity,
-                  currency_code: order.currency_code,
-                  locale: locale === "da" ? "da-DK" : "en-GB",
-                })}
-              </span>
-            </li>
-          ))}
+                </span>
+              </li>
+            )
+          })}
         </ul>
         <div className="flex items-baseline justify-between gap-4 pt-5">
           <span>

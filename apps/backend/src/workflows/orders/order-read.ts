@@ -4,6 +4,7 @@ import {
   getLastFulfillmentStatus,
   getLastPaymentStatus,
 } from "@medusajs/medusa/core-flows"
+import { withDishNames } from "./order-dish-names"
 
 type OrderRecord = Record<string, unknown>
 
@@ -58,5 +59,5 @@ export async function readOrderDetail(
       },
       { throwIfKeyNotFound: true },
     )
-  return withAggregateStatuses(data)[0]
+  return (await withDishNames(container, withAggregateStatuses(data)))[0]
 }
