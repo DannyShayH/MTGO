@@ -43,7 +43,7 @@ type RestaurantMenuRecord = {
  * The link's own `entryPoint` is set only once the application has loaded its
  * links, so the name is stated here.
  */
-const RESTAURANT_PRODUCT_LINK = "restaurant_product"
+export const RESTAURANT_PRODUCT_LINK = "restaurant_product"
 
 /** A product as Query returns it, before its dish's category becomes `menu_category`. */
 type MenuDishProductRecord = MenuProductRecord & {

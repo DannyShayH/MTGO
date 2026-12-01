@@ -269,27 +269,42 @@ async function readProvisionalAgentMonth(
   }
 }
 
+/**
+ * Every read starts at once (#285): the access check, the open months, the
+ * current month, the finalized months and the year's total. Earlier open
+ * months start as soon as the open months are known. Nothing leaves before
+ * the access check passed.
+ */
 const readAgentBonusStep = createStep(
   "read-agent-bonus",
   async (input: { agent_id: string }, { container }) => {
-    await requireAuthorizedDeliveryAgent(container, input.agent_id)
     const now = new Date()
     const month = copenhagenMonthOf(now)
-    const earlierMonths = (await provisionalMonths(container, now))
-      .filter((open) => open < month)
-      .slice(0, EARLIER_PROVISIONAL_MONTHS_SHOWN)
     const bonus = container.resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
-    const [current, earlier_provisional, finalized, final_total] =
-      await Promise.all([
-        readProvisionalAgentMonth(container, month, input.agent_id, now),
+    const reads = Promise.all([
+      readProvisionalAgentMonth(container, month, input.agent_id, now),
+      provisionalMonths(container, now).then((open) =>
         Promise.all(
-          earlierMonths.map((earlier) =>
-            readProvisionalAgentMonth(container, earlier, input.agent_id, now),
-          ),
+          open
+            .filter((earlier) => earlier < month)
+            .slice(0, EARLIER_PROVISIONAL_MONTHS_SHOWN)
+            .map((earlier) =>
+              readProvisionalAgentMonth(
+                container,
+                earlier,
+                input.agent_id,
+                now,
+              ),
+            ),
         ),
-        readFinalizedAgentMonths(container, bonus, input.agent_id),
-        readFinalTotal(bonus, input.agent_id, copenhagenParts(now).year),
-      ])
+      ),
+      readFinalizedAgentMonths(container, bonus, input.agent_id),
+      readFinalTotal(bonus, input.agent_id, copenhagenParts(now).year),
+    ])
+    // A refused agent's reads still settle, so none fails unobserved.
+    reads.catch(() => undefined)
+    await requireAuthorizedDeliveryAgent(container, input.agent_id)
+    const [current, earlier_provisional, finalized, final_total] = await reads
     return new StepResponse({
       ...current,
       // Months before this one not finalized yet, newest first (#289).

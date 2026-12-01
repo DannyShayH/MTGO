@@ -85,7 +85,12 @@ observations" exports a zero count rather than a missing series. This is HTTP
 latency, not Order processing time (Feature #54).
 
 The successful product-list series starts at zero so a pre-request scrape can
-establish a baseline. Other status series appear on first observation. Counter
+establish a baseline. So do the success count and duration of every journey
+route in `journey-routes.ts` (#285): the Customer's browsing, basket, checkout
+and Order page, the kitchen's milestones and the Delivery agent's claim,
+pickup, arrival, handover and bonus. The first checkout, payment or pickup
+after a deploy then shows in `increase()` and `rate()`. Other status series
+appear on first observation. Counter
 resets follow process restarts; five-minute `increase`/`rate` queries operate
 per series before aggregation, and require sufficient scrape history. They
 cannot recover responses between scrapes or an unseen series' first increment.

@@ -437,6 +437,51 @@ medusaIntegrationTestRunner({
       expect(deactivated.data).toEqual(unknown.data)
     })
 
+    it("names the basket's dishes with their photos without reading the whole menu, and hides an inactive Restaurant (#285)", async () => {
+      await seedMenu("showcase")
+      expect((await activate()).status).toBe(200)
+      const menu = (await readMenu()).data as { categories: Category[] }
+      const [first, second] = menu.categories.flatMap(({ dishes }) => dishes)
+      const readBasketDishes = (variantIds: string[]) =>
+        api.get(
+          `/store/restaurants/${restaurantId}/basket-dishes?${variantIds
+            .map((id) => `variant_id=${encodeURIComponent(id)}`)
+            .join("&")}`,
+          { headers: store, validateStatus: () => true },
+        )
+
+      const response = await readBasketDishes([
+        first.variant_id,
+        second.variant_id,
+        "variant_unknown",
+      ])
+      expect(response.status).toBe(200)
+      expect(response.headers["cache-control"]).toBe("no-store")
+      expect(response.data).toEqual({
+        restaurant: { id: restaurantId, name: "Pizzeria Nørrebro" },
+        dishes: expect.arrayContaining([
+          { variant_id: first.variant_id, name: first.name, photo: null },
+          { variant_id: second.variant_id, name: second.name, photo: null },
+        ]),
+      })
+      expect(response.data.dishes).toHaveLength(2)
+
+      const single = await readBasketDishes([first.variant_id])
+      expect(single.data.dishes).toEqual([
+        { variant_id: first.variant_id, name: first.name, photo: null },
+      ])
+      expect((await readBasketDishes([])).status).toBe(400)
+
+      await api.post(
+        `${adminPath()}/deactivate`,
+        { reason: "Kitchen renovation" },
+        { headers: admin },
+      )
+      const inactive = await readBasketDishes([first.variant_id])
+      expect(inactive.status).toBe(404)
+      expect(inactive.data).toMatchObject({ message: "restaurant_not_found" })
+    })
+
     it("refuses a menu read without the Customer app's publishable key", async () => {
       await seedMenu()
       await activate()

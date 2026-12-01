@@ -6,6 +6,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 import { MedusaError, Modules } from "@medusajs/framework/utils"
+import { emitEventStep } from "@medusajs/medusa/core-flows"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { DELIVERY_MODULE } from "../../modules/delivery"
 import type DeliveryModuleService from "../../modules/delivery/service"
@@ -18,7 +19,7 @@ import { isActiveOrderState } from "./assignment-rules"
 import { readCompletedDeliveryStep } from "./history"
 import { executeInOrder } from "../shared/ordered-locks"
 import { deliveryLockKeys } from "./locks"
-import { settleNativeFulfillment } from "./native-fulfillment"
+import { NATIVE_FULFILLMENT_OWED_EVENT } from "./native-fulfillment"
 import { recordDeliveryEndOnOrderStep } from "./order-outcome"
 import { recognizeDeliveredOrderStep } from "../restaurant-finance/recognition"
 import {
@@ -94,35 +95,27 @@ export const recordHandoverStep = createStep(
 )
 
 /**
- * Marks the native fulfillment delivered right after the handover committed.
- * Its failure never fails the agent's request: the outcome stands, and the
- * recovery sweep finishes the owed work.
- */
-const settleNativeHandoverStep = createStep(
-  "settle-native-handover",
-  async (input: { order_id: string }, { container }) => {
-    await settleNativeFulfillment(container, input.order_id)
-    return new StepResponse(undefined)
-  },
-)
-
-/**
  * The responsible agent confirms actual handover (#161; spec #48 stories 39,
  * 40, 60): ends the delivery once as delivered, frees the agent for new work,
- * synchronizes the native Order and returns the completed entry as the
- * agent's history shows it, without the Customer's contact details. The
- * Order's kitchen record then records the handover (#204), so the Order
- * leaves the Restaurant's In progress for History, and Restaurant finance
- * recognizes its food credit and commission (#227).
+ * returns the completed entry as the agent's history shows it, without the
+ * Customer's contact details. The Order's kitchen record then records the
+ * handover (#204), so the Order leaves the Restaurant's In progress for
+ * History, and Restaurant finance recognizes its food credit and commission
+ * (#227). Medusa's fulfillment is marked delivered after the answer, from
+ * the emitted event (#285), and the recovery sweep finishes it if that fails.
  */
 export const confirmHandoverWorkflow = createWorkflow(
   "confirm-handover",
   function (input: HandoverInput) {
     const recorded = recordHandoverStep(input)
-    settleNativeHandoverStep(recorded)
     recordDeliveryEndOnOrderStep(recorded)
     // After every guard is released: finance takes its own (#227).
     recognizeDeliveredOrderStep(recorded)
+    // Medusa marks its fulfillment delivered after the answer (#285).
+    emitEventStep({
+      eventName: NATIVE_FULFILLMENT_OWED_EVENT,
+      data: recorded,
+    })
     return new WorkflowResponse(
       readCompletedDeliveryStep(
         // `recorded` only orders the read after the write.

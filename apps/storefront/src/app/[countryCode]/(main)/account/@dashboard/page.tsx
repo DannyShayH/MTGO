@@ -13,11 +13,13 @@ export const metadata: Metadata = {
 
 export default async function OverviewTemplate() {
   const customer = await retrieveCustomer().catch(() => null)
-  const orders = (await listOrders(5).catch(() => null)) || null
 
+  // Next renders this slot for a signed-out visitor too; asking for their
+  // Orders then only logs a 401 (#285).
   if (!customer) {
     notFound()
   }
+  const orders = (await listOrders(5).catch(() => null)) || null
 
   return (
     <Overview

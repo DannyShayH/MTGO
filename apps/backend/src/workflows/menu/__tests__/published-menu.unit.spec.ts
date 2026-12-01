@@ -1,5 +1,6 @@
 import {
   countPublishedDishes,
+  publishedDishNameOf,
   publishedMenuOf,
   MenuCategoryRecord,
   MenuProductRecord,
@@ -342,5 +343,66 @@ describe("published menu", () => {
         [null as unknown as MenuProductRecord, dish("x")],
       ),
     ).toHaveLength(1)
+  })
+})
+
+describe("basket dish names (#285)", () => {
+  const unpriced = { id: "variant_a", calculated_price: null }
+  it.each([
+    {
+      reason: "EP: a published dish needs no price for its name",
+      product: dish("a", { variants: [unpriced] }),
+      expected: {
+        variant_id: "variant_a",
+        name: { da: "Ret a", en: "Dish a" },
+      },
+    },
+    {
+      reason: "BVA: a name of 120 characters is kept",
+      product: dish("a", {}, { name_da: "x".repeat(120) }),
+      expected: {
+        variant_id: "variant_a",
+        name: { da: "x".repeat(120), en: "Dish a" },
+      },
+    },
+    {
+      reason: "BVA: a name of 121 characters is left out",
+      product: dish("a", {}, { name_da: "x".repeat(121) }),
+      expected: null,
+    },
+    {
+      reason: "EP: a blank name is left out",
+      product: dish("a", {}, { name_en: "  " }),
+      expected: null,
+    },
+    {
+      reason: "EP: a draft product is left out",
+      product: dish("a", { status: "draft" }),
+      expected: null,
+    },
+    {
+      reason: "EP: a product without dish content is left out",
+      product: dish("a", { menu_dish: null }),
+      expected: null,
+    },
+    {
+      reason: "DT: an uncommitted publication is left out",
+      product: dish("a", {}, { publication_committed: false }),
+      expected: null,
+    },
+    {
+      reason: "BVA: no variant is left out",
+      product: dish("a", { variants: [] }),
+      expected: null,
+    },
+    {
+      reason: "BVA: two variants are left out",
+      product: dish("a", {
+        variants: [unpriced, { id: "variant_b", calculated_price: null }],
+      }),
+      expected: null,
+    },
+  ])("$reason", ({ product, expected }) => {
+    expect(publishedDishNameOf(product)).toEqual(expected)
   })
 })

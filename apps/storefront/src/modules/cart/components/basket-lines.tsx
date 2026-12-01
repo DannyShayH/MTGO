@@ -11,7 +11,7 @@ import {
   type BasketDishes,
 } from "@lib/data/basket-dishes"
 import { deleteLineItem } from "@lib/data/cart"
-import { restaurantIdOfCart } from "@lib/util/basket"
+import { basketVariantIds, restaurantIdOfCart } from "@lib/util/basket"
 import { dishLineName } from "@lib/util/dish-line-name"
 import { basketChangeRefreshesPage } from "@lib/util/basket-refresh"
 import { beginCartChange, notifyCartUpdated } from "@lib/util/cart-events"
@@ -25,49 +25,53 @@ import { removedLines } from "@lib/util/pending-cart"
 import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
 
-/** How long the browser reuses a Restaurant's dish names and photos. */
+/** How long the browser reuses a basket's dish names and photos. */
 const DISHES_FRESH_MS = 60_000
 
 /**
- * One read per Restaurant for every basket display in this tab (#252): the
- * header dropdown and its remounts share it, instead of each reading the
- * whole menu again. Kept briefly, so a changed menu shows soon (ADR-0012).
+ * One read per basket for every basket display in this tab (#252): the
+ * header dropdown and its remounts share it. It asks only for the basket's
+ * own dishes, not the whole menu (#285). Kept briefly, so a changed menu
+ * shows soon (ADR-0012).
  */
 const dishReads = new Map<
   string,
   { read: Promise<BasketDishes | null>; at: number }
 >()
 
-function readDishes(restaurantId: string) {
-  const cached = dishReads.get(restaurantId)
+function readDishes(restaurantId: string, variantIds: string[]) {
+  const key = `${restaurantId}:${variantIds.join(",")}`
+  const cached = dishReads.get(key)
   if (cached && Date.now() - cached.at < DISHES_FRESH_MS) return cached.read
-  const read = retrieveBasketDishes(restaurantId).catch(() => null)
+  const read = retrieveBasketDishes(restaurantId, variantIds).catch(() => null)
   // A failed read is not kept, so the next display tries again.
   void read.then((found) => {
-    if (!found) dishReads.delete(restaurantId)
+    if (!found) dishReads.delete(key)
   })
-  dishReads.set(restaurantId, { read, at: Date.now() })
+  dishReads.set(key, { read, at: Date.now() })
   return read
 }
 
 /**
  * The names and photos of the basket's dishes from their Restaurant's current
  * menu. The read starts when the page loads, long before the dropdown opens,
- * and is shared; it is read again when the basket moves to another Restaurant.
+ * and is shared; it is read again when the basket gains another dish or moves
+ * to another Restaurant.
  */
 export function useBasketDishes(cart?: HttpTypes.StoreCart | null) {
   const restaurantId = restaurantIdOfCart(cart)
+  const variants = basketVariantIds(cart?.items).join(",")
   const [found, setFound] = useState<BasketDishes | null>(null)
   useEffect(() => {
-    if (!restaurantId) return
+    if (!restaurantId || !variants) return
     let isCurrent = true
-    void readDishes(restaurantId).then((dishes) => {
+    void readDishes(restaurantId, variants.split(",")).then((dishes) => {
       if (isCurrent && dishes) setFound(dishes)
     })
     return () => {
       isCurrent = false
     }
-  }, [restaurantId])
+  }, [restaurantId, variants])
   return restaurantId && found?.restaurant.id === restaurantId ? found : null
 }
 

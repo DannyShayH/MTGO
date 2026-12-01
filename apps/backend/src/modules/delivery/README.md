@@ -333,7 +333,9 @@ recorded pickup.
 `native_fulfillment_id` is the native Order fulfillment created and shipped
 for the pickup (`settleNativeFulfillment` in
 `src/workflows/delivery/native-fulfillment.ts`).
-Null after pickup means that synchronization is still owed. The fulfillment
+Null after pickup means that synchronization is still owed. It runs after the
+agent's request answered, from the `delivery.native_fulfillment_owed` event
+(#285), and the recovery sweep finishes what that could not. The fulfillment
 carries `metadata.intended_delivery_id`, so a retry after a lost write finds it
 instead of fulfilling twice. The location is the stock location linked to the
 Order's Restaurant, never a fixed id or the delivery shipping option's shared
@@ -392,7 +394,7 @@ as `delivery_changed`. Callers:
   cancelled. An Order without accepted work has no delivery and is left
   alone. The same write deletes the latest location (#166).
 
-After a handover `settleNativeFulfillment` also marks the native fulfillment
+After a handover, from the same event, `settleNativeFulfillment` also marks the native fulfillment
 delivered through `markOrderFulfillmentAsDeliveredWorkflow`, so the Order's
 `fulfillment_status` becomes `delivered`, and records `native_delivered_at`.
 A failure never fails the request; the recovery sweep reads delivered work

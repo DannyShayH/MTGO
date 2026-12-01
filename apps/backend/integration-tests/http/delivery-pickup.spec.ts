@@ -8,6 +8,7 @@ import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
 import { RESTAURANT_MODULE } from "../../src/modules/restaurant"
 import { recoverDeliveryFulfillmentsWorkflow } from "../../src/workflows/delivery/native-fulfillment"
+import { eventually } from "../helpers/eventually"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
 
 jest.setTimeout(240000)
@@ -96,6 +97,12 @@ medusaIntegrationTestRunner({
         expect((await markReady(staff, order.id)).status).toBe(200)
       return { order, agent }
     }
+    // Native fulfillment runs after the answer, from the pickup's event (#285).
+    const nativeSynced = (order_id: string) =>
+      eventually(async () => {
+        const [record] = await delivery().listIntendedDeliveries({ order_id })
+        return record?.native_fulfillment_id
+      })
     const nativeOrder = async (order_id: string) => {
       const { data: orderRecords } = await query().graph({
         entity: "order",
@@ -184,7 +191,9 @@ medusaIntegrationTestRunner({
           new Date(pickedUpAt).getTime(),
         )
 
-        // One native fulfillment, shipped from the configured location, not delivered.
+        // One native fulfillment, shipped from the configured location, not
+        // delivered, after the agent's answer (#285).
+        await nativeSynced(order.id)
         const native = await nativeOrder(order.id)
         expect(native.fulfillments).toHaveLength(1)
         expect(native.fulfillments[0]).toMatchObject({
@@ -356,6 +365,7 @@ medusaIntegrationTestRunner({
           results.map(({ data }) => data.delivery.picked_up_at),
         )
         expect(times.size).toBe(1)
+        await nativeSynced(order.id)
         expect((await nativeOrder(order.id)).fulfillments).toHaveLength(1)
       })
     })
@@ -380,6 +390,13 @@ medusaIntegrationTestRunner({
 
         const picked = await pickup(agent.headers, order.id)
         expect(picked.status).toBe(200)
+        await eventually(() =>
+          loggerLog.mock.calls.some(
+            ([, , record]) =>
+              (record as { event?: string })?.event ===
+              "pickup_location_missing",
+          ),
+        )
         expect(loggerLog).toHaveBeenCalledWith(
           "error",
           "Restaurant pickup location is missing",
@@ -423,6 +440,7 @@ medusaIntegrationTestRunner({
           .mockRejectedValueOnce(new Error("sensitive failure"))
 
         expect((await pickup(agent.headers, order.id)).status).toBe(200)
+        await eventually(() => recordNativePickup.mock.calls.length > 0)
         expect(loggerLog).toHaveBeenCalledWith(
           "error",
           "Request failed",
@@ -471,6 +489,7 @@ medusaIntegrationTestRunner({
       it("finds the existing fulfillment when its record was lost, instead of fulfilling twice", async () => {
         const { order, agent } = await claimedOrder("ready")
         expect((await pickup(agent.headers, order.id)).status).toBe(200)
+        await nativeSynced(order.id)
         const before = await nativeOrder(order.id)
         const [record] = await delivery().listIntendedDeliveries({
           order_id: order.id,

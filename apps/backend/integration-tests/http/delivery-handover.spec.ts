@@ -22,6 +22,7 @@ import {
 import { previousMonth } from "../../src/workflows/agent-bonus/calculation"
 import { endDeliveryWorkflow } from "../../src/workflows/delivery/terminal"
 import { recoverDeliveryFulfillmentsWorkflow } from "../../src/workflows/delivery/native-fulfillment"
+import { eventually } from "../helpers/eventually"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
 
 jest.setTimeout(240000)
@@ -116,8 +117,16 @@ medusaIntegrationTestRunner({
       expect((await claim(responsible.headers, order.id)).status).toBe(200)
       expect((await startPreparation(staff, order.id)).status).toBe(200)
       expect((await markReady(staff, order.id)).status).toBe(200)
-      if (collected)
+      if (collected) {
         expect((await pickup(responsible.headers, order.id)).status).toBe(200)
+        // The pickup's native fulfillment runs after its answer (#285).
+        await eventually(async () => {
+          const [record] = await delivery().listIntendedDeliveries({
+            order_id: order.id,
+          })
+          return record?.native_fulfillment_id
+        })
+      }
       return { order, agent: responsible }
     }
     const nativeFulfillments = async (order_id: string) => {
@@ -134,6 +143,12 @@ medusaIntegrationTestRunner({
         ).fulfillments ?? []
       )
     }
+
+    const nativeDelivered = (order_id: string) =>
+      eventually(async () => {
+        const [record] = await delivery().listIntendedDeliveries({ order_id })
+        return record?.native_delivered_at
+      })
 
     describe("POST /partner/deliveries/:id/deliver", () => {
       it("records the responsible agent's confirmed handover once, frees capacity for new work and marks the native fulfillment delivered", async () => {
@@ -181,10 +196,11 @@ medusaIntegrationTestRunner({
           terminal_by: agent.id,
           handover_request_id: "handover-tap",
         })
+        // Medusa's fulfillment is marked delivered after the answer (#285).
+        await nativeDelivered(order.id)
         const fulfillments = await nativeFulfillments(order.id)
         expect(fulfillments).toHaveLength(1)
         expect(fulfillments[0].delivered_at).toBeTruthy()
-        expect(record.native_delivered_at).toBeTruthy()
         const admin = await api.get(
           `/admin/orders/${order.id}?fields=fulfillment_status`,
           { headers: harness.seeded().admin },
@@ -283,6 +299,7 @@ medusaIntegrationTestRunner({
         expect(
           new Set(results.map(({ data }) => data.delivery.ended_at)).size,
         ).toBe(1)
+        await nativeDelivered(order.id)
         const fulfillments = await nativeFulfillments(order.id)
         expect(fulfillments).toHaveLength(1)
         expect(fulfillments[0].delivered_at).toBeTruthy()

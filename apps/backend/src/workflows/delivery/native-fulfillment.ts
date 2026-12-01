@@ -21,6 +21,13 @@ import type DeliveryModuleService from "../../modules/delivery/service"
 import { logRecoveryFailure } from "../order-operations/recovery-log"
 import { nativeFulfillmentLock } from "./locks"
 
+/**
+ * Emitted after a pickup or handover committed, so native fulfillment runs
+ * after the agent's request has answered (#285). The recovery sweep still
+ * finishes anything the subscriber could not.
+ */
+export const NATIVE_FULFILLMENT_OWED_EVENT = "delivery.native_fulfillment_owed"
+
 /** How many deliveries one recovery sweep synchronizes; the rest wait a tick. */
 export const FULFILLMENT_RECOVERY_BATCH_SIZE = 50
 
@@ -204,5 +211,22 @@ export const recoverDeliveryFulfillmentsWorkflow = createWorkflow(
   "recover-delivery-fulfillments",
   function (input: Record<string, never>) {
     return new WorkflowResponse(recoverDeliveryFulfillmentsStep(input))
+  },
+)
+
+const settleNativeFulfillmentStep = createStep(
+  "settle-native-fulfillment",
+  async (input: { order_id: string }, { container }) =>
+    new StepResponse(await settleNativeFulfillment(container, input.order_id)),
+)
+
+/**
+ * Settles one Order's owed native fulfillment after its pickup or handover
+ * answered (#285). A failure is logged and stays owed for the sweep.
+ */
+export const settleNativeFulfillmentWorkflow = createWorkflow(
+  "settle-native-fulfillment",
+  function (input: { order_id: string }) {
+    return new WorkflowResponse(settleNativeFulfillmentStep(input))
   },
 )

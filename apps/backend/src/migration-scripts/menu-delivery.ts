@@ -8,8 +8,7 @@ import {
   linkSalesChannelsToStockLocationWorkflow,
 } from "@medusajs/medusa/core-flows"
 import { ensureMenuCommerceSetupWorkflow } from "../workflows/menu"
-
-const DELIVERY_OPTION_NAME = "MTOGO delivery included"
+import { INCLUDED_DELIVERY_OPTION_NAME as DELIVERY_OPTION_NAME } from "../workflows/carts/checkout-address"
 
 /** A DKK Restaurant basket uses the starter's Denmark service zone at zero Customer cost. */
 export default async function menu_delivery({

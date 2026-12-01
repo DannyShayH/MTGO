@@ -123,14 +123,16 @@ repeat, with the same or a new `request_id`, returns the original
 | `409`  | `pickup_request_reused` (`request_id` first used for another delivery or agent)   |
 | `409`  | `delivery_changed` (the delivery changed between the guarded read and the write)  |
 
-A recorded pickup also creates and ships one native Order fulfillment of every
-item through Medusa's `createOrderFulfillmentWorkflow` and
+After the answer, a recorded pickup also creates and ships one native Order
+fulfillment of every item through Medusa's `createOrderFulfillmentWorkflow` and
 `createOrderShipmentWorkflow`, at the stock location linked to the Order's
-Restaurant. The Order's `fulfillment_status` becomes `shipped`, not `delivered`.
-A missing link or another failure never fails the request: the delivery module
-keeps the obligation and the `recover-delivery-fulfillments` job finishes it
-from that same Restaurant location. An existing fulfillment keeps its original
-location.
+Restaurant. The request emits `delivery.native_fulfillment_owed` and the
+`settle-native-fulfillment` subscriber does this work, so the agent does not
+wait for it (#285). The Order's `fulfillment_status` becomes `shipped`, not
+`delivered`, shortly after the answer. A missing link or another failure never
+fails the request: the delivery module keeps the obligation and the
+`recover-delivery-fulfillments` job finishes it within a minute, from that same
+Restaurant location. An existing fulfillment keeps its original location.
 
 The pickup time is then recorded on the Order's kitchen record (#254), so the
 Restaurant's `/partner/orders` reads show `delivery.picked_up_at`; a failure
@@ -271,10 +273,11 @@ repeat, with the same or a new `request_id`, returns the original entry.
 | `409`  | `handover_request_reused` (`request_id` first used for another delivery or agent) |
 | `409`  | `delivery_changed` (the delivery changed between the guarded read and the write)  |
 
-A handover also marks the native fulfillment delivered through
-`markOrderFulfillmentAsDeliveredWorkflow`; the Order's `fulfillment_status`
-becomes `delivered`. A failure there never fails the request; the
-`recover-delivery-fulfillments` job finishes it. The handover is then
+After the answer, a handover also marks the native fulfillment delivered
+through `markOrderFulfillmentAsDeliveredWorkflow`, from the same
+`delivery.native_fulfillment_owed` event as the pickup (#285); the Order's
+`fulfillment_status` becomes `delivered`. A failure there never fails the
+request; the `recover-delivery-fulfillments` job finishes it. The handover is then
 recorded on the Order's kitchen record (#204), so it moves from the
 Restaurant's `active` view to `history`; a failure there never fails the
 request either, and the `recover-order-delivery-outcomes` job finishes it.
@@ -500,6 +503,33 @@ request. An unserved postcode returns `400 basket_destination_not_served` with
 empty basket is not checked. The hook reads only the delivery area: a closed or
 inactive Restaurant is still refused at completion with
 `basket_review_required`.
+
+### POST /store/carts/:id/checkout-address (#285)
+
+The checkout's address step in one call: saves the address and the included
+delivery method, so the storefront no longer updates the cart, lists the
+shipping options and sets the method in three requests.
+
+**Actor:** the signed-in Customer who owns the cart (`401` otherwise)
+
+The body takes the cart update fields the address form saves, validated as
+`POST /store/carts/:id` validates them: `email`, `shipping_address`,
+`billing_address`, `locale` and `metadata` (with the reviewed checkout).
+`setCheckoutAddressWorkflow` runs `updateCartWorkflow`, with the address rule
+and the served-postcode check above, then adds "MTOGO delivery included"
+through `addShippingMethodToCartWorkflow`.
+
+**Success:** `200` with `{ "delivery_included": true }`, or `false` when the
+included delivery option is not set up (the address is then saved alone).
+
+| Status | When                                                                                  |
+| ------ | ------------------------------------------------------------------------------------- |
+| `400`  | `basket_destination_not_served` with `postal_code` and `restaurant_id`; nothing saved |
+| `400`  | An address rule refusal, invalid body or unknown fields                               |
+| `401`  | No Customer session, or another Customer's cart                                       |
+
+A failure adding the delivery method undoes the address, so the step is redone
+as a whole.
 
 ### GET /store/carts/:id/basket-review
 
@@ -3353,6 +3383,38 @@ payment behavior.
 Only valid published dishes appear; the Restaurant module README defines valid.
 The same definition gives Admin's `menu.published_dish_count` and the
 `published_menu_missing` activation requirement.
+
+### GET /store/restaurants/{id}/basket-dishes (#285)
+
+The current names and photos of a basket's dishes, for the cart dropdown, the
+checkout summary and Order history, without reading the whole menu: no prices,
+food information, cover or rating. Not cached (`Cache-Control: no-store`).
+
+**Actor:** anyone with the Customer app's `x-publishable-api-key`; no login
+
+`?variant_id=variant_01…&variant_id=variant_02…` names 1-100 dish variants.
+A variant that is not a published dish of this Restaurant is left out, and the
+line then shows its own title.
+
+```json
+{
+  "restaurant": { "id": "res_01…", "name": "Pizzeria Nørrebro" },
+  "dishes": [
+    {
+      "variant_id": "variant_01…",
+      "name": { "da": "Pizza Margherita", "en": "Pizza Margherita" },
+      "photo": null
+    }
+  ]
+}
+```
+
+`photo` has the menu's `url`, `card_url` and `thumb_url`.
+
+| Status | When                                                                 |
+| ------ | -------------------------------------------------------------------- |
+| `400`  | No `variant_id`, or more than 100                                    |
+| `404`  | `restaurant_not_found` (unknown or inactive Restaurant, as its menu) |
 
 ## Restaurant browsing (#119)
 

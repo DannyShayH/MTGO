@@ -12,6 +12,7 @@ import {
   listShippingOptionsForCartWorkflow,
 } from "@medusajs/medusa/core-flows"
 import { MOCK_PAYMENT_PROVIDER_ID } from "../workflows/carts/basket-rules"
+import { INCLUDED_DELIVERY_OPTION_NAME } from "../workflows/carts/checkout-address"
 import { ensureMenuCommerceSetupWorkflow } from "../workflows/menu"
 import { completeRestaurantCartWorkflow } from "../workflows/orders/complete-restaurant-cart"
 
@@ -124,7 +125,7 @@ export async function placeDemoPaidOrder(
     container,
   ).run({ input: { cart_id: cart.id } })
   const delivery = (options as { id: string; name: string }[]).find(
-    ({ name }) => name === "MTOGO delivery included",
+    ({ name }) => name === INCLUDED_DELIVERY_OPTION_NAME,
   )
   if (!delivery)
     throw new MedusaError(

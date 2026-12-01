@@ -64,6 +64,7 @@ import {
   restrictCustomerProvider,
 } from "./customer-identity"
 import { requireCustomerOwnedCart, requireOwnedCart } from "./cart-ownership"
+import { PostStoreCheckoutAddressSchema } from "./store/carts/validators"
 import {
   requireOwnedOrder,
   requirePlacedOrder,
@@ -101,7 +102,10 @@ import {
   PostCustomerEmailChangeConfirmSchema,
   PostCustomerEmailChangeRequestSchema,
 } from "./store/customers/me/email-change/validators"
-import { GetStoreRestaurantsSchema } from "./store/restaurants/validators"
+import {
+  GetStoreBasketDishesSchema,
+  GetStoreRestaurantsSchema,
+} from "./store/restaurants/validators"
 import { GetPhotoSchema } from "./photos/validators"
 import { GetStorePostalCodesSchema } from "./store/postal-codes/validators"
 import { mtogoErrorHandler } from "./error-handler"
@@ -326,6 +330,15 @@ export default defineMiddlewares({
       ],
     },
     {
+      matcher: "/store/carts/:id/checkout-address",
+      method: "POST",
+      middlewares: [
+        authenticate("customer", ["bearer", "session"]),
+        requireCustomerOwnedCart,
+        validateAndTransformBody(PostStoreCheckoutAddressSchema),
+      ],
+    },
+    {
       matcher: "/store/carts/:id/basket-review",
       method: "GET",
       middlewares: [
@@ -456,6 +469,11 @@ export default defineMiddlewares({
       matcher: "/store/restaurants",
       method: "GET",
       middlewares: [validateAndTransformQuery(GetStoreRestaurantsSchema, {})],
+    },
+    {
+      matcher: "/store/restaurants/:id/basket-dishes",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(GetStoreBasketDishesSchema, {})],
     },
     // Customer photos (#278): public, like the images they replace.
     {

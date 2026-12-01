@@ -18,13 +18,12 @@ import {
 } from "./cookies"
 import { settleBasketChange } from "./basket-cache"
 import { BASKET_CART_FIELDS } from "./cart-fields"
-import { listCartShippingMethods } from "./fulfillment"
 import { getRegion } from "./regions"
 import { explainBasketReview } from "./basket-review"
 import { getLocale } from "./locale-actions"
 import { retrieveCustomer } from "./current-customer"
-import { retrieveRestaurantMenu } from "./restaurant-menu"
-import { restaurantIdOfCart } from "@lib/util/basket"
+import { retrieveBasketDishes } from "./basket-dishes"
+import { basketVariantIds, restaurantIdOfCart } from "@lib/util/basket"
 import {
   CHECKOUT_REVIEW_METADATA_KEY,
   createReviewedCheckout,
@@ -347,11 +346,11 @@ export type UnservedDestination = {
 async function basketRestaurantName(cart: HttpTypes.StoreCart) {
   const restaurantId = restaurantIdOfCart(cart)
   if (!restaurantId) return null
-  try {
-    return (await retrieveRestaurantMenu(restaurantId))?.restaurant.name ?? null
-  } catch {
-    return null
-  }
+  const dishes = await retrieveBasketDishes(
+    restaurantId,
+    basketVariantIds(cart.items),
+  )
+  return dishes?.restaurant.name ?? null
 }
 
 export async function setAddresses(currentState: unknown, formData: FormData) {
@@ -442,40 +441,44 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
       data.billing_address as ReviewedCheckoutAddress,
     )
     if (billingError) throw new Error(billingError)
+    // The address and the included delivery are saved in one call (#285).
+    let saved: { delivery_included: boolean }
     try {
-      await updateCart({
-        ...data,
-        locale: orderLanguage,
-        metadata: {
-          ...(cart.metadata ?? {}),
-          [CHECKOUT_REVIEW_METADATA_KEY]: review,
+      saved = await sdk.client.fetch<{ delivery_included: boolean }>(
+        `/store/carts/${cartId}/checkout-address`,
+        {
+          method: "POST",
+          body: {
+            ...data,
+            locale: orderLanguage,
+            metadata: {
+              ...(cart.metadata ?? {}),
+              [CHECKOUT_REVIEW_METADATA_KEY]: review,
+            },
+          },
+          headers: await getAuthHeaders(),
         },
-      })
+      )
     } catch (error) {
       if (
         error instanceof Error &&
         error.message === "basket_destination_not_served"
-      )
+      ) {
+        logUpstreamFailure({ status: httpStatus(error) })
         return {
           code: "basket_destination_not_served",
           postal_code: address.postal_code,
           restaurant_name: await basketRestaurantName(cart),
         } satisfies UnservedDestination
-      throw error
-    }
-    const methods = await listCartShippingMethods(cartId)
-    const included = methods?.find(
-      (method) =>
-        method.name === "MTOGO delivery included" && method.amount === 0,
-    )
-    if (included) {
-      try {
-        await setShippingMethod({ cartId, shippingMethodId: included.id })
-      } catch {
-        return "checkout_delivery_failed"
       }
-      nextStep = "payment"
+      // Throws: a Customer address refusal keeps its code, any other failure
+      // becomes the generic message, as the separate cart update gave them.
+      return await medusaError(error)
+    } finally {
+      revalidateTag(await getCacheTag("carts"), { expire: 0 })
+      revalidateTag(await getCacheTag("fulfillment"), { expire: 0 })
     }
+    if (saved.delivery_included) nextStep = "payment"
   } catch (e) {
     return e instanceof Error ? e.message : String(e)
   }

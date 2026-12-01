@@ -1,5 +1,8 @@
 import { once } from "node:events"
 import { createServer, request, Server } from "node:http"
+import { existsSync } from "node:fs"
+import { join } from "node:path"
+import { JOURNEY_ROUTES } from "../journey-routes"
 import { startRequestMetrics } from "../request-metrics"
 
 async function listen(server: Server) {
@@ -139,6 +142,25 @@ describe("private request metrics HTTP boundary", () => {
       .filter((line) => line.includes("mtogo_http_"))
       .join("\n")
 
+  it("starts every journey route's success count and duration at 0, so the first request after a deploy is counted (#285)", async () => {
+    const metrics = await scrape()
+    for (const { method, route } of JOURNEY_ROUTES) {
+      expect(metrics).toContain(
+        `mtogo_http_requests_total{method="${method}",route="${route}",status="200"} 0`,
+      )
+      expect(metrics).toContain(
+        `mtogo_http_request_duration_seconds_count{method="${method}",route="${route}"} 0`,
+      )
+    }
+    await fetch(`http://127.0.0.1:${apiPort}/store/carts/cart_1/complete`, {
+      method: "POST",
+      headers: { "test-route": "/store/carts/:id/complete" },
+    })
+    expect(await scrape()).toContain(
+      'mtogo_http_requests_total{method="POST",route="/store/carts/:id/complete",status="200"} 1',
+    )
+  })
+
   it.each([
     { status: 200, reason: "EP: completed read" },
     { status: 401, reason: "EP: rejected read uses final status" },
@@ -177,8 +199,10 @@ describe("private request metrics HTTP boundary", () => {
     expect(
       metrics
         .split("\n")
-        .filter((line) =>
-          line.startsWith("mtogo_http_request_duration_seconds_bucket{"),
+        .filter(
+          (line) =>
+            line.startsWith("mtogo_http_request_duration_seconds_bucket{") &&
+            line.includes('route="/store/products"'),
         )
         .map((line) => line.match(/le="([^"]+)"/)?.[1]),
     ).toEqual([
@@ -745,4 +769,27 @@ describe("private request metrics HTTP boundary", () => {
     expect(await scrape()).toContain('status="200"} 1')
     failed()
   })
+})
+
+describe("journey routes", () => {
+  // Medusa's own store routes; every other journey route is MTOGO's file.
+  const MEDUSA_ROUTES = new Set([
+    "/store/carts",
+    "/store/carts/:id",
+    "/store/carts/:id/line-items",
+    "/store/carts/:id/line-items/:line_id",
+    "/store/carts/:id/customer",
+    "/store/payment-collections",
+    "/store/payment-collections/:id/payment-sessions",
+  ])
+
+  it.each(JOURNEY_ROUTES.filter(({ route }) => !MEDUSA_ROUTES.has(route)))(
+    "$method $route is a registered MTOGO route",
+    ({ route }) => {
+      const folder = route.replace(/:(\w+)/g, "[$1]")
+      expect(existsSync(join(__dirname, "../../api", folder, "route.ts"))).toBe(
+        true,
+      )
+    },
+  )
 })

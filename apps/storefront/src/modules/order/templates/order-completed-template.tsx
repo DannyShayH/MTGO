@@ -5,6 +5,7 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import { CUSTOMER_ORDER_DETAIL_TEXT } from "@dtc/i18n"
 import OrderDetailsTemplate from "./order-details-template"
 import type { OrderProgressRead } from "@lib/data/orders"
+import { orderConfirmationState } from "@lib/util/order-confirmation-state"
 
 /** The Order's Restaurant, from the Order or, for older Orders, its lines. */
 function restaurantIdOfOrder(order: HttpTypes.StoreOrder) {
@@ -26,9 +27,16 @@ export default function OrderCompletedTemplate({
 }) {
   const text = CUSTOMER_ORDER_CONFIRMATION_TEXT[locale]
   const restaurantId = restaurantIdOfOrder(order)
+  // The card follows the Order once it ends (#285).
+  const state = orderConfirmationState(progress)
+  const headline =
+    state === "placed"
+      ? { title: text.title, explanation: text.explanation }
+      : text[state]
 
   return (
-    <main
+    // The root layout holds the page's one <main> landmark (#285).
+    <div
       lang={locale}
       className="min-h-screen bg-mtogo-surface-page py-8 sm:py-12"
       data-testid="order-complete-container"
@@ -42,11 +50,20 @@ export default function OrderCompletedTemplate({
           {/* The progress card below states where the Order is; one status
               is enough (#252). */}
           <h1 className="break-words text-2xl font-semibold text-mtogo-text-primary sm:text-3xl">
-            {text.title}
+            {headline.title}
           </h1>
           <p className="mt-2 text-base text-mtogo-text-secondary">
-            {text.explanation}
+            {headline.explanation}
           </p>
+          {state === "delivered" && (
+            <LocalizedClientLink
+              href={`/account/orders/details/${order.id}`}
+              className="mt-4 inline-flex min-h-11 items-center rounded-md text-base font-semibold text-mtogo-text-link underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mtogo-focus-ring focus-visible:ring-offset-2"
+              data-testid="order-feedback-link"
+            >
+              {text.delivered.feedback}
+            </LocalizedClientLink>
+          )}
           <p className="mt-5 text-sm font-medium text-mtogo-text-secondary">
             {text.reference}
           </p>
@@ -84,6 +101,6 @@ export default function OrderCompletedTemplate({
           </LocalizedClientLink>
         </nav>
       </div>
-    </main>
+    </div>
   )
 }

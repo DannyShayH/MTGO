@@ -2,7 +2,7 @@ import { retrieveBasketDishes } from "@lib/data/basket-dishes"
 import { retrieveCart } from "@lib/data/cart"
 import { retrieveCustomer } from "@lib/data/current-customer"
 import { getCustomerLocale } from "@lib/data/customer-locale"
-import { restaurantIdOfCart } from "@lib/util/basket"
+import { basketVariantIds, restaurantIdOfCart } from "@lib/util/basket"
 import PaymentWrapper from "@modules/checkout/components/payment-wrapper"
 import CheckoutForm from "@modules/checkout/templates/checkout-form"
 import CheckoutSummary from "@modules/checkout/templates/checkout-summary"
@@ -34,7 +34,9 @@ export default async function Checkout({
   const restaurantId = restaurantIdOfCart(cart)
   const [locale, dishes] = await Promise.all([
     getCustomerLocale(customer),
-    restaurantId ? retrieveBasketDishes(restaurantId) : null,
+    restaurantId
+      ? retrieveBasketDishes(restaurantId, basketVariantIds(cart?.items))
+      : null,
   ])
 
   return (

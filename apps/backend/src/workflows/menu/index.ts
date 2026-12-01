@@ -24,6 +24,7 @@ import {
   readMenuCommerceSetupStep,
 } from "./steps/commerce-setup"
 import { readRestaurantMenuStep } from "./steps/read-menu"
+import { readBasketDishesStep } from "./steps/read-basket-dishes"
 import {
   createSyntheticCategoriesStep,
   createSyntheticDishContentStep,
@@ -42,6 +43,17 @@ export const readRestaurantMenuWorkflow = createWorkflow(
   "read-restaurant-menu",
   function (input: { restaurant_id: string }) {
     return new WorkflowResponse(readRestaurantMenuStep(input))
+  },
+)
+
+/**
+ * The names and photos of a basket's dishes, without the whole menu
+ * (`GET /store/restaurants/{id}/basket-dishes`, #285).
+ */
+export const readBasketDishesWorkflow = createWorkflow(
+  "read-basket-dishes",
+  function (input: { restaurant_id: string; variant_ids: string[] }) {
+    return new WorkflowResponse(readBasketDishesStep(input))
   },
 )
 

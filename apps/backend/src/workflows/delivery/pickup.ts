@@ -6,6 +6,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 import { MedusaError, Modules } from "@medusajs/framework/utils"
+import { emitEventStep } from "@medusajs/medusa/core-flows"
 import { DELIVERY_MODULE } from "../../modules/delivery"
 import type DeliveryModuleService from "../../modules/delivery/service"
 import { ORDER_OPERATION_MODULE } from "../../modules/order-operation"
@@ -16,7 +17,7 @@ import { readCurrentDeliveryStep } from "./assignment"
 import { stalledAttentionDueAt } from "./attention-rules"
 import { executeInOrder } from "../shared/ordered-locks"
 import { deliveryLockKeys } from "./locks"
-import { settleNativeFulfillment } from "./native-fulfillment"
+import { NATIVE_FULFILLMENT_OWED_EVENT } from "./native-fulfillment"
 import { recordPickupOnOrderStep } from "./order-pickup"
 import {
   PICKUP_CONFLICTS,
@@ -90,31 +91,22 @@ export const recordPickupStep = createStep(
 )
 
 /**
- * Attempts the native synchronization right after the pickup committed. Its
- * failure never fails the agent's request: the milestone stands, and the
- * recovery sweep finishes the owed work.
- */
-const settleNativePickupStep = createStep(
-  "settle-native-pickup",
-  async (input: { order_id: string }, { container }) => {
-    await settleNativeFulfillment(container, input.order_id)
-    return new StepResponse(undefined)
-  },
-)
-
-/**
  * The responsible agent confirms collecting ready food (#160): records the
- * milestone once, synchronizes native fulfillment and returns the current
- * delivery view with the pickup and the next permitted action. The Order's
- * kitchen record then records the pickup time (#254), so the Restaurant sees
- * the food has left.
+ * milestone once and returns the current delivery view with the pickup and
+ * the next permitted action. The Order's kitchen record then records the
+ * pickup time (#254), so the Restaurant sees the food has left. Medusa's
+ * native fulfillment and shipment run after the answer, from the emitted
+ * event (#285), and the recovery sweep finishes them if that fails.
  */
 export const confirmPickupWorkflow = createWorkflow(
   "confirm-pickup",
   function (input: PickupInput) {
     const recorded = recordPickupStep(input)
-    settleNativePickupStep(recorded)
     recordPickupOnOrderStep(recorded)
+    emitEventStep({
+      eventName: NATIVE_FULFILLMENT_OWED_EVENT,
+      data: recorded,
+    })
     return new WorkflowResponse(
       readCurrentDeliveryStep(
         // `recorded` only orders the read after the write.

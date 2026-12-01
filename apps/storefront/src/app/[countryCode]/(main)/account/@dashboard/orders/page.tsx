@@ -1,4 +1,6 @@
 import { getCustomerLocale } from "@lib/data/customer-locale"
+import { retrieveCustomer } from "@lib/data/current-customer"
+import { notFound } from "next/navigation"
 import { listOrderPage } from "@lib/data/orders"
 import { accountText } from "@lib/util/account-text"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
@@ -11,7 +13,10 @@ export default async function Orders({
 }: {
   searchParams: Promise<{ page?: string; status?: string }>
 }) {
-  const locale = await getCustomerLocale()
+  // Rendered for a signed-out visitor too; no Order read without a session (#285).
+  const customer = await retrieveCustomer()
+  if (!customer) notFound()
+  const locale = await getCustomerLocale(customer)
   const text = accountText[locale]
   const params = await searchParams
   const allowedStatuses = [

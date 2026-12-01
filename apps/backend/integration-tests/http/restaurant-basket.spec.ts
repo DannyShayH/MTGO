@@ -899,49 +899,42 @@ medusaIntegrationTestRunner({
          * Walks address, delivery and payment the way the storefront does
          * (`lib/data/cart.ts`), up to the pay button.
          */
-        const reachPayment = async (customer: Customer, cartId: string) => {
-          const { headers } = customer
-          const { cart } = (
-            await api.get(`/store/carts/${cartId}`, { headers })
-          ).data
-          await api.post(
-            `/store/carts/${cartId}`,
-            {
-              email: customer.email,
-              shipping_address: address,
-              billing_address: address,
-              locale: "da",
-              metadata: {
-                ...(cart.metadata ?? {}),
-                mtogo_checkout_review: {
-                  version: 1,
-                  customer_id: customer.id,
-                  destination: address,
-                  contact: {
-                    first_name: address.first_name,
-                    last_name: address.last_name,
-                    phone: address.phone,
-                    email: customer.email,
-                  },
-                  order_language: "da",
-                  reviewed_at: "2026-11-26T12:00:00.000Z",
-                },
+        const reviewedAddress = (customer: Customer, postal_code = "2200") => ({
+          email: customer.email,
+          shipping_address: { ...address, postal_code },
+          billing_address: { ...address, postal_code },
+          locale: "da",
+          metadata: {
+            mtogo_checkout_review: {
+              version: 1,
+              customer_id: customer.id,
+              destination: { ...address, postal_code },
+              contact: {
+                first_name: address.first_name,
+                last_name: address.last_name,
+                phone: address.phone,
+                email: customer.email,
               },
+              order_language: "da",
+              reviewed_at: "2026-11-26T12:00:00.000Z",
             },
-            { headers },
+          },
+        })
+        /** The address step in one call, as the storefront saves it (#285). */
+        const saveCheckoutAddress = (
+          customer: Customer,
+          cartId: string,
+          postal_code = "2200",
+          headers: object = customer.headers,
+        ) =>
+          api.post(
+            `/store/carts/${cartId}/checkout-address`,
+            reviewedAddress(customer, postal_code),
+            { headers, validateStatus: () => true },
           )
-          const { data: options } = await api.get(
-            `/store/shipping-options?cart_id=${cartId}`,
-            { headers },
-          )
-          const delivery = options.shipping_options.find(
-            ({ name }: { name: string }) => name === "MTOGO delivery included",
-          )
-          await api.post(
-            `/store/carts/${cartId}/shipping-methods`,
-            { option_id: delivery.id },
-            { headers },
-          )
+        const reachPayment = async (customer: Customer, cartId: string) => {
+          const saved = await saveCheckoutAddress(customer, cartId)
+          expect(saved.status).toBe(200)
           await startPayment(customer, cartId)
         }
         /** The payment step: a session for the cart's current total. */
@@ -966,6 +959,117 @@ medusaIntegrationTestRunner({
             {},
             { headers, validateStatus: () => true },
           )
+
+        describe("POST /store/carts/:id/checkout-address (#285)", () => {
+          it("saves the address and the included delivery in one call, so the cart is ready for payment", async () => {
+            await activateAndOpen(pizzeriaId)
+            await setUpDelivery()
+            const customer = await signedInCustomer("address-step@example.test")
+            const cartId = await newOwnedCart(customer)
+            await addDish(customer, cartId, pizzeriaId, pizzaVariant)
+
+            const saved = await saveCheckoutAddress(customer, cartId)
+            expect(saved.status).toBe(200)
+            expect(saved.data).toEqual({ delivery_included: true })
+            const { cart } = (
+              await api.get(
+                `/store/carts/${cartId}?fields=+shipping_methods.name,+shipping_methods.amount,+metadata`,
+                { headers: customer.headers },
+              )
+            ).data
+            expect(cart.shipping_address).toMatchObject({
+              postal_code: "2200",
+              first_name: "Ada",
+            })
+            expect(cart.email).toBe(customer.email)
+            expect(cart.metadata.mtogo_checkout_review.customer_id).toBe(
+              customer.id,
+            )
+            expect(cart.shipping_methods).toEqual([
+              expect.objectContaining({
+                name: "MTOGO delivery included",
+                amount: 0,
+              }),
+            ])
+
+            // Saving the address again keeps one delivery method.
+            expect((await saveCheckoutAddress(customer, cartId)).status).toBe(
+              200,
+            )
+            const again = (
+              await api.get(`/store/carts/${cartId}`, {
+                headers: customer.headers,
+              })
+            ).data.cart
+            expect(again.shipping_methods).toHaveLength(1)
+            await startPayment(customer, cartId)
+            expect((await complete(customer, cartId)).data.type).toBe("order")
+          })
+
+          it("refuses an unserved postcode as the address step does (#272), keeping the cart without an address or delivery", async () => {
+            await activateAndOpen(pizzeriaId)
+            await setUpDelivery()
+            const customer = await signedInCustomer("unserved@example.test")
+            const cartId = await newOwnedCart(customer)
+            await addDish(customer, cartId, pizzeriaId, pizzaVariant)
+
+            const refused = await saveCheckoutAddress(customer, cartId, "2100")
+            expect(refused.status).toBe(400)
+            expect(refused.data).toMatchObject({
+              code: "basket_destination_not_served",
+              postal_code: "2100",
+              restaurant_id: pizzeriaId,
+            })
+            const { cart } = (
+              await api.get(`/store/carts/${cartId}`, {
+                headers: customer.headers,
+              })
+            ).data
+            expect(cart.shipping_address?.postal_code ?? null).toBeNull()
+            expect(cart.shipping_methods ?? []).toEqual([])
+          })
+
+          it("saves the address without a delivery method when the included delivery is not set up", async () => {
+            await activateAndOpen(pizzeriaId)
+            const customer = await signedInCustomer("no-delivery@example.test")
+            const cartId = await newOwnedCart(customer)
+            await addDish(customer, cartId, pizzeriaId, pizzaVariant)
+
+            const saved = await saveCheckoutAddress(customer, cartId)
+            expect(saved.status).toBe(200)
+            expect(saved.data).toEqual({ delivery_included: false })
+          })
+
+          it("refuses a signed-out visitor and another Customer's cart without changing it", async () => {
+            await activateAndOpen(pizzeriaId)
+            await setUpDelivery()
+            const owner = await signedInCustomer("owner@example.test")
+            const other = await signedInCustomer("other@example.test")
+            const cartId = await newOwnedCart(owner)
+            await addDish(owner, cartId, pizzeriaId, pizzaVariant)
+
+            const anonymous = await saveCheckoutAddress(
+              owner,
+              cartId,
+              "2200",
+              store,
+            )
+            expect(anonymous.status).toBe(401)
+            const foreign = await saveCheckoutAddress(
+              owner,
+              cartId,
+              "2200",
+              other.headers,
+            )
+            expect(foreign.status).toBe(401)
+            const { cart } = (
+              await api.get(`/store/carts/${cartId}`, {
+                headers: owner.headers,
+              })
+            ).data
+            expect(cart.shipping_address?.postal_code ?? null).toBeNull()
+          })
+        })
 
         it("places the next Order at another Restaurant after a completed one", async () => {
           await activateAndOpen(pizzeriaId)

@@ -1,6 +1,7 @@
 "use server"
 
 import { retrieveBasketDishes } from "./basket-dishes"
+import { basketVariantIds } from "@lib/util/basket"
 import { sdk } from "@lib/config"
 import medusaError from "@lib/util/medusa-error"
 import { getAuthHeaders } from "./cookies"
@@ -349,30 +350,48 @@ const isViewable = (url: string | null | undefined): url is string =>
  * quantities and prices stay intact.
  */
 async function withMenuPhotos(orders: HttpTypes.StoreOrder[]) {
-  const menus = new Map<string, ReturnType<typeof retrieveBasketDishes>>()
+  const restaurantOf = (order: HttpTypes.StoreOrder) => {
+    const restaurant = (
+      order as HttpTypes.StoreOrder & { restaurant?: { id: string } | null }
+    ).restaurant
+    const lineRestaurantId = order.items?.find(
+      (item) => typeof item.metadata?.mtogo_restaurant_id === "string",
+    )?.metadata?.mtogo_restaurant_id
+    return (
+      restaurant?.id ??
+      (typeof lineRestaurantId === "string" ? lineRestaurantId : undefined)
+    )
+  }
+  const needsPhotos = (order: HttpTypes.StoreOrder) =>
+    !!order.items?.some((item) => !isViewable(item.thumbnail))
+  // One read per Restaurant for the dishes of all its Orders on the page (#285).
+  const linesByRestaurant = new Map<string, HttpTypes.StoreOrderLineItem[]>()
+  for (const order of orders) {
+    const restaurantId = restaurantOf(order)
+    if (!restaurantId || !needsPhotos(order)) continue
+    linesByRestaurant.set(restaurantId, [
+      ...(linesByRestaurant.get(restaurantId) ?? []),
+      ...(order.items ?? []),
+    ])
+  }
+  const menus = new Map(
+    Array.from(
+      linesByRestaurant,
+      ([restaurantId, lines]) =>
+        [
+          restaurantId,
+          retrieveBasketDishes(restaurantId, basketVariantIds(lines)),
+        ] as const,
+    ),
+  )
   return Promise.all(
     orders.map(async (order) => {
-      const restaurant = (
-        order as HttpTypes.StoreOrder & { restaurant?: { id: string } | null }
-      ).restaurant
-      const lineRestaurantId = order.items?.find(
-        (item) => typeof item.metadata?.mtogo_restaurant_id === "string",
-      )?.metadata?.mtogo_restaurant_id
-      const restaurantId =
-        restaurant?.id ??
-        (typeof lineRestaurantId === "string" ? lineRestaurantId : undefined)
-      if (
-        !restaurantId ||
-        !order.items?.some((item) => !isViewable(item.thumbnail))
-      )
-        return order
-      if (!menus.has(restaurantId))
-        menus.set(restaurantId, retrieveBasketDishes(restaurantId))
-      const menu = await menus.get(restaurantId)
-      if (!menu) return order
+      const restaurantId = restaurantOf(order)
+      const menu = restaurantId ? await menus.get(restaurantId) : null
+      if (!menu || !order.items) return order
       return {
         ...order,
-        items: order.items?.map((item) => ({
+        items: order.items.map((item) => ({
           ...item,
           thumbnail: isViewable(item.thumbnail)
             ? item.thumbnail

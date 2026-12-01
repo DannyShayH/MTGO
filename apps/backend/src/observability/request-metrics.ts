@@ -13,6 +13,7 @@ import {
 } from "@prometheus-io/client"
 import { MedusaError } from "@medusajs/framework/utils"
 import { DURATION_BUCKETS_SECONDS } from "./duration-buckets"
+import { JOURNEY_ROUTES } from "./journey-routes"
 import { registerMenuReadMetrics } from "./menu-read-timing"
 import {
   isExcludedPath,
@@ -151,6 +152,12 @@ export function startRequestMetrics({
   })
   // A zero baseline separates "no duration observations" from a missing series.
   duration.zero({ method: "GET", route: "/store/products" })
+  // The journeys' routes start at 0 too, so the first checkout, payment or
+  // pickup after a deploy shows in increase() and rate() (#285).
+  for (const { method, route } of JOURNEY_ROUTES) {
+    completed.inc({ method, route, status: "200" }, 0)
+    duration.zero({ method, route })
+  }
   const interrupted = new Counter({
     name: "mtogo_http_requests_interrupted_total",
     help: "Ordinary backend API requests whose connection closed before the response completed; no status is recorded",

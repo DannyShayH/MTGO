@@ -113,15 +113,11 @@ function publishedDishOf(
   product: MenuProductRecord,
   pricedBy: PricedBy,
 ): PublishedDish | null {
+  // The same validity rule as the basket's names (#285).
+  const identity = publishedDishNameOf(product)
   const content = product.menu_dish
-  if (
-    product.status !== "published" ||
-    !content ||
-    content.publication_committed === false
-  )
-    return null
-  const name = bilingual(content.name_da, content.name_en, NAME_MAX_LENGTH)
-  if (!name) return null
+  if (!identity || !content) return null
+  const { name } = identity
   const hasDescription =
     content.description_da !== null || content.description_en !== null
   const description = hasDescription
@@ -132,10 +128,7 @@ function publishedDishOf(
       )
     : null
   if (hasDescription && !description) return null
-  const variants = product.variants ?? []
-  const [variant] = variants
-  if (variants.length !== 1 || !variant) return null
-  const price = variant.calculated_price
+  const price = product.variants?.[0]?.calculated_price
   // "calculated" (the basket check, publication): Medusa's price must be a
   // DKK price including tax that a cart can charge, or the dish is left out.
   // "published" (the Customer menu, #278): the dish's own published price is
@@ -154,7 +147,7 @@ function publishedDishOf(
   if (!isMenuAmount(amount)) return null
   return {
     id: product.id,
-    variant_id: variant.id,
+    variant_id: identity.variant_id,
     revision: content.revision,
     name,
     description,
@@ -207,6 +200,28 @@ export function publishedMenuOf(
         ? [{ id: category.id, revision: category.revision, name, dishes: own }]
         : []
     })
+}
+
+/**
+ * A published dish's name and variant as the basket shows it (#285), or
+ * null when the product is not a valid published dish. Unlike the menu it
+ * needs no price: the basket check decides whether the dish can be bought.
+ */
+export function publishedDishNameOf(
+  product: Pick<MenuProductRecord, "status" | "menu_dish" | "variants">,
+): { variant_id: string; name: Bilingual } | null {
+  const content = product.menu_dish
+  if (
+    product.status !== "published" ||
+    !content ||
+    content.publication_committed === false
+  )
+    return null
+  const variants = product.variants ?? []
+  const [variant] = variants
+  if (variants.length !== 1 || !variant) return null
+  const name = bilingual(content.name_da, content.name_en, NAME_MAX_LENGTH)
+  return name ? { variant_id: variant.id, name } : null
 }
 
 /** The published-menu fact of activation readiness. Sold-out dishes count. */

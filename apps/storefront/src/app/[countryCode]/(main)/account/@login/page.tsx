@@ -1,12 +1,20 @@
-import { resolveLocale } from "@dtc/i18n"
+import { CUSTOMER_AUTH, resolveLocale } from "@dtc/i18n"
 import { cookies, headers } from "next/headers"
 import { Metadata } from "next"
 
 import LoginTemplate from "@modules/account/templates/login-template"
 
-export const metadata: Metadata = {
-  title: "Sign in",
-  description: "Sign in to your MTOGO account.",
+async function signInLocale() {
+  return resolveLocale({
+    chosen: (await cookies()).get("_medusa_locale")?.value,
+    acceptLanguage: (await headers()).get("accept-language") ?? undefined,
+  })
+}
+
+/** The tab title in the page's own language (#285). */
+export async function generateMetadata(): Promise<Metadata> {
+  const text = CUSTOMER_AUTH[await signInLocale()]
+  return { title: text.signIn, description: text.introduction }
 }
 
 export default async function Login({
@@ -14,10 +22,7 @@ export default async function Login({
 }: {
   searchParams: Promise<{ next?: string }>
 }) {
-  const locale = resolveLocale({
-    chosen: (await cookies()).get("_medusa_locale")?.value,
-    acceptLanguage: (await headers()).get("accept-language") ?? undefined,
-  })
+  const locale = await signInLocale()
   const { next } = await searchParams
   return <LoginTemplate initialLocale={locale} next={next} />
 }
