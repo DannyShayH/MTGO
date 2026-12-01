@@ -116,3 +116,6 @@ and the month-so-far estimate, delivery count, per-delivery amount and "no
 Bonus pool so far" texts (#237). `formatBonusPoints` shows exact Bonus points
 with two decimals in the reader's language, formatted from the decimal string
 (#240).
+
+`OPENING_HOURS_TEXT[locale]` supplies the partner weekly-hours editor and its
+field-level validation and stale-save messages (#273).

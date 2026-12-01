@@ -832,3 +832,17 @@ without changing its ordering revision. The legacy `backend-static` volume remai
 local-provider uploads, but new staging photos are in Tigris and need separate
 backup and retention planning. Photos do not alter participation, opening,
 price or historical Orders.
+
+## Weekly opening hours (#273)
+
+`OpeningHoursPeriod` stores a Restaurant's ISO weekday and opening and closing
+minutes after Copenhagen midnight. A closing time before its opening belongs
+to the next day; the period remains on its starting weekday. A day without
+periods is closed and an empty week means manual opening. The pure
+`validateOpeningHours` rule permits at most two non-overlapping periods per
+day, including the Sunday-to-Monday boundary, with times in 15-minute steps.
+
+The partner save takes the Restaurant lock and replaces the full week in one
+transaction while conditionally incrementing `opening_hours_revision`. A
+stale revision is refused. It changes neither `is_open` nor History. The
+`opening_hours` feature flag is off by default; this slice records hours only.

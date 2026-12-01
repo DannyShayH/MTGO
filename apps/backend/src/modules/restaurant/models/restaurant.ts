@@ -15,6 +15,10 @@ const Restaurant = model
     is_active: model.boolean().default(false),
     is_open: model.boolean().default(false),
     cover_revision: model.number().default(1),
+    opening_hours_revision: model.number().default(0),
+    opening_hours_periods: model.hasMany(() => OpeningHoursPeriod, {
+      mappedBy: "restaurant",
+    }),
     /** Codes from the fixed cuisine list (#279), in its order; none by default. */
     cuisines: model.array().default([]),
     /** Plain-text descriptions Customers read under the name (#284), each at most 160 characters. */
@@ -48,6 +52,18 @@ const Restaurant = model
       expression: "char_length(description_en) <= 160",
     },
   ])
+
+export const OpeningHoursPeriod = model
+  .define("opening_hours_period", {
+    id: model.id({ prefix: "ohp" }).primaryKey(),
+    weekday: model.number(),
+    opens_at: model.number(),
+    closes_at: model.number(),
+    restaurant: model.belongsTo(() => Restaurant, {
+      mappedBy: "opening_hours_periods",
+    }),
+  })
+  .indexes([{ on: ["restaurant_id"] }])
 
 export const DeliveryAreaPostalCode = model
   .define("delivery_area_postal_code", {

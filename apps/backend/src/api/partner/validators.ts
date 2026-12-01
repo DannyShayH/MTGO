@@ -249,3 +249,17 @@ export const PostPartnerRestaurantCuisinesSchema = z.strictObject({
 export type PostPartnerRestaurantCuisinesBody = z.infer<
   typeof PostPartnerRestaurantCuisinesSchema
 >
+
+export const PutPartnerOpeningHoursSchema = z.strictObject({
+  revision: z.number().int().min(0),
+  periods: z.array(
+    z.strictObject({
+      weekday: z.number(),
+      opens_at: z.number(),
+      closes_at: z.number(),
+    }),
+  ),
+})
+export type PutPartnerOpeningHoursBody = z.infer<
+  typeof PutPartnerOpeningHoursSchema
+>

@@ -1138,3 +1138,12 @@ received during an action waits for its outcome; an uncertain or
 refused action does not mark the projection fresh. Reconnects, focus, polling
 and periodic reconciliation interrupt that wait and perform their authorized checks. Each tab
 keeps its own signal, and a skipped hint never confirms an action.
+
+## Opening hours (#273)
+
+When the backend releases `opening_hours`, staff can edit their Restaurant's
+week at `/opening-hours`: each day is closed or has up to two periods in
+15-minute steps. End times before start times are on the next day. Validation
+errors stay beside the period, and a stale save asks staff to reload. Emptying
+all days returns the Restaurant to a fully manual schedule. These saved hours
+are not applied automatically in this slice.

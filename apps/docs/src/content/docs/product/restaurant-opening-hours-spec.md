@@ -79,6 +79,13 @@ Separately, and without a flag, Customers are told earlier when a Restaurant doe
 44. As a team, we want the demo seeds unchanged and Scarpetta without opening hours, so that seeded Orders and later seed reruns are unaffected.
 45. As a team, we want every acceptance example on the discovery page traced to a test, so that the agreed rules stay true.
 
+## Delivery of weekly hours (#273)
+
+Restaurant staff can record a weekly schedule behind the default-off
+`opening_hours` flag. Saving the schedule does not yet change the Restaurant's
+Open/Closed state or add a History entry. Automatic opening, the next change,
+Customer display and the Admin view are later slices of this Feature.
+
 ## Implementation Decisions
 
 ### 1. Ownership and reuse

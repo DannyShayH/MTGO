@@ -3661,3 +3661,40 @@ valid operator authentication is refused with `401` or `403`.
 `GET /store/orders/:id/tracking` includes `feedback_eligibility`, with status,
 `can_submit`, and `closes_at`. The existing Feedback workflow decides
 eligibility. This is not a recorded invitation.
+
+### Partner opening hours (#273)
+
+`GET /partner/restaurants/:id/opening-hours` returns `{ revision, periods }`.
+`PUT` replaces the week with the same shape. Each period is
+`{ weekday, opens_at, closes_at }`: ISO weekdays 1–7 and local minutes in
+15-minute steps, where a closing time earlier than opening is the next day.
+An empty array clears the week. Invalid weeks answer `400` with `problems`
+containing a weekday, zero-based period index and code; a stale revision
+answers `409`. Other Restaurants answer `404`, and staff authorization is
+checked for every request. The default-off `MTOGO_FF_OPENING_HOURS` flag
+withholds both routes with `404`; `/partner/me` reports its `opening_hours`
+feature. Saving does not change opening state or History.
+
+**Actor:** Authorized Restaurant staff, for their own Restaurant.
+
+The `PUT` request requires a non-negative integer `revision` and a `periods`
+array. Each period requires integer `weekday`, `opens_at` and `closes_at` values;
+there may be at most two periods per weekday, with no overlap or equal times.
+
+```json
+{
+  "revision": 0,
+  "periods": [{ "weekday": 1, "opens_at": 660, "closes_at": 1320 }]
+}
+```
+
+**Success:** `200` with the saved `{ "revision": 1, "periods": [...] }`;
+`GET` returns the same shape for the current week.
+
+| Status | When                                                                                      |
+| ------ | ----------------------------------------------------------------------------------------- |
+| `400`  | The request or week is invalid; week validation includes `problems` with field locations. |
+| `401`  | The caller is not authenticated.                                                          |
+| `403`  | Staff access was revoked during a save.                                                   |
+| `404`  | The Restaurant belongs to another staff member or the Feature is disabled.                |
+| `409`  | The revision is stale.                                                                    |

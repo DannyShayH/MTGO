@@ -4,6 +4,7 @@ import {
 } from "@medusajs/framework/http"
 import { retrieveAuthorizedStaffWorkflow } from "../../../workflows/restaurant-staff"
 import { isFeatureReleased } from "../../feature-flag"
+import OpeningHoursFeatureFlag from "../../../feature-flags/opening-hours"
 import OperationsMonitoringFeatureFlag from "../../../feature-flags/operations-monitoring"
 
 /**
@@ -20,6 +21,7 @@ export async function GET(
   res.json({
     ...result,
     features: {
+      opening_hours: isFeatureReleased(req.scope, OpeningHoursFeatureFlag.key),
       operations_monitoring: isFeatureReleased(
         req.scope,
         OperationsMonitoringFeatureFlag.key,

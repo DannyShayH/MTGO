@@ -13,6 +13,7 @@ import {
   DocumentText,
   Star,
   ChartBar,
+  Clock,
 } from "@medusajs/icons"
 import { signOut } from "@lib/data/session"
 import { BrandMark } from "@modules/common/components/brand-mark"
@@ -30,6 +31,12 @@ const NAVIGATION = [
   { href: "/categories", label: "categories", Icon: Tag },
   { href: "/allergens", label: "allergens", Icon: InformationCircle },
 ] as const
+
+const OPENING_HOURS = {
+  href: "/opening-hours",
+  label: "opening_hours",
+  Icon: Clock,
+} as const
 
 /** Restaurant statements (#227). */
 const STATEMENTS = {
@@ -53,17 +60,20 @@ export function Sidebar({
   text,
   staffName,
   restaurantName,
+  isOpeningHoursReleased = false,
   isOperationsReleased = false,
 }: {
   locale: Locale
   text: Messages["text"]
   staffName: string
   restaurantName: string
+  isOpeningHoursReleased?: boolean
   isOperationsReleased?: boolean
 }) {
   const pathname = usePathname()
   const navigation = [
     ...NAVIGATION,
+    ...(isOpeningHoursReleased ? [OPENING_HOURS] : []),
     STATEMENTS,
     RATINGS,
     ...(isOperationsReleased ? [OPERATIONS] : []),
@@ -116,8 +126,8 @@ export function Sidebar({
       </nav>
       <div className="border-ui-border-base flex flex-row flex-wrap items-center justify-between gap-3 border-t px-4 py-3 md:flex-col md:items-stretch md:py-4">
         <LanguageSwitch locale={locale} label={text.language} />
-        <div className="flex min-w-0 items-center justify-between gap-x-2">
-          <div className="min-w-0">
+        <div className="flex w-full min-w-0 items-center justify-between gap-x-2">
+          <div className="min-w-0 flex-1 overflow-hidden">
             <Text size="xsmall" className="text-ui-fg-muted">
               {text.signed_in_as}
             </Text>
@@ -125,7 +135,7 @@ export function Sidebar({
               {staffName}
             </Text>
           </div>
-          <form action={signOut}>
+          <form action={signOut} className="shrink-0">
             <Button
               type="submit"
               variant="secondary"

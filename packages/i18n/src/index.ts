@@ -198,3 +198,5 @@ export {
   orderCuisines,
   type CuisineCode,
 } from "./cuisines.ts"
+
+export { OPENING_HOURS_TEXT } from "./opening-hours.ts"

@@ -2,6 +2,7 @@ import { LockMode } from "@medusajs/framework/mikro-orm/core"
 import type { EntityManager } from "@medusajs/framework/mikro-orm/postgresql"
 import { Context } from "@medusajs/framework/types"
 import { checkPhotoQuota } from "./photo-quota"
+import type { OpeningHoursPeriod as Period } from "./opening-hours"
 import {
   InjectTransactionManager,
   InjectManager,
@@ -19,6 +20,7 @@ import Restaurant, {
   PhotoChange,
   DeliveryAreaPostalCode,
   RestaurantHistoryEntry,
+  OpeningHoursPeriod,
   RestaurantStaff,
   StaffInvitation,
 } from "./models/restaurant"
@@ -43,6 +45,7 @@ class RestaurantModuleService extends MedusaService({
   RestaurantStaff,
   StaffInvitation,
   RestaurantHistoryEntry,
+  OpeningHoursPeriod,
 }) {
   protected readonly partnerUrl: string
 
@@ -52,6 +55,120 @@ class RestaurantModuleService extends MedusaService({
   ) {
     super(container, options)
     this.partnerUrl = options.partner_url || DEFAULT_PARTNER_URL
+  }
+
+  /** Replace the week and advance its revision in one transaction. */
+  @InjectManager()
+  @InjectTransactionManager()
+  async saveOpeningHours(
+    input: {
+      restaurant_id: string
+      staff_id: string
+      revision: number
+      periods: Period[]
+    },
+    @MedusaContext() context: Context = {},
+  ) {
+    const manager = context.transactionManager as EntityManager
+    const staff = await manager.nativeUpdate(
+      "RestaurantStaff",
+      {
+        id: input.staff_id,
+        restaurant: input.restaurant_id,
+        status: "authorized",
+        deleted_at: null,
+      },
+      { status: "authorized" },
+    )
+    if (!staff)
+      throw new MedusaError(
+        MedusaError.Types.FORBIDDEN,
+        "staff_access_revoked",
+        "staff_access_revoked",
+      )
+    const updated = await manager.nativeUpdate(
+      "Restaurant",
+      {
+        id: input.restaurant_id,
+        opening_hours_revision: input.revision,
+        deleted_at: null,
+      },
+      { opening_hours_revision: input.revision + 1 },
+    )
+    if (!updated)
+      throw new MedusaError(
+        MedusaError.Types.CONFLICT,
+        "opening_hours_stale",
+        "opening_hours_stale",
+      )
+    const old = await this.listOpeningHoursPeriods(
+      { restaurant_id: input.restaurant_id },
+      { take: null },
+      context,
+    )
+    if (old.length)
+      await this.deleteOpeningHoursPeriods(
+        old.map(({ id }) => id),
+        context,
+      )
+    if (input.periods.length)
+      await this.createOpeningHoursPeriods(
+        input.periods.map((period) => ({
+          ...period,
+          restaurant_id: input.restaurant_id,
+        })),
+        context,
+      )
+    return {
+      saved: { revision: input.revision + 1, periods: input.periods },
+      previous: {
+        restaurant_id: input.restaurant_id,
+        revision: input.revision,
+        periods: old.map(({ weekday, opens_at, closes_at }) => ({
+          weekday,
+          opens_at,
+          closes_at,
+        })),
+      },
+    }
+  }
+
+  /** Restore a compensated save only if no later save has won. */
+  @InjectManager()
+  @InjectTransactionManager()
+  async restoreOpeningHours(
+    input: { restaurant_id: string; revision: number; periods: Period[] },
+    @MedusaContext() context: Context = {},
+  ) {
+    const manager = context.transactionManager as EntityManager
+    const restored = await manager.nativeUpdate(
+      "Restaurant",
+      {
+        id: input.restaurant_id,
+        opening_hours_revision: input.revision + 1,
+        deleted_at: null,
+      },
+      { opening_hours_revision: input.revision },
+    )
+    if (!restored) return
+    const current = await this.listOpeningHoursPeriods(
+      { restaurant_id: input.restaurant_id },
+      { take: null },
+      context,
+    )
+    if (current.length)
+      await this.deleteOpeningHoursPeriods(
+        current.map(({ id }) => id),
+        context,
+      )
+    if (input.periods.length)
+      await this.createOpeningHoursPeriods(
+        input.periods.map((period) => ({
+          ...period,
+          restaurant_id: input.restaurant_id,
+        })),
+        context,
+      )
   }
 
   /** Persist the complete placement batch and attribution atomically. */

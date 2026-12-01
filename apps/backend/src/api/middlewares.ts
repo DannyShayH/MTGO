@@ -38,6 +38,7 @@ import {
   PostPartnerAcceptStaffInvitationSchema,
   PostPartnerRestaurantCuisinesSchema,
   PostPartnerRestaurantDescriptionSchema,
+  PutPartnerOpeningHoursSchema,
   GetPartnerOrdersSchema,
   GetAvailableDeliveriesSchema,
   PostClaimDeliverySchema,
@@ -89,6 +90,7 @@ import {
 } from "./admin/agent-bonuses/validators"
 import { GetFeedbackStatisticsSchema } from "./admin/feedback/statistics/validators"
 import { GetAdminOperationsSchema } from "./admin/operations/validators"
+import OpeningHoursFeatureFlag from "../feature-flags/opening-hours"
 import OperationsMonitoringFeatureFlag from "../feature-flags/operations-monitoring"
 import {
   GetAdminEarningsMonthSchema,
@@ -760,6 +762,10 @@ export default defineMiddlewares({
     {
       matcher: "/partner/restaurants*",
       middlewares: [
+        requireFeatureFlagFor(
+          OpeningHoursFeatureFlag.key,
+          /^\/partner\/restaurants\/[^/]+\/opening-hours(\/|$)/,
+        ),
         // The staff operations view (#264) has its own flag.
         requireFeatureFlagFor(
           OperationsMonitoringFeatureFlag.key,
@@ -814,6 +820,11 @@ export default defineMiddlewares({
       matcher: "/admin/restaurants/:id/statements/:month",
       method: "GET",
       middlewares: [validateAndTransformQuery(GetPartnerStatementsSchema, {})],
+    },
+    {
+      matcher: "/partner/restaurants/:id/opening-hours",
+      method: "PUT",
+      middlewares: [validateAndTransformBody(PutPartnerOpeningHoursSchema)],
     },
     {
       matcher: "/partner/restaurants/:id/operations",

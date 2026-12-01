@@ -34,6 +34,7 @@ export type Messages = {
     navigation: string
     categories: string
     allergens: string
+    opening_hours: string
     statements: string
     ratings: string
     operations: string
@@ -99,6 +100,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       orders: "Ordrer",
       categories: "Kategorier",
       allergens: "Allergener",
+      opening_hours: "Åbningstider",
       statements: "Opgørelser",
       ratings: "Bedømmelser",
       operations: "Drift",
@@ -175,6 +177,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       orders: "Orders",
       categories: "Categories",
       allergens: "Allergens",
+      opening_hours: "Opening hours",
       statements: "Statements",
       ratings: "Ratings",
       operations: "Operations",
