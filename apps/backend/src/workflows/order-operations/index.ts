@@ -86,10 +86,9 @@ export const listPartnerOrdersWorkflow = createWorkflow(
 )
 
 /**
- * One of the staff member's Restaurant's Orders. With the Restaurant
- * statements flag on (the route decides, ADR-0022), it also carries the
- * Order's purchased financial basis (#226); off, the field is absent. It
- * always carries its `food_rating` (#249), `null` unless the Order was
+ * One of the staff member's Restaurant's Orders. The caller can request the
+ * Order's purchased financial basis (#226). It always carries its
+ * `food_rating` (#249), `null` unless the Order was
  * delivered and rated.
  */
 export const retrievePartnerOrderWorkflow = createWorkflow(

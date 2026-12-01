@@ -3,10 +3,8 @@ import {
   ContainerRegistrationKeys,
   generateJwtToken,
 } from "@medusajs/framework/utils"
-import type { FlagRouter } from "@medusajs/framework/utils"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
-import RestaurantStatementsFeatureFlag from "../../src/feature-flags/restaurant-statements"
 import { copenhagenMonthOf } from "../../src/workflows/restaurant-finance/calculation"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
 
@@ -14,12 +12,11 @@ jest.setTimeout(300000)
 
 /**
  * #232: MTOGO operators inspect any Restaurant's monthly statement in Medusa
- * Admin through the same shared read as its staff (#227), behind the same
- * default-off `restaurant_statements` flag. The harness dish costs DKK 95
+ * Admin through the same shared read as its staff (#227). The harness dish costs DKK 95
  * incl. VAT: food credit 76 and commission 4.56; two cost 152 and 8.60.
  */
 medusaIntegrationTestRunner({
-  dbName: "medusa_ci_admin_restaurant_statements_http",
+  dbName: "medusa_ci_admin_statement_http",
   env: { JWT_SECRET: "ci-only-admin-statements-secret", REDIS_URL: "" },
   testSuite: ({ api, getContainer, dbUtils }) => {
     const harness = restaurantOrdersHarness({ api, getContainer, dbUtils })
@@ -38,18 +35,12 @@ medusaIntegrationTestRunner({
     let staff: Awaited<ReturnType<typeof signInAsStaffOf>>
     const month = () => copenhagenMonthOf(new Date())
 
-    const setFlag = (isReleased: boolean) =>
-      getContainer()
-        .resolve<FlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
-        .setFlag(RestaurantStatementsFeatureFlag.key, isReleased)
-
     beforeEach(async () => {
       ;({ admin, customer, pizzeriaId, burgerId } = harness.seeded())
       staff = await signInAsStaffOf(
         pizzeriaId,
         `admin-statements-${Date.now()}@pizzeria.example`,
       )
-      setFlag(true)
     })
 
     let agents = 0
@@ -275,36 +266,5 @@ medusaIntegrationTestRunner({
         }
       },
     )
-
-    it("answers 404 on both routes while the flag is off and keeps the Restaurant's Admin pages", async () => {
-      await deliveredOrder()
-      setFlag(false)
-
-      // Answered exactly as a path that never existed: Medusa authenticates
-      // every Admin path first, so only a signed-in operator learns 404.
-      for (const headers of [admin, {}]) {
-        const missing = await get(
-          `/admin/restaurants/${pizzeriaId}/no-such-route`,
-          headers,
-        )
-        expect(missing.status).toBe(headers === admin ? 404 : 401)
-        for (const response of [
-          await operatorStatement(headers),
-          await operatorMonths(headers),
-        ]) {
-          expect(response.status).toBe(missing.status)
-          expect(JSON.stringify(response.data)).not.toMatch(/totals|entries/)
-        }
-      }
-      expect(
-        (await get(`/admin/restaurants/${pizzeriaId}`, admin)).status,
-      ).toBe(200)
-      const flags = await get("/admin/feature-flags", admin)
-      expect(flags.data.feature_flags.restaurant_statements).toBe(false)
-
-      setFlag(true)
-      // Switching the flag off never removed the recorded facts.
-      expect((await operatorStatement()).data.count).toBe(1)
-    })
   },
 })

@@ -49,7 +49,7 @@ export const configureOperatorProductLayoutWorkflow = createWorkflow(
   },
 )
 
-/** Custom Admin routes the `restaurant_statements` flag releases (#256). */
+/** Custom Admin navigation for Earnings (#256). */
 export const STATEMENT_NAVIGATION = ["core:nav:/earnings"] as const
 
 /** Custom Admin routes the `operations_monitoring` flag releases (#259). */

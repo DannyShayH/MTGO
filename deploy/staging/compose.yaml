@@ -47,8 +47,6 @@ x-backend-environment: &backend-environment
   ORS_API_KEY: ${ORS_API_KEY:-}
   # Feature flags (ADR-0022): off unless the Droplet .env switches them on;
   # set one to false and restart the backend to withhold it again.
-  # Restaurant statements (#52).
-  MTOGO_FF_RESTAURANT_STATEMENTS: ${MTOGO_FF_RESTAURANT_STATEMENTS:-false}
   # Operations monitoring (#54).
   MTOGO_FF_OPERATIONS_MONITORING: ${MTOGO_FF_OPERATIONS_MONITORING:-false}
   # Delivery agent Bonus points (#236).

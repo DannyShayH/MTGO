@@ -26,7 +26,7 @@ while the seed is still moving it:
 npx medusa exec ./src/scripts/seed-statement-population.ts
 ```
 
-Then start the backend with `MTOGO_FF_RESTAURANT_STATEMENTS=true` and run:
+Then start the backend and run:
 
 ```bash
 npx medusa exec ./src/scripts/check-statement-population.ts

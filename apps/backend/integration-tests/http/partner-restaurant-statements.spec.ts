@@ -4,13 +4,11 @@ import {
   generateJwtToken,
   Modules,
 } from "@medusajs/framework/utils"
-import type { FlagRouter } from "@medusajs/framework/utils"
 import SystemProviderService from "@medusajs/payment/dist/providers/system"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
 import { RESTAURANT_FINANCE_MODULE } from "../../src/modules/restaurant-finance"
 import type RestaurantFinanceModuleService from "../../src/modules/restaurant-finance/service"
-import RestaurantStatementsFeatureFlag from "../../src/feature-flags/restaurant-statements"
 import {
   copenhagenDateOf,
   copenhagenMonthOf,
@@ -36,7 +34,7 @@ jest.setTimeout(300000)
 /**
  * #227: a successful handover is recognized once as a delivered food credit
  * and marginal commission, and staff inspect it on the current Copenhagen
- * month's statement, behind the default-off `restaurant_statements` flag.
+ * month's statement.
  * The harness dish costs DKK 95 incl. VAT: food value 76 excl. VAT, so food
  * credit 76 and commission 6% of 76 = 4.56; two cost 152 and 6 + 2.60.
  *
@@ -60,7 +58,7 @@ const ONE_ORDER_ONE_DAY_BALANCE: Record<number, string> = {
   31: "68.21",
 }
 medusaIntegrationTestRunner({
-  dbName: "medusa_ci_partner_restaurant_statements_http",
+  dbName: "medusa_ci_partner_statement_http",
   env: { JWT_SECRET: "ci-only-partner-statements-secret", REDIS_URL: "" },
   testSuite: ({ api, getContainer, dbUtils }) => {
     const harness = restaurantOrdersHarness({ api, getContainer, dbUtils })
@@ -92,7 +90,6 @@ medusaIntegrationTestRunner({
         pizzeriaId,
         `statements-${Date.now()}@pizzeria.example`,
       )
-      setFlag(true)
     })
     afterEach(() => {
       jest.useRealTimers()
@@ -137,10 +134,6 @@ medusaIntegrationTestRunner({
       }
     }
 
-    const setFlag = (on: boolean) =>
-      getContainer()
-        .resolve<FlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
-        .setFlag(RestaurantStatementsFeatureFlag.key, on)
     const delivery = () =>
       getContainer().resolve<DeliveryModuleService>(DELIVERY_MODULE)
     const finance = () =>
@@ -1760,7 +1753,7 @@ medusaIntegrationTestRunner({
       }
     })
 
-    it("gates operator statements with the same flag, validation and actor boundary", async () => {
+    it("enforces operator statement validation and actor boundary", async () => {
       const route = `/admin/restaurants/${pizzeriaId}/statements`
       expect((await api.get(route, { headers: admin })).status).toBe(200)
       expect(
@@ -1785,35 +1778,6 @@ medusaIntegrationTestRunner({
             })
           ).status,
         ).toBe(401)
-      }
-      setFlag(false)
-      expect(
-        (await api.get(route, { headers: admin, validateStatus: () => true }))
-          .status,
-      ).toBe(404)
-      expect(
-        (
-          await api.get(`${route}/${month()}`, {
-            headers: admin,
-            validateStatus: () => true,
-          })
-        ).status,
-      ).toBe(404)
-    })
-
-    it("tells the partner app whether statements are released", async () => {
-      const on = await api.get("/partner/me", { headers: staff.headers })
-      expect(on.data.features).toMatchObject({ restaurant_statements: true })
-      setFlag(false)
-      const off = await api.get("/partner/me", { headers: staff.headers })
-      expect(off.data.features).toMatchObject({ restaurant_statements: false })
-    })
-
-    it("answers 404 on both routes while the flag is off, before authentication", async () => {
-      setFlag(false)
-      for (const headers of [staff.headers, {}]) {
-        expect((await statement(headers)).status).toBe(404)
-        expect((await months(headers)).status).toBe(404)
       }
     })
 
@@ -2615,11 +2579,11 @@ medusaIntegrationTestRunner({
         ).toHaveLength(1)
       })
 
-      it("keeps recovering and closing months while the flag is off, and shows the recovered result when it is on again", async () => {
+      it("recovers and closes months and shows the recovered result", async () => {
         await beginNovember()
         const order = await deliveredOrder()
         await forgetFinance()
-        setFlag(false)
+
         clockAt("2026-12-01T00:10:00.000Z")
         try {
           await delivery().updateIntendedDeliveries({
@@ -2630,7 +2594,7 @@ medusaIntegrationTestRunner({
           await recoverRestaurantFinance(getContainer())
 
           expect((await statement(freshHeaders(staff.headers))).status).toBe(
-            404,
+            200,
           )
           expect(
             await finance().listFinanceClosures({
@@ -2638,7 +2602,7 @@ medusaIntegrationTestRunner({
               month: "2026-11",
             }),
           ).toHaveLength(1)
-          setFlag(true)
+
           const november = (
             await statement(
               freshHeaders(staff.headers),

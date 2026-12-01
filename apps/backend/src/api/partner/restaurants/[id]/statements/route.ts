@@ -8,7 +8,7 @@ import type { GetPartnerStatementsQuery } from "../../../validators"
 /**
  * The staff member's own Restaurant's monthly statements, newest first
  * (#227): read-only month summaries with whole-month totals and their
- * availability. Withheld (404) while Restaurant statements are not released.
+ * availability.
  */
 export async function GET(
   req: AuthenticatedMedusaRequest<unknown, GetPartnerStatementsQuery>,

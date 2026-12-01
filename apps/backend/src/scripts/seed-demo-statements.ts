@@ -24,8 +24,7 @@
  * there, so its entry shows that date. Reruns are safe: each Order has a
  * date slot in its metadata; a later run adds only missing slots, such as
  * the days since the last run, and a run in a new month leaves the previous
- * month as a closed statement. MTOGO_FF_RESTAURANT_STATEMENTS=true shows the
- * page.
+ * month as a closed statement.
  *
  * DEMO_STATEMENTS_REMOVE_BLOCKERS=true first removes the demo Restaurant's
  * earlier test Orders that keep its current month incomplete: Orders with a
@@ -619,7 +618,7 @@ export default async function seedDemoStatements({ container }: ExecArgs) {
     [
       `Statements demo for ${copenhagenMonthOf(now)}:`,
       ...summary,
-      `Sign in to the partner app as staff of ${restaurants[0].name}, with the backend started with MTOGO_FF_RESTAURANT_STATEMENTS=true, and open Statements.`,
+      `Sign in to the partner app as staff of ${restaurants[0].name}, and open Statements.`,
     ].join("\n"),
   )
 }

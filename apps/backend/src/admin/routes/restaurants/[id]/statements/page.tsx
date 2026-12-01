@@ -46,7 +46,6 @@ import {
   type StatementProblem,
   type StatementTotal,
 } from "../../../../lib/statement-api"
-import { useFeatureFlag } from "../../../../lib/use-feature-flag"
 
 /** Long names and references wrap instead of widening the page. */
 const WRAP_CLASSES = "min-w-0 break-words [overflow-wrap:anywhere]"
@@ -700,11 +699,10 @@ async function readAllMonths(restaurantId: string) {
 }
 const MONTHS_PER_READ = 50
 
-const useMonths = (restaurantId: string, enabled: boolean) =>
+const useMonths = (restaurantId: string) =>
   useQuery({
     queryKey: ["restaurant-statements", restaurantId],
     queryFn: () => readAllMonths(restaurantId),
-    enabled,
   })
 
 const isNotFound = (error: unknown) =>
@@ -804,7 +802,7 @@ function StatementBody({
 /**
  * A Restaurant's monthly statement for MTOGO operators (#232): the same
  * read and evidence its staff see in the partner app, for any Restaurant,
- * active or not. Shown only while the backend releases statements.
+ * active or not.
  */
 const RestaurantStatementsPage = () => {
   const { id = "" } = useParams()
@@ -814,31 +812,12 @@ const RestaurantStatementsPage = () => {
     ? requested
     : currentCopenhagenMonth()
   const page = Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1)
-  const flags = useFeatureFlag("restaurant_statements")
-  const months = useMonths(id, flags.isReleased)
+  const months = useMonths(id)
   const back = (
     <Link className={LINK_CLASSES} to={`/restaurants/${id}`}>
       Back to Restaurant
     </Link>
   )
-  if (flags.isLoading) return <Text role="status">Loading Statements…</Text>
-  if (flags.error)
-    return (
-      <Retry
-        message="Could not load Feature flags."
-        onRetry={() => void flags.refetch()}
-      />
-    )
-  if (!flags.isReleased)
-    return (
-      <div className="flex flex-col gap-4">
-        {back}
-        <Container>
-          <Heading>Statements</Heading>
-          <Text>Restaurant statements are not released yet.</Text>
-        </Container>
-      </div>
-    )
   // The months read answers 404 only for a Restaurant that does not exist.
   if (isNotFound(months.error))
     return (

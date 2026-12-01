@@ -31,7 +31,7 @@ const NAVIGATION = [
   { href: "/allergens", label: "allergens", Icon: InformationCircle },
 ] as const
 
-/** Shown only while the backend releases Restaurant statements (#227). */
+/** Restaurant statements (#227). */
 const STATEMENTS = {
   href: "/statements",
   label: "statements",
@@ -53,20 +53,18 @@ export function Sidebar({
   text,
   staffName,
   restaurantName,
-  isStatementsReleased = false,
   isOperationsReleased = false,
 }: {
   locale: Locale
   text: Messages["text"]
   staffName: string
   restaurantName: string
-  isStatementsReleased?: boolean
   isOperationsReleased?: boolean
 }) {
   const pathname = usePathname()
   const navigation = [
     ...NAVIGATION,
-    ...(isStatementsReleased ? [STATEMENTS] : []),
+    STATEMENTS,
     RATINGS,
     ...(isOperationsReleased ? [OPERATIONS] : []),
   ]

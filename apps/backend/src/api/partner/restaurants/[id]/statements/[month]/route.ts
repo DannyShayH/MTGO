@@ -8,7 +8,7 @@ import type { GetPartnerStatementsQuery } from "../../../../validators"
 /**
  * One Copenhagen month (`YYYY-MM`) of the staff member's own Restaurant
  * (#227): header, whole-month totals and one page of entries, newest
- * posting first. Read-only; withheld (404) while statements are not released.
+ * posting first. Read-only.
  */
 export async function GET(
   req: AuthenticatedMedusaRequest<unknown, GetPartnerStatementsQuery>,

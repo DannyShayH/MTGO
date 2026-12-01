@@ -1,11 +1,8 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import type { FlagRouter } from "@medusajs/framework/utils"
 import { readPublishedMenu } from "../../src/workflows/menu"
 import seedFoodCatalogue from "../../src/migration-scripts/food-catalogue"
 import { FOOD_CATALOGUE_MODULE } from "../../src/modules/food-catalogue"
 import type FoodCatalogueModuleService from "../../src/modules/food-catalogue/service"
-import RestaurantStatementsFeatureFlag from "../../src/feature-flags/restaurant-statements"
 import { revokeRestaurantStaffWorkflow } from "../../src/workflows/restaurant-staff"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
 
@@ -13,9 +10,7 @@ jest.setTimeout(240000)
 
 /**
  * Restaurant staff inspect the purchased financial basis of their own Order
- * (#226) on `GET /partner/orders/:id`, behind the default-off
- * `restaurant_statements` Feature flag (ADR-0022). The flag is switched on
- * Medusa's flag router inside this one app boot.
+ * (#226) on `GET /partner/orders/:id`.
  */
 medusaIntegrationTestRunner({
   dbName: "medusa_ci_partner_order_financial_basis_http",
@@ -37,13 +32,7 @@ medusaIntegrationTestRunner({
     beforeEach(async () => {
       ;({ admin, pizzeriaId, burgerId } = harness.seeded())
       staff = await signInAsStaffOf(pizzeriaId, "mette@pizzeria.example")
-      setFlag(true)
     })
-
-    const setFlag = (on: boolean) =>
-      getContainer()
-        .resolve<FlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
-        .setFlag(RestaurantStatementsFeatureFlag.key, on)
 
     const setDishPrice = async (price: string) => {
       await seedFoodCatalogue({ container: getContainer() })
@@ -127,34 +116,6 @@ medusaIntegrationTestRunner({
       expect(JSON.stringify(data.order.financial_basis)).not.toMatch(
         /commission_amount|food_credit_amount|earned/,
       )
-    })
-
-    it("hides the disclosure while the flag is off without changing the operational Order, and shows the same facts again when on", async () => {
-      const order = await placePaidOrder(pizzeriaId)
-      const on = (await detail(staff.headers, order.id)).data
-
-      setFlag(false)
-      const off = await detail(staff.headers, order.id)
-      expect(off.status).toBe(200)
-      expect(off.data.order).not.toHaveProperty("financial_basis")
-      const { financial_basis, ...operational } = on.order
-      expect(off.data.order).toEqual(operational)
-      expect((await queue(staff.headers)).status).toBe(200)
-
-      setFlag(true)
-      expect(
-        (await detail(staff.headers, order.id)).data.order.financial_basis,
-      ).toEqual(financial_basis)
-    })
-
-    it("records the basis at placement even while the flag is off", async () => {
-      setFlag(false)
-      const order = await placePaidOrder(pizzeriaId)
-
-      setFlag(true)
-      expect(
-        (await detail(staff.headers, order.id)).data.order.financial_basis,
-      ).toMatchObject({ status: "preserved", food_value_including_vat: "95" })
     })
 
     it("places a paid Order whose terms cannot be preserved and shows its basis as unavailable", async () => {

@@ -2,8 +2,7 @@
  * Reconciles and times the statement verification population (#235; spec
  * #52 testing decision 9) through the real read surfaces. Run from
  * apps/backend after `seed-statement-population.ts`, with the backend
- * running (MEDUSA_BACKEND_URL, default http://localhost:9000) and started
- * with MTOGO_FF_RESTAURANT_STATEMENTS=true:
+ * running (MEDUSA_BACKEND_URL, default http://localhost:9000):
  *
  *   npx medusa exec ./src/scripts/check-statement-population.ts
  *

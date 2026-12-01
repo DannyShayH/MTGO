@@ -39,8 +39,7 @@ wait for the next tick and stay visible as pending.
 The `recover-restaurant-finance` job runs every minute. It calls the workflow
 again while the previous invocation reported a backlog, up to ten times per
 tick, and leaves the rest for the next tick. Its first tick after a restart is
-the startup reconciliation. It runs whether or not the `restaurant_statements`
-Feature flag is on.
+the startup reconciliation.
 
 ## What stays exactly once
 

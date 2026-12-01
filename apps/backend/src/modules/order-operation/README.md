@@ -71,7 +71,7 @@ issue #199 the Operator cancellation.
   native Order `version` and currency, and each line's id, variant, quantity
   and exact unit price including VAT (`src/workflows/order-operations/financial-basis.ts`).
   Ownership and placement time are the record's own immutable fields. It is
-  recorded whatever the `restaurant_statements` flag says and never changed,
+  recorded and never changed,
   so later menu prices or a new agreement do not rewrite it. When the facts
   are incomplete (no agreement, unknown terms, a line without a price or not priced including VAT) a warning `financial_basis_unavailable` is logged and it is
   `null` instead of failing the paid placement. Older records also keep

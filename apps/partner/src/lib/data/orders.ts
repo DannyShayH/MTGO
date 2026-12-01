@@ -75,8 +75,7 @@ export type OrderAction = MilestoneAction | "reject"
 
 /**
  * The purchased financial basis frozen at paid placement (#226), present
- * only while the backend releases Restaurant statements (ADR-0022). Amounts
- * are exact decimal strings, never floats.
+ * on the Order detail. Amounts are exact decimal strings, never floats.
  */
 export type FinancialBasis =
   | {

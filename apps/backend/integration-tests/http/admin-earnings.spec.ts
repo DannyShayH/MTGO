@@ -4,11 +4,9 @@ import {
   generateJwtToken,
   Modules,
 } from "@medusajs/framework/utils"
-import type { FlagRouter } from "@medusajs/framework/utils"
 import type { SettingsTypes } from "@medusajs/framework/types"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
-import RestaurantStatementsFeatureFlag from "../../src/feature-flags/restaurant-statements"
 import { copenhagenMonthOf } from "../../src/workflows/restaurant-finance/calculation"
 import { closeRestaurantStatements } from "../../src/workflows/restaurant-finance/closure"
 import { recoverRestaurantFinanceWorkflow } from "../../src/workflows/restaurant-finance/reconciliation"
@@ -23,7 +21,7 @@ type Total = { status: string; amount?: string; reason?: string }
 /**
  * #256: MTOGO operators see what MTOGO earned across all Restaurants in a
  * Copenhagen month. It adds up the same statements the Restaurants' staff
- * see (#227), behind the same default-off `restaurant_statements` flag. The
+ * see (#227). The
  * harness dish costs DKK 95 incl. VAT: food credit 76 and commission 4.56.
  */
 medusaIntegrationTestRunner({
@@ -47,11 +45,6 @@ medusaIntegrationTestRunner({
     let staffOf: Record<string, Awaited<ReturnType<typeof signInAsStaffOf>>>
     const month = () => copenhagenMonthOf(new Date())
 
-    const setFlag = (isReleased: boolean) =>
-      getContainer()
-        .resolve<FlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
-        .setFlag(RestaurantStatementsFeatureFlag.key, isReleased)
-
     beforeEach(async () => {
       ;({ admin, customer, pizzeriaId, burgerId } = harness.seeded())
       staffOf = {}
@@ -60,7 +53,6 @@ medusaIntegrationTestRunner({
           id,
           `admin-earnings-${id}-${Date.now()}@example.test`,
         )
-      setFlag(true)
     })
 
     const delivery = () =>
@@ -481,19 +473,7 @@ medusaIntegrationTestRunner({
       }
     })
 
-    it("answers 404 on both routes while the flag is off", async () => {
-      await deliveredOrder(pizzeriaId)
-      setFlag(false)
-
-      const missing = await get("/admin/no-such-route")
-      expect(missing.status).toBe(404)
-      for (const response of [await earnings(), await earningsMonths()]) {
-        expect(response.status).toBe(404)
-        expect(JSON.stringify(response.data)).not.toMatch(/commission/)
-      }
-    })
-
-    it("hides Earnings in the shared sidebar while the flag is off and shows it once released", async () => {
+    it("restores Earnings in the shared sidebar", async () => {
       const settings = () =>
         getContainer().resolve<SettingsTypes.ISettingsModuleService>(
           Modules.SETTINGS,
@@ -502,15 +482,16 @@ medusaIntegrationTestRunner({
         (await settings().getSystemDefaultLayoutConfiguration("sidebar"))
           ?.configuration.widgets["core:nav:/earnings"]
       await settings().setSystemDefaultLayoutConfiguration("sidebar", {
-        widgets: { "core:nav:/products": { order: 2 } },
+        widgets: {
+          "core:nav:/products": { order: 2 },
+          "core:nav:/earnings": { hidden: true },
+        },
       })
 
-      setFlag(false)
       await syncStatementNavigation(getContainer())
       await syncStatementNavigation(getContainer())
-      expect(await earningsNav()).toEqual({ hidden: true })
+      expect(await earningsNav()).toEqual({ hidden: false })
 
-      setFlag(true)
       await syncStatementNavigation(getContainer())
       expect(await earningsNav()).toEqual({ hidden: false })
       // Other sidebar preferences survive.

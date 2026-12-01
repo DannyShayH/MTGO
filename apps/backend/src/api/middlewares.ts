@@ -89,7 +89,6 @@ import {
 } from "./admin/agent-bonuses/validators"
 import { GetFeedbackStatisticsSchema } from "./admin/feedback/statistics/validators"
 import { GetAdminOperationsSchema } from "./admin/operations/validators"
-import RestaurantStatementsFeatureFlag from "../feature-flags/restaurant-statements"
 import OperationsMonitoringFeatureFlag from "../feature-flags/operations-monitoring"
 import {
   GetAdminEarningsMonthSchema,
@@ -761,27 +760,12 @@ export default defineMiddlewares({
     {
       matcher: "/partner/restaurants*",
       middlewares: [
-        // Restaurant statements (#227) are withheld while their flag is off,
-        // before authentication can tell otherwise (ADR-0022).
-        requireFeatureFlagFor(
-          RestaurantStatementsFeatureFlag.key,
-          /^\/partner\/restaurants\/[^/]+\/statements(\/|$)/,
-        ),
-        // So is the staff operations view (#264), behind its own flag.
+        // The staff operations view (#264) has its own flag.
         requireFeatureFlagFor(
           OperationsMonitoringFeatureFlag.key,
           /^\/partner\/restaurants\/[^/]+\/operations(\/|$)/,
         ),
         authenticate(RESTAURANT_STAFF_ACTOR, "bearer"),
-      ],
-    },
-    {
-      matcher: "/admin/restaurants/:id/statements*",
-      middlewares: [
-        requireFeatureFlagFor(
-          RestaurantStatementsFeatureFlag.key,
-          /^\/admin\/restaurants\/[^/]+\/statements(\/|$)/,
-        ),
       ],
     },
     {
@@ -810,11 +794,6 @@ export default defineMiddlewares({
       middlewares: [
         validateAndTransformQuery(GetAdminAgentBonusMonthSchema, {}),
       ],
-    },
-    {
-      // MTOGO's earnings (#256) follow the statements they add up.
-      matcher: "/admin/earnings*",
-      middlewares: [requireFeatureFlag(RestaurantStatementsFeatureFlag.key)],
     },
     {
       matcher: "/admin/earnings",

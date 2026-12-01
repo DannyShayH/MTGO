@@ -1866,12 +1866,11 @@ curl "http://localhost:9000/admin/restaurants/$RESTAURANT_ID/statements/2026-11?
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
-| Status | When                                                                                                                                                                        |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `{month}` is not a real `YYYY-MM` month, or `limit`/`offset` is outside 1–50 / 0+                                                                                           |
-| `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                                                                                                         |
-| `404`  | `code: "statement_not_found"`: unknown Restaurant, a future month or one before the Restaurant existed                                                                      |
-| `404`  | The `restaurant_statements` flag is off. A signed-in operator gets `404` as for a path that never existed (ADR-0022); a signed-out caller gets `401` as on every Admin path |
+| Status | When                                                                                                   |
+| ------ | ------------------------------------------------------------------------------------------------------ |
+| `400`  | `{month}` is not a real `YYYY-MM` month, or `limit`/`offset` is outside 1–50 / 0+                      |
+| `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                                    |
+| `404`  | `code: "statement_not_found"`: unknown Restaurant, a future month or one before the Restaurant existed |
 
 ### GET /admin/operations
 
@@ -2123,12 +2122,11 @@ curl "http://localhost:9000/admin/earnings/2026-11?order=-earnings&completeness=
 }
 ```
 
-| Status | When                                                                                                                                                                        |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `{month}` is not a real `YYYY-MM` month (`earnings_month_invalid`), `limit`/`offset` is outside 1–24 (list) or 1–100 (month) / 0+, or an unknown `order` or `completeness`  |
-| `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                                                                                                         |
-| `404`  | `code: "earnings_not_found"`: a future month, or one before any Restaurant existed                                                                                          |
-| `404`  | The `restaurant_statements` flag is off. A signed-in operator gets `404` as for a path that never existed (ADR-0022); a signed-out caller gets `401` as on every Admin path |
+| Status | When                                                                                                                                                                       |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `{month}` is not a real `YYYY-MM` month (`earnings_month_invalid`), `limit`/`offset` is outside 1–24 (list) or 1–100 (month) / 0+, or an unknown `order` or `completeness` |
+| `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                                                                                                        |
+| `404`  | `code: "earnings_not_found"`: a future month, or one before any Restaurant existed                                                                                         |
 
 Every statement response (staff and operator) now also carries
 `statement.mtogo_funded_food_credits`: the part of `food_credits` MTOGO funds,
@@ -2262,13 +2260,12 @@ curl http://localhost:9000/partner/me -H "Authorization: Bearer $TOKEN"
     "restaurant_id": "res_01..."
   },
   "restaurant": { "id": "res_01...", "name": "Pizzeria Nørrebro" },
-  "features": { "restaurant_statements": false }
+  "features": { "operations_monitoring": false }
 }
 ```
 
 `features` names the backend-owned Feature flags (ADR-0022) whose navigation
-the partner app shows: `restaurant_statements` (#227) is `true` only while
-`MTOGO_FF_RESTAURANT_STATEMENTS` releases the Statements workspace. The
+the partner app shows, including `operations_monitoring`. The
 Ratings page (#249) has no flag since #255, so the partner app always shows it.
 
 | Status | When                                                                                                       |
@@ -2462,11 +2459,7 @@ the read gains later stays out until the allow-list names it.
 **Actor:** Restaurant staff (`restaurant_staff`, bearer token only) of that
 very Restaurant, also after the Restaurant is deactivated. Read-only monthly
 statements (#227, #228, spec #52 §6, §8, §10): Copenhagen calendar months in DKK
-excluding VAT. Both routes answer `404` while the default-off
-`restaurant_statements` Feature flag is off, before authentication (ADR-0022):
-`requireFeatureFlagFor` from `feature-flag.ts` runs ahead of the matcher's
-authentication. Use `requireFeatureFlag` or `requireFeatureFlagFor` for later
-flagged Features. Reading never books, recognizes or closes anything.
+excluding VAT. Reading never books, recognizes or closes anything.
 
 ```bash
 curl "http://localhost:9000/partner/restaurants/$RESTAURANT_ID/statements/2026-11?limit=20&offset=0" \
@@ -2680,12 +2673,12 @@ whole-month totals or unavailability and warnings remain fixed. Delayed
 materialization uses that boundary's exclusive posting cutoff. GET requests
 never close or recognize anything.
 
-| Status | When                                                                                                                                        |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `code: "statement_month_invalid"`, or `limit`/`offset` out of range                                                                         |
-| `401`  | As for `GET /partner/me`; Customer and Delivery agent tokens included                                                                       |
-| `403`  | `code: "staff_access_revoked"`: as for `GET /partner/me`                                                                                    |
-| `404`  | The flag is off; another Restaurant (`restaurant_not_found`); `statement_not_found` for a future month or one before the Restaurant existed |
+| Status | When                                                                                                                       |
+| ------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `code: "statement_month_invalid"`, or `limit`/`offset` out of range                                                        |
+| `401`  | As for `GET /partner/me`; Customer and Delivery agent tokens included                                                      |
+| `403`  | `code: "staff_access_revoked"`: as for `GET /partner/me`                                                                   |
+| `404`  | Another Restaurant (`restaurant_not_found`); `statement_not_found` for a future month or one before the Restaurant existed |
 
 ### GET /partner/orders
 
@@ -2849,11 +2842,8 @@ with the same Order fields as the list, including `available_actions`.
 | `403`  | `code: "staff_access_revoked"`: as for `GET /partner/me`                                              |
 | `404`  | `code: "order_not_found"`: another Restaurant's Order, an unpaid or unknown one, answered identically |
 
-**Financial basis (#226).** While the default-off `restaurant_statements`
-Feature flag (`MTOGO_FF_RESTAURANT_STATEMENTS`, ADR-0022) is on, the Order
-also carries a read-only `financial_basis`, the purchase facts frozen at paid
-placement. Off, the field is absent and every other field is unchanged; the
-facts are still recorded. Only this detail route carries it, not the list or
+**Financial basis (#226).** The Order carries a read-only `financial_basis`, the purchase facts frozen at paid
+placement. Only this detail route carries it, not the list or
 the stream. Amounts are exact decimal strings in the Order's currency.
 
 **Food rating (#249).** The Order also carries `food_rating`: the

@@ -31,8 +31,7 @@ import { StatementSkeleton } from "@modules/statements/components/statement-skel
 
 /**
  * The Restaurant's monthly statement (#227): read-only, in DKK excl. VAT,
- * the current Copenhagen month first. Withheld by the backend until
- * Restaurant statements are released, so the page is then not found.
+ * the current Copenhagen month first.
  */
 export default async function StatementsPage({
   searchParams,
@@ -40,7 +39,6 @@ export default async function StatementsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const current = await requireCurrentStaff()
-  if (!current.features?.restaurant_statements) notFound()
   const { locale } = await getMessages()
   const text = RESTAURANT_STATEMENTS_TEXT[locale]
   const query = parseStatementQuery(await searchParams, new Date())

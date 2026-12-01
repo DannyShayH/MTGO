@@ -28,7 +28,6 @@ import {
   type TrendColumn,
 } from "../../components/month-trend"
 import {
-  EarningsSkeleton,
   MonthSkeleton,
   TrendSkeleton,
 } from "../../components/earnings-skeleton"
@@ -54,7 +53,6 @@ import {
   type EarningsSummary,
   type RestaurantEarnings,
 } from "../../lib/earnings-api"
-import { useFeatureFlag } from "../../lib/use-feature-flag"
 import { orderOf, useTableState } from "../../lib/use-table-state"
 
 /** Long names wrap instead of widening the page. */
@@ -666,7 +664,7 @@ function MonthPicker({
 /**
  * What MTOGO earned across all Restaurants (#256), for operators: a monthly
  * trend, the selected month's totals and each Restaurant's share, linking to
- * its statement. Shown only while the backend releases statements.
+ * its statement.
  */
 const EarningsPage = () => {
   const [params, setParams] = useSearchParams()
@@ -674,33 +672,16 @@ const EarningsPage = () => {
   const month = isStatementMonth(requested)
     ? requested
     : currentCopenhagenMonth()
-  const flags = useFeatureFlag("restaurant_statements")
   const months = useQuery({
     queryKey: ["admin-earnings-months"],
     queryFn: () =>
       sdk.client.fetch<EarningsMonths>("/admin/earnings", {
         query: { limit: TREND_MONTHS, offset: 0 },
       }),
-    enabled: flags.isReleased,
   })
   // Each selection is a history entry, so Back returns to the earlier month.
   const select = (value: string) => setParams({ month: value })
 
-  if (flags.isLoading) return <EarningsSkeleton />
-  if (flags.error)
-    return (
-      <Retry
-        message="Could not load Feature flags."
-        onRetry={() => void flags.refetch()}
-      />
-    )
-  if (!flags.isReleased)
-    return (
-      <Container>
-        <Heading>Earnings</Heading>
-        <Text>Restaurant statements are not released yet.</Text>
-      </Container>
-    )
   return (
     <div className="flex flex-col gap-y-3">
       <Container className="divide-y p-0">

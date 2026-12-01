@@ -100,8 +100,7 @@ async function recoverHandovers(container: MedusaContainer, batch: number) {
  * first failure is rethrown afterwards so it is still reported. Source
  * uniqueness, local transactions and the per-Restaurant finance guard make
  * two concurrent invocations, a replayed operational callback and a close
- * racing a posting safe. It runs whatever the `restaurant_statements` flag
- * says (ADR-0022).
+ * racing a posting safe.
  */
 const reconcileRestaurantFinanceStep = createStep(
   "reconcile-restaurant-finance",

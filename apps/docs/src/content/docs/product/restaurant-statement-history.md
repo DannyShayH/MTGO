@@ -124,7 +124,7 @@ server side, so its Danish and English problem texts are verified by the
 
 Before wrapping up, the developer performs the issue's manual check:
 
-1. Release `restaurant_statements` locally and migrate a local or disposable
+1. Migrate a local or disposable
    database that has delivered Orders without a preserved basis.
 2. As Restaurant staff, open Statements in Danish and English. Check that
    reconstructed entries carry the note and their original handover dates, and

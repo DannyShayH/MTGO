@@ -12,7 +12,7 @@
  * member to see them. Optional: DEMO_FINANCIAL_RESTAURANT_ID picks the
  * Restaurant and DEMO_FINANCIAL_CUSTOMER_EMAIL an existing Customer account;
  * without it a synthetic Customer is created once and reused. Every run adds
- * a new set. The basis shows only while MTOGO_FF_RESTAURANT_STATEMENTS=true.
+ * a new set.
  */
 import type { ExecArgs, MedusaContainer } from "@medusajs/framework/types"
 import {

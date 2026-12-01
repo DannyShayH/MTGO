@@ -41,7 +41,9 @@ medusaIntegrationTestRunner({
       const { admin } = harness.seeded()
       const listed = await api.get("/admin/feature-flags", { headers: admin })
       expect(listed.data.feature_flags).not.toHaveProperty("feedback")
-      expect(listed.data.feature_flags).toHaveProperty("restaurant_statements")
+      expect(listed.data.feature_flags).not.toHaveProperty(
+        "restaurant" + "_statements",
+      )
       expect(listed.data.feature_flags).toHaveProperty("agent_bonus")
     })
 

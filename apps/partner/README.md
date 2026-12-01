@@ -484,7 +484,7 @@ additional food label as yes, no or unknown. An Order placed before these
 facts were recorded shows its retained title and says the information is
 unavailable.
 
-While the backend's Restaurant statements flag is on, the detail page ends
+The detail page ends
 with **Purchased financial terms** (#226), a collapsed `<details>` panel laid
 out like a Medusa detail panel. Its header carries a status badge ("Kept at
 payment" or "Unavailable", in text, not colour alone) and, when kept, the food
@@ -709,10 +709,7 @@ rated". The page never shows who rated, agent ratings or experience ratings.
 
 ## Statements (#227)
 
-**Statements** (`/statements`) appears in the navigation only while
-`GET /partner/me` reports `features.restaurant_statements`, the backend's
-default-off Feature flag (ADR-0022); the page itself is then not found and the
-backend withholds its routes. It is read-only. The current Copenhagen month is
+**Statements** (`/statements`) appears in the navigation for authorized staff. It is read-only. The current Copenhagen month is
 selected first; a plain GET form (`?month=YYYY-MM`) chooses another month from
 `GET /partner/restaurants/{id}/statements`, and `?page=` pages 20 entries at a
 time. Paging keeps the month, a new month starts at page 1, and changing

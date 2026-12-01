@@ -99,7 +99,6 @@ medusaIntegrationTestRunner({
         // Backend-owned Feature flags (#227, ADR-0022); their values are
         // covered by the Feature's own specs.
         features: {
-          restaurant_statements: expect.any(Boolean),
           operations_monitoring: expect.any(Boolean),
         },
       })

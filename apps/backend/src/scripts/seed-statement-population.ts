@@ -997,7 +997,7 @@ export default async function seedStatementPopulation({ container }: ExecArgs) {
   logger.info(
     [
       `Statement population for ${population.months.join(", ")}: ${population.customers.length} Customers, ${population.orders.length} Orders at ${POPULATION_RESTAURANTS.map(({ name }) => name).join(", ")}.`,
-      "Reconcile and time the statement reads with the backend running and MTOGO_FF_RESTAURANT_STATEMENTS=true:",
+      "Reconcile and time the statement reads with the backend running:",
       "  npx medusa exec ./src/scripts/check-statement-population.ts",
     ].join("\n"),
   )

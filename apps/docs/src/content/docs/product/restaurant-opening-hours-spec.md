@@ -124,7 +124,7 @@ This one comparison gives every agreed behaviour. A change by hand, an activatio
 
 - `GET /partner/restaurants/:id/opening-hours` returns the week, the revision and the next change. `PUT` replaces the whole week atomically with the revision it read; a stale revision answers `409`, an invalid week answers `400` with each problem by weekday and period. Only authorized staff of that Restaurant may call them; others get `404`, as the other partner Restaurant routes do. With the flag off both answer `404`.
 - The partner Restaurant read used by Overview adds the next scheduled change (kind and instant) when the Restaurant has opening hours.
-- `/partner/me` `features` gains `opening_hours`, as `restaurant_statements` does, so the sidebar entry and the Overview line appear only with the flag on.
+- `/partner/me` `features` gains `opening_hours`, for the opening-hours Feature, so the sidebar entry and the Overview line appear only with the flag on.
 - The "Åbningstider" / "Opening hours" page edits the seven weekdays with "closed" or up to two periods of 15-minute times, shows field-level refusals and keeps the previous hours on failure. Text comes from `packages/i18n`.
 
 ### 6. Store API and storefront

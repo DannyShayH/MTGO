@@ -255,9 +255,7 @@ the Dashboard Editor.
 statement to operators. It reads `GET /admin/restaurants/{id}/statements`
 (month choices) and `.../statements/{month}`, which return exactly what the
 Restaurant's staff get in the partner app. The page has no sidebar item. The
-Restaurant details page shows a **Statements** button only while
-`GET /admin/feature-flags` reports `restaurant_statements`. With the flag off,
-the direct URL says statements are not released and the API answers `404`.
+Restaurant details page shows a **Statements** button.
 Selecting a Restaurant uses the existing Restaurants list, which includes
 inactive Restaurants.
 
@@ -286,8 +284,7 @@ not necessarily empty. `lib/statement-api.ts` holds the English text
 minus sign that does not wrap away from the number.
 
 Inspection evidence (26 November 2026): checked in the running Admin
-(`medusa develop` on the dev database) in Chromium at 1280px and 320px. With
-the flag on, the Restaurant page shows Statements and the page shows
+(`medusa develop` on the dev database) in Chromium at 1280px and 320px. The Restaurant page shows Statements and the page shows
 Pizzeria Nørrebro's November: unavailable totals with reasons, evidence
 problems with Order links, service-fee evidence and 17 entries. Keyboard Tab
 reaches Back to Restaurant, the month picker, problem Order links, the entries
@@ -296,9 +293,7 @@ nothing overflows the page; the entries table scrolls in its own region. A
 second pass rewrote the live response in the browser to test a 74-character
 Restaurant name, 13 problem sources ("and 3 more"), seven-digit and negative
 amounts, an unknown outcome and entry kind, and an original-month link. Names
-wrap, amounts stay whole and nothing overflows. With the flag off, the
-Statements button is absent, the direct URL says statements are not released
-and the Restaurant page still works. No browser runtime errors were seen. A follow-up pass after the code review added the day-by-day table, month
+wrap, amounts stay whole and nothing overflows. No browser runtime errors were seen. A follow-up pass after the code review added the day-by-day table, month
 states in the picker and a guard for a page past the last entry. It used
 rewritten responses for an extra closed month and 45 entries:
 
@@ -395,15 +390,12 @@ the Operations skeleton through `components/skeleton-parts.tsx`.
 Each read has its own error with **Try again**.
 
 The `sync-statement-navigation` job runs every minute and keeps
-`core:nav:/earnings` hidden in Medusa's shared default `sidebar` layout while
-`restaurant_statements` is off, and visible once it is on. It writes only on a
-change, preserves other sidebar preferences, and the first tick after a restart
-applies the flag Medusa loaded at boot. A personal layout can still override
-the shared default. This is navigation only: the direct URL says statements are
-not released and both API routes answer `404`.
+`core:nav:/earnings` visible in Medusa's shared default `sidebar` layout. It writes only on a
+change and preserves other sidebar preferences. A personal layout can still override
+the shared default.
 Inspection evidence (26 November 2026): checked in the running Admin
 (`medusa develop` on the dev database) in headless Chromium at 1280px, 400px
-and 320px. With the flag on, the sidebar shows Earnings with its icon, and
+and 320px. The sidebar shows Earnings with its icon, and
 November 2026 summed 12 Restaurant statements: commission DKK 879.47, service
 fee DKK 413.37, earnings DKK 1,292.84, provisional and complete. Tab reached the
 month's bar, whose accessible name reads its month, amounts and state; Enter
@@ -417,9 +409,7 @@ its lighter bar and clock mark, withheld totals showed their reasons and never
 zero, and long names wrapped. Nothing overflowed the page at any width; the
 table scrolls in its own region at 320px. Showing both lifecycle and
 completeness badges on each row overflowed the row, so rows show completeness
-only (the month's lifecycle is in the summary). With the flag off, the
-sidebar job hid Earnings from the shared layout, the direct URL said statements
-are not released and `GET /admin/earnings` answered `404`. No runtime errors
+only (the month's lifecycle is in the summary). No runtime errors
 came from the page. After the code review the chart draws a
 negative segment (reversals beyond commission) below a zero line, so every bar
 matches its signed totals, and labels the middle gridline; rechecked with a
@@ -744,8 +734,7 @@ Back returns to the earlier month.
   loads; paging, sorting or searching a table needs no read.
 
 The `sync-agent-bonus-navigation` job keeps `core:nav:/agent-bonuses` hidden in
-the shared default sidebar while `agent_bonus` is off, the same way
-`sync-statement-navigation` does for Earnings. The direct URL then says agent
+the shared default sidebar while `agent_bonus` is off, the using the shared sidebar workflow. The direct URL then says agent
 bonuses are not released, and both API routes answer `404`.
 `integration-tests/http/admin-agent-bonuses.spec.ts` proves the evidence
 matches the stored finalization, the provisional month matches the agent's

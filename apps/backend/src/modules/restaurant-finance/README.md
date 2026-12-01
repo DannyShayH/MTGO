@@ -76,8 +76,7 @@ names the purchase or terms evidence that is missing
   `backlog` when a part filled its batch. The once-per-minute job
   `recover-restaurant-finance` calls it through `drainRestaurantFinance`, up to
   ten fresh invocations per tick while a backlog remains; its first tick after
-  a restart is the startup reconciliation. It runs whatever the
-  `restaurant_statements` flag says. See
+  a restart is the startup reconciliation. See
   [Recovering interrupted statement processing](/MTGO/product/restaurant-statement-recovery/).
 - `legacy-basis.ts` and `legacy-sources.ts` (#231): a handover whose Order
   has no preserved basis is reconstructed only from the native Order's

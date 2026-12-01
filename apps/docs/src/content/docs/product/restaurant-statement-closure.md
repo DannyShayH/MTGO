@@ -12,8 +12,7 @@ verify missing evidence or complete unfinished processing.
 Staff choose a past month in the partner app's **Statements** workspace.
 Operators select a Restaurant in Admin and open **Statements** from its detail.
 Both surfaces read the same contract. Access remains scoped to the authorized
-actor, and navigation follows the backend's default-off
-`restaurant_statements` Feature flag.
+actor.
 
 ## Explaining a late posting
 
