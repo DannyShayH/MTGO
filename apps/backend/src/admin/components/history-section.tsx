@@ -6,6 +6,7 @@ import {
   RestaurantHistoryResponse,
   sdk,
 } from "../lib/restaurant-api"
+import { historyActorLabel } from "../lib/opening-hours"
 
 /** Entries per page. A Restaurant that opens and closes daily gains hundreds a year, so the History loads in pages. */
 const HISTORY_PAGE_SIZE = 10
@@ -24,10 +25,6 @@ const markerColor: Record<HistoryEntry["kind"], string> = {
   closed: "bg-ui-tag-neutral-icon",
   description_changed: "bg-ui-tag-neutral-icon",
 }
-
-/** A scheduled change names no person: its actor is the Restaurant's opening hours (#276). */
-const actorLabel = ({ actor_type, actor_name }: HistoryEntry) =>
-  actor_type === "opening_hours" ? "Opening hours" : actor_name
 
 const HistoryEntries = ({
   history,
@@ -81,7 +78,7 @@ const HistoryEntries = ({
                   className="text-ui-fg-subtle font-normal"
                 >
                   {" "}
-                  by {actorLabel(entry)}
+                  by {historyActorLabel(entry)}
                 </Text>
               </Text>
               <Text

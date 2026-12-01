@@ -1002,6 +1002,22 @@
           "enumItems": [],
           "mappedType": "integer"
         },
+        "opening_hours_settled_at": {
+          "name": "opening_hours_settled_at",
+          "type": "timestamptz",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
         "cuisines": {
           "name": "cuisines",
           "type": "text[]",
@@ -2335,7 +2351,7 @@
           "scale": null,
           "default": null,
           "comment": null,
-          "enumItems": ["user", "restaurant_staff"],
+          "enumItems": ["user", "restaurant_staff", "opening_hours"],
           "mappedType": "enum"
         },
         "actor_id": {

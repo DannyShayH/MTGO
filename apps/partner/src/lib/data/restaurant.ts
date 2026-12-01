@@ -24,6 +24,8 @@ export type PartnerRestaurant = {
   description_en: string | null
   receiving_new_orders: boolean
   reason: string | null
+  /** The next change the opening hours will make (#275); absent without hours or with the Feature off. */
+  next_change?: { kind: "open" | "closed"; at: string }
 }
 
 /**

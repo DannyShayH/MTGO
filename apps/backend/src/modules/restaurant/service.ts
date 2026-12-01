@@ -57,6 +57,65 @@ class RestaurantModuleService extends MedusaService({
     this.partnerUrl = options.partner_url || DEFAULT_PARTNER_URL
   }
 
+  /**
+   * Opens or closes as the opening hours decided and appends the History
+   * entry, with the `opening_hours` actor, in one transaction (#275). The
+   * update holds only while the Restaurant is still in the state the decision
+   * read, and only an active one opens, so a stale decision writes nothing.
+   */
+  @InjectManager()
+  @InjectTransactionManager()
+  async applyScheduledChange(
+    input: {
+      restaurant_id: string
+      is_open: boolean
+      entry_id: string
+      occurred_at: Date
+    },
+    @MedusaContext() context: Context = {},
+  ): Promise<boolean> {
+    const manager = context.transactionManager as EntityManager
+    const updated = await manager.nativeUpdate(
+      "Restaurant",
+      {
+        id: input.restaurant_id,
+        is_open: !input.is_open,
+        ...(input.is_open ? { is_active: true } : {}),
+        deleted_at: null,
+      },
+      { is_open: input.is_open },
+    )
+    if (!updated) return false
+    await this.createRestaurantHistoryEntries(
+      {
+        id: input.entry_id,
+        restaurant_id: input.restaurant_id,
+        kind: input.is_open ? "opened" : "closed",
+        occurred_at: input.occurred_at,
+        actor_type: "opening_hours",
+        actor_id: input.restaurant_id,
+        actor_name: "Opening hours",
+        reason: null,
+      },
+      context,
+    )
+    return true
+  }
+
+  /** Undoes one applied scheduled change: the previous opening and no History entry. */
+  @InjectManager()
+  @InjectTransactionManager()
+  async undoScheduledChange(
+    input: { restaurant_id: string; is_open: boolean; entry_id: string },
+    @MedusaContext() context: Context = {},
+  ) {
+    await this.deleteRestaurantHistoryEntries([input.entry_id], context)
+    await this.updateRestaurants(
+      { id: input.restaurant_id, is_open: input.is_open },
+      context,
+    )
+  }
+
   /** Replace the week and advance its revision in one transaction. */
   @InjectManager()
   @InjectTransactionManager()

@@ -1,6 +1,7 @@
 "use server"
 
 import { cookies } from "next/headers"
+import { revalidatePath } from "next/cache"
 import { FetchError } from "@medusajs/js-sdk"
 import { BACKEND_URL, PARTNER_TOKEN_COOKIE, sdk } from "@lib/config"
 import { log } from "@lib/logger"
@@ -62,7 +63,11 @@ export async function saveOpeningHours(week: Week): Promise<{
     log("upstream.request.failed", { route, method: "PUT" })
     return { error: true }
   }
-  if (response.ok) return { week: await response.json() }
+  if (response.ok) {
+    // Saving applies the hours at once, which may open or close the Restaurant (#275).
+    revalidatePath("/overview")
+    return { week: await response.json() }
+  }
   if (response.status === 409) return { stale: true }
   if (response.status === 400)
     return { problems: (await response.json()).problems ?? [], error: true }

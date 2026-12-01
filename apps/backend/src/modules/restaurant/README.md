@@ -10,16 +10,16 @@ invitation table and the fifth the history entry table.
 
 ## Data models
 
-| Model                      | Owns                                                                                                                                                                                                                                                                     |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Restaurant`               | Name, structured pickup address, contacts, `is_active`, `is_open`, `cuisines` (codes from the fixed list, #279), `description_da` and `description_en` (nullable plain text, at most 160 characters each, checked by the database, #284)                                 |
-| `DeliveryAreaPostalCode`   | One four-digit `postal_code` the Restaurant delivers to. Unique per Restaurant among rows that are not soft-deleted                                                                                                                                                      |
-| `CommercialTermsAgreement` | The agreement to `terms_version` `common_mvp_v1`, with `agreed_at` (UTC, set when recorded) and `recorded_by` (the operator's user id). At most one current agreement per Restaurant; removed ones are soft-deleted                                                      |
-| `RestaurantStaff`          | A person who may operate the Restaurant: `name`, `email`, `status` (`pending`, `authorized` or `revoked`), `invited_by`, `accepted_at`, `revoked_at`, `revoked_by`. The email is unique among pending and authorized staff; revoked staff stay on record as former staff |
-| `StaffInvitation`          | The current invite `token` and `expires_at` of one pending staff member. Deleting the staff member deletes the invitation                                                                                                                                                |
-| `RestaurantHistoryEntry`   | One change of participation or opening, append-only: `kind` (`activated`, `deactivated`, `opened` or `closed`), `occurred_at` (UTC), `actor_type` (`user` or `restaurant_staff`), `actor_id`, `actor_name` (a snapshot of the name at the time) and `reason`             |
-| `MenuCategory`             | One flat, Restaurant-owned category with both names, `position`, `revision`, removal flag and change history (see [Bilingual menu categories](#bilingual-menu-categories-104))                                                                                           |
-| `MenuDish`                 | The Restaurant-owned state of one dish, linked to its product: both names, optional descriptions, `is_sold_out`, `position` and `revision` (see [Published menu](#published-menu-and-the-customer-read-105))                                                             |
+| Model                      | Owns                                                                                                                                                                                                                                                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Restaurant`               | Name, structured pickup address, contacts, `is_active`, `is_open`, `cuisines` (codes from the fixed list, #279), `description_da` and `description_en` (nullable plain text, at most 160 characters each, checked by the database, #284)                                                              |
+| `DeliveryAreaPostalCode`   | One four-digit `postal_code` the Restaurant delivers to. Unique per Restaurant among rows that are not soft-deleted                                                                                                                                                                                   |
+| `CommercialTermsAgreement` | The agreement to `terms_version` `common_mvp_v1`, with `agreed_at` (UTC, set when recorded) and `recorded_by` (the operator's user id). At most one current agreement per Restaurant; removed ones are soft-deleted                                                                                   |
+| `RestaurantStaff`          | A person who may operate the Restaurant: `name`, `email`, `status` (`pending`, `authorized` or `revoked`), `invited_by`, `accepted_at`, `revoked_at`, `revoked_by`. The email is unique among pending and authorized staff; revoked staff stay on record as former staff                              |
+| `StaffInvitation`          | The current invite `token` and `expires_at` of one pending staff member. Deleting the staff member deletes the invitation                                                                                                                                                                             |
+| `RestaurantHistoryEntry`   | One change of participation or opening, append-only: `kind` (`activated`, `deactivated`, `opened` or `closed`), `occurred_at` (UTC), `actor_type` (`user`, `restaurant_staff`, or `opening_hours` for a scheduled change), `actor_id`, `actor_name` (a snapshot of the name at the time) and `reason` |
+| `MenuCategory`             | One flat, Restaurant-owned category with both names, `position`, `revision`, removal flag and change history (see [Bilingual menu categories](#bilingual-menu-categories-104))                                                                                                                        |
+| `MenuDish`                 | The Restaurant-owned state of one dish, linked to its product: both names, optional descriptions, `is_sold_out`, `position` and `revision` (see [Published menu](#published-menu-and-the-customer-read-105))                                                                                          |
 
 `RestaurantModuleService` extends `MedusaService` with generated CRUD. Workflows
 under `src/workflows/restaurants` own registration, edits, duplicate warnings,
@@ -853,14 +853,14 @@ day, including the Sunday-to-Monday boundary, with times in 15-minute steps.
 
 The partner save takes the Restaurant lock and replaces the full week in one
 transaction while conditionally incrementing `opening_hours_revision`. A
-stale revision is refused. It changes neither `is_open` nor History. The
-`opening_hours` feature flag is off by default; this slice records hours only.
+stale revision is refused. In the same workflow and under the same lock, the
+saved hours apply at once (see below). The `opening_hours` feature flag is off
+by default.
 
 With the flag on, the Admin Restaurant detail returns the week as
 `opening_hours` and Admin shows it read-only next to Open/Closed, with
 past-midnight periods under the day they start (#276). History labels the
-`opening_hours` actor "Opening hours"; that actor type and its scheduled
-entries arrive with automatic opening and closing (#275).
+`opening_hours` actor "Opening hours".
 
 The time rules live in `src/workflows/opening-hours/schedule.ts`, pure and
 with `now` as an argument (#274): each period's opening and closing instants
@@ -871,3 +871,42 @@ next opening and the next change, where back-to-back periods across midnight
 count as one opening. With the flag on, the store browse and menu reads add a
 Restaurant's `opening_hours` and, while it is active and closed, its
 `next_opening_at`, from the record they already load.
+
+## Automatic opening and closing (#275)
+
+`decideScheduledChange` in `schedule.ts` compares the latest boundary at or
+before `now` (`latestBoundaryAtOrBefore`, looking back eight days) with the
+Restaurant's latest History entry of `opened`, `closed`, `activated` or
+`deactivated`; a description change does not count. Only a newer boundary
+applies, so a change by hand or a reactivation lasts until the next boundary,
+a boundary missed during downtime applies on the next run, and a second run
+changes nothing. An opening never opens an inactive Restaurant, and the state
+it is already in writes nothing.
+
+A save keeps a change by hand in force too. Before it replaces the hours, the
+save asks `changeByHandInForce` whether the latest of those entries was made
+by a person with no boundary since. If so, the new hours do not apply at
+once: the save sets `opening_hours_settled_at` to `now`, and
+`decideScheduledChange` treats every boundary at or before it as settled. A
+save at 12:30 that moves the opening to 12:15 therefore leaves a Restaurant
+closed by hand at 12:00 closed until the next boundary. Otherwise the save
+applies the hours like a run.
+
+`applyOpeningHoursWorkflow` (`src/workflows/opening-hours/apply.ts`) takes an
+optional `now`. It decides every active Restaurant with hours in three reads,
+then rereads and applies each one due under the Restaurant's lock, at most
+`MAX_CHANGES_PER_TICK` (200) per run; one failing Restaurant is logged and
+retried next run; failing the run instead would undo the changes already
+made for the others. `applyScheduledChange` sets `is_open` and appends the
+History entry in one transaction, conditional on the state it decided from:
+`actor_type` `opening_hours`, the Restaurant's id as `actor_id`, "Opening
+hours" as `actor_name`, and `now` as `occurred_at`. It emits no event. The
+`apply-opening-hours` job runs it every minute, with no in-memory timer: the
+first tick after a restart is the catch-up. With the flag off it changes
+nothing and each Restaurant keeps its `is_open`; stored hours apply again on
+the first run after the flag is turned on. Billing reads only `activated` and
+`deactivated`, so the service fee's active days are unchanged.
+
+The partner Restaurant read adds `next_change` (`nextChangeOf`): the next
+closing while open, or the next opening while closed and active, skipping
+boundaries that leave it as it is.

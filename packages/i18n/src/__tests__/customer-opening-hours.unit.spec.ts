@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
+  nextChangeText,
   nextOpeningText,
   openingHoursWeek,
   todaysHoursText,
@@ -87,4 +88,33 @@ describe("openingHoursWeek", () => {
     ])
     assert.equal(openingHoursWeek("en", WEEK, tuesdayMorning)[4].day, "Friday")
   })
+})
+
+describe("nextChangeText", () => {
+  const cases = [
+    {
+      reason: "EP: a closing later today gives the time only (#275)",
+      change: { kind: "closed", at: "2026-12-01T22:00:00+01:00" },
+      da: "Lukker kl. 22:00",
+      en: "Closes at 22:00",
+    },
+    {
+      reason: "EP: a closing after midnight names the weekday",
+      change: { kind: "closed", at: "2026-12-02T02:00:00+01:00" },
+      da: "Lukker onsdag kl. 02:00",
+      en: "Closes Wednesday at 02:00",
+    },
+    {
+      reason: "EP: an opening reads as the Customer's card does",
+      change: { kind: "open", at: "2026-12-01T17:00:00+01:00" },
+      da: "Åbner kl. 17:00",
+      en: "Opens at 17:00",
+    },
+  ] as const
+  for (const { reason, change, da, en } of cases) {
+    it(reason, () => {
+      assert.equal(nextChangeText("da", change, tuesdayMorning), da)
+      assert.equal(nextChangeText("en", change, tuesdayMorning), en)
+    })
+  }
 })

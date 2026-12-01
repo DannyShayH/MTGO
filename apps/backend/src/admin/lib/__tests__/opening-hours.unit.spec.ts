@@ -1,4 +1,4 @@
-import { openingHoursWeek } from "../opening-hours"
+import { historyActorLabel, openingHoursWeek } from "../opening-hours"
 
 describe("The week of opening hours operators read in Admin", () => {
   it("lists all seven days from Monday, closed days included", () => {
@@ -47,4 +47,30 @@ describe("The week of opening hours operators read in Admin", () => {
       expect(openingHoursWeek(periods)[day - 1]).toEqual(expected)
     },
   )
+})
+
+describe("The actor operators read on a History entry", () => {
+  it.each([
+    {
+      entry: {
+        actor_type: "opening_hours",
+        actor_id: "res_01",
+        actor_name: "Opening hours",
+      },
+      expected: "Opening hours",
+      reason:
+        "EP: a scheduled opening or closing is named after the opening hours (#275)",
+    },
+    {
+      entry: {
+        actor_type: "restaurant_staff",
+        actor_id: "rstf_01",
+        actor_name: "Mette Jensen",
+      },
+      expected: "Mette Jensen",
+      reason: "EP: a person is named by the name recorded at the time",
+    },
+  ])("names who made the change: $reason", ({ entry, expected }) => {
+    expect(historyActorLabel(entry)).toBe(expected)
+  })
 })

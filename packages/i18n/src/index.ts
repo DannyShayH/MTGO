@@ -50,6 +50,7 @@ export { CUSTOMER_HOME_TEXT } from "./customer-home.ts"
 export {
   CUSTOMER_OPENING_HOURS_TEXT,
   nextOpeningText,
+  nextChangeText,
   openingHoursWeek,
   todaysHoursText,
   type CustomerOpeningPeriod,

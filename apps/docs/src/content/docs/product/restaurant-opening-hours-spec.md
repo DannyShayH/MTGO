@@ -119,6 +119,28 @@ reads each of a Restaurant with two periods every day: flag off median
 the same Restaurant read, nothing per dish, and with the flag off the read is
 unchanged.
 
+## Delivery of automatic opening and closing (#275)
+
+With the flag on, an active Restaurant with opening hours opens and closes by
+itself: the `apply-opening-hours` job runs `applyOpeningHoursWorkflow` every
+minute, and saving hours applies them at once under the same lock. Each change
+is a History entry with the `opening_hours` actor, which Admin labels "Opening
+hours". Overview shows the next change below the Open/Closed switch, linking
+to the hours page. Staging passes `MTOGO_FF_OPENING_HOURS` to the backend, so
+setting it to `true` in the Droplet `.env` and restarting turns the Feature on.
+
+The History entry of a scheduled change carries `now` as its time, so a
+second run at the same time finds it after the boundary and writes nothing.
+Overview's next change follows the Restaurant's actual state rather than the
+schedule alone: closed by hand during lunch, it shows the dinner opening, not
+the lunch closing that would change nothing.
+
+A save leaves a change by hand in force until the next boundary, as decision 3
+says: when the save would apply a boundary it moved to between that change
+and `now`, it records `opening_hours_settled_at` instead, and no run applies a
+boundary at or before it. Scheduled changes emit no event; nothing listens for
+openings and closings yet.
+
 ## Implementation Decisions
 
 ### 1. Ownership and reuse
@@ -131,6 +153,7 @@ unchanged.
 
 - A new `OpeningHoursPeriod` belongs to a Restaurant: an ISO weekday (1 Monday to 7 Sunday), `opens_at` and `closes_at` as minutes after local midnight in steps of 15 (0 to 1425). `closes_at` less than `opens_at` means the period ends the next day. A weekday with no periods is closed.
 - `Restaurant` gains an `opening_hours_revision` counter, raised on each successful save, used to refuse stale saves.
+- `Restaurant` gains a nullable `opening_hours_settled_at`, set when a save leaves a change by hand in force: boundaries at or before it do not apply (decision 3).
 - `RestaurantHistoryEntry.actor_type` gains the value `opening_hours`. A scheduled entry stores the Restaurant's id as `actor_id` and "Opening hours" as `actor_name`; the apps show the localized label by `actor_type`. This needs a migration of the enum.
 
 ### 3. The opening-hours rule

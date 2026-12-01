@@ -1,6 +1,10 @@
 import {
+  changeByHandInForce,
   copenhagenLocalInstant,
+  decideScheduledChange,
+  latestBoundaryAtOrBefore,
   nextChangeAfter,
+  nextChangeOf,
   nextOpeningAfter,
   scheduledStateAt,
 } from "../schedule"
@@ -276,5 +280,350 @@ describe("nextChangeAfter", () => {
     expect(nextChangeAfter(periods, at)).toEqual(
       expected ? { kind: expected.kind, at: new Date(expected.at) } : null,
     )
+  })
+})
+
+/** Tuesday 1 December 2026 only, so the latest boundary can be a week back. */
+const TUESDAY_ONLY = [{ weekday: 2, opens_at: 660, closes_at: 1320 }]
+
+describe("latestBoundaryAtOrBefore", () => {
+  it.each([
+    {
+      periods: TUESDAY_SPLIT,
+      at: winter("2026-12-01", "11:00"),
+      expected: { kind: "open", at: "2026-12-01T11:00:00+01:00" },
+      reason: "BVA: the opening itself is at or before now",
+    },
+    {
+      periods: TUESDAY_SPLIT,
+      at: winter("2026-12-01", "10:59"),
+      expected: { kind: "closed", at: "2026-11-24T22:00:00+01:00" },
+      reason: "BVA: a minute before opening, last week's closing is latest",
+    },
+    {
+      periods: TUESDAY_SPLIT,
+      at: winter("2026-12-01", "15:00"),
+      expected: { kind: "closed", at: "2026-12-01T14:00:00+01:00" },
+      reason: "EP: between lunch and dinner, the lunch closing is latest",
+    },
+    {
+      periods: TUESDAY_ONLY,
+      at: winter("2026-12-08", "10:00"),
+      expected: { kind: "closed", at: "2026-12-01T22:00:00+01:00" },
+      reason: "EP: a week with one period looks back a whole week",
+    },
+    {
+      periods: FRIDAY_NIGHT,
+      at: winter("2026-12-05", "01:00"),
+      expected: { kind: "open", at: "2026-12-04T17:00:00+01:00" },
+      reason: "EP: after midnight, Friday evening's opening is latest",
+    },
+    {
+      periods: BACK_TO_BACK,
+      at: winter("2026-12-08", "01:00"),
+      expected: { kind: "open", at: "2026-12-07T17:00:00+01:00" },
+      reason: "EP: midnight between back-to-back periods is no boundary",
+    },
+    {
+      periods: [],
+      at: winter("2026-12-01", "10:00"),
+      expected: null,
+      reason: "EP: no boundary without opening hours",
+    },
+    {
+      periods: SUNDAY_EARLY,
+      at: new Date("2027-03-28T03:00:00+02:00"),
+      expected: { kind: "open", at: "2027-03-28T03:00:00+02:00" },
+      reason:
+        "EP: on 28 March 2027 an opening at 02:30, in the skipped hour, happens at 03:00",
+    },
+    {
+      periods: [{ weekday: 6, opens_at: 1200, closes_at: 150 }],
+      at: new Date("2026-10-25T05:00:00+01:00"),
+      expected: { kind: "closed", at: "2026-10-25T02:30:00+02:00" },
+      reason:
+        "EP: a Saturday-night closing at 02:30 on 25 October 2026 is the first of the repeated hour",
+    },
+  ])("$reason", ({ periods, at, expected }) => {
+    expect(latestBoundaryAtOrBefore(periods, at)).toEqual(
+      expected ? { kind: expected.kind, at: new Date(expected.at) } : null,
+    )
+  })
+})
+
+describe("decideScheduledChange", () => {
+  const tuesday = (time: string) => winter("2026-12-01", time)
+  const open = { is_active: true, is_open: true }
+  const closed = { is_active: true, is_open: false }
+  it.each([
+    {
+      state: closed,
+      latest_entry_at: tuesday("09:00"),
+      at: tuesday("11:00"),
+      expected: { change: "open", boundary_at: tuesday("11:00") },
+      reason: "BVA: opens at the exact minute of the opening",
+    },
+    {
+      state: open,
+      latest_entry_at: tuesday("11:00"),
+      at: tuesday("14:00"),
+      expected: { change: "closed", boundary_at: tuesday("14:00") },
+      reason: "BVA: closes at the exact minute of the closing",
+    },
+    {
+      state: open,
+      latest_entry_at: tuesday("11:00"),
+      at: tuesday("11:00"),
+      expected: { change: "none" },
+      reason: "EP: a second run changes nothing after the applied change",
+    },
+    {
+      state: closed,
+      latest_entry_at: tuesday("12:00"),
+      at: tuesday("13:59"),
+      expected: { change: "none" },
+      reason: "EP: staff closing by hand at 12:00 lasts through the period",
+    },
+    {
+      state: closed,
+      latest_entry_at: tuesday("12:00"),
+      at: tuesday("17:00"),
+      expected: { change: "open", boundary_at: tuesday("17:00") },
+      reason: "EP: the next opening after a closing by hand opens again",
+    },
+    {
+      state: open,
+      latest_entry_at: tuesday("15:00"),
+      at: tuesday("17:00"),
+      expected: { change: "none" },
+      reason: "EP: opened by hand at 15:00, the 17:00 opening writes nothing",
+    },
+    {
+      state: open,
+      latest_entry_at: tuesday("15:00"),
+      at: tuesday("22:00"),
+      expected: { change: "closed", boundary_at: tuesday("22:00") },
+      reason: "EP: opened by hand at 15:00, it closes at 22:00",
+    },
+    {
+      state: { is_active: false, is_open: false },
+      latest_entry_at: tuesday("09:00"),
+      at: tuesday("11:00"),
+      expected: { change: "none" },
+      reason: "EP: an opening never opens an inactive Restaurant",
+    },
+    {
+      state: closed,
+      latest_entry_at: tuesday("12:00"),
+      at: tuesday("12:01"),
+      expected: { change: "none" },
+      reason: "EP: reactivated at 12:00, it stays closed through the period",
+    },
+    {
+      state: closed,
+      latest_entry_at: tuesday("10:55"),
+      at: tuesday("11:10"),
+      expected: { change: "open", boundary_at: tuesday("11:00") },
+      reason: "EP: an opening missed during downtime opens on the next run",
+    },
+    {
+      state: closed,
+      latest_entry_at: null,
+      at: tuesday("11:00"),
+      expected: { change: "open", boundary_at: tuesday("11:00") },
+      reason: "EP: a Restaurant without History follows its hours",
+    },
+    {
+      state: closed,
+      latest_entry_at: tuesday("09:00"),
+      at: tuesday("15:00"),
+      expected: { change: "none" },
+      reason: "EP: a closing of an already closed Restaurant writes nothing",
+    },
+    {
+      state: closed,
+      latest_entry_at: tuesday("10:00"),
+      settled_at: tuesday("11:30"),
+      at: tuesday("11:31"),
+      expected: { change: "none" },
+      reason:
+        "EP: an opening at or before a save that left a change by hand in force does not apply",
+    },
+    {
+      state: closed,
+      latest_entry_at: tuesday("10:00"),
+      settled_at: tuesday("11:00"),
+      at: tuesday("11:00"),
+      expected: { change: "none" },
+      reason: "BVA: an opening at the very time it was settled does not apply",
+    },
+    {
+      state: open,
+      latest_entry_at: tuesday("10:00"),
+      settled_at: tuesday("11:30"),
+      at: tuesday("14:00"),
+      expected: { change: "closed", boundary_at: tuesday("14:00") },
+      reason: "EP: the next boundary after the settled time applies",
+    },
+  ])(
+    "$reason",
+    ({ state, latest_entry_at, settled_at = null, at, expected }) => {
+      expect(
+        decideScheduledChange(
+          { ...state, periods: TUESDAY_SPLIT, latest_entry_at, settled_at },
+          at,
+        ),
+      ).toEqual(expected)
+    },
+  )
+
+  it("EP: shortening today's closing from 22:00 to 20:00 at 21:00 closes at once", () => {
+    const shortened = [
+      { weekday: 2, opens_at: 660, closes_at: 840 },
+      { weekday: 2, opens_at: 1020, closes_at: 1200 },
+    ]
+    expect(
+      decideScheduledChange(
+        {
+          ...open,
+          periods: shortened,
+          latest_entry_at: tuesday("17:00"),
+          settled_at: null,
+        },
+        tuesday("21:00"),
+      ),
+    ).toEqual({ change: "closed", boundary_at: tuesday("20:00") })
+  })
+
+  it("EP: a Restaurant without opening hours is never changed", () => {
+    expect(
+      decideScheduledChange(
+        { ...open, periods: [], latest_entry_at: null, settled_at: null },
+        tuesday("23:00"),
+      ),
+    ).toEqual({ change: "none" })
+  })
+})
+
+describe("changeByHandInForce", () => {
+  const tuesday = (time: string) => winter("2026-12-01", time)
+  const byHand = (time: string) => ({
+    occurred_at: tuesday(time),
+    by_opening_hours: false,
+  })
+  it.each([
+    {
+      periods: TUESDAY_SPLIT,
+      latest_entry: byHand("12:00"),
+      settled_at: null,
+      at: tuesday("12:30"),
+      expected: true,
+      reason: "EP: closed by hand at 12:00, no boundary has passed since",
+    },
+    {
+      periods: TUESDAY_SPLIT,
+      latest_entry: byHand("11:00"),
+      settled_at: null,
+      at: tuesday("12:30"),
+      expected: true,
+      reason: "BVA: a change by hand at the very time of the boundary",
+    },
+    {
+      periods: TUESDAY_SPLIT,
+      latest_entry: byHand("15:00"),
+      settled_at: null,
+      at: tuesday("21:00"),
+      expected: false,
+      reason: "EP: opened by hand at 15:00, the 17:00 opening has passed",
+    },
+    {
+      periods: [
+        { weekday: 2, opens_at: 735, closes_at: 840 },
+        { weekday: 2, opens_at: 1020, closes_at: 1320 },
+      ],
+      latest_entry: byHand("12:00"),
+      settled_at: tuesday("12:30"),
+      at: tuesday("12:40"),
+      expected: true,
+      reason:
+        "EP: a 12:15 opening a save at 12:30 settled does not end the change by hand",
+    },
+    {
+      periods: TUESDAY_SPLIT,
+      latest_entry: { occurred_at: tuesday("17:00"), by_opening_hours: true },
+      settled_at: null,
+      at: tuesday("21:00"),
+      expected: false,
+      reason: "EP: the latest change was made by the hours",
+    },
+    {
+      periods: TUESDAY_SPLIT,
+      latest_entry: null,
+      settled_at: null,
+      at: tuesday("12:30"),
+      expected: false,
+      reason: "EP: a Restaurant without History",
+    },
+    {
+      periods: [],
+      latest_entry: byHand("09:00"),
+      settled_at: null,
+      at: tuesday("12:30"),
+      expected: false,
+      reason: "EP: without hours, nothing holds a change by hand",
+    },
+  ])("$reason", ({ periods, latest_entry, settled_at, at, expected }) => {
+    expect(changeByHandInForce({ periods, latest_entry, settled_at }, at)).toBe(
+      expected,
+    )
+  })
+})
+
+describe("nextChangeOf", () => {
+  const tuesday = (time: string) => winter("2026-12-01", time)
+  it.each([
+    {
+      state: { is_active: true, is_open: true },
+      at: tuesday("12:00"),
+      expected: { kind: "closed", at: tuesday("14:00") },
+      reason: "EP: open during lunch, it closes at 14:00",
+    },
+    {
+      state: { is_active: true, is_open: false },
+      at: tuesday("12:00"),
+      expected: { kind: "open", at: tuesday("17:00") },
+      reason: "EP: closed by hand during lunch, it opens at 17:00",
+    },
+    {
+      state: { is_active: true, is_open: true },
+      at: tuesday("15:00"),
+      expected: { kind: "closed", at: tuesday("22:00") },
+      reason: "EP: opened by hand at 15:00, it closes at 22:00",
+    },
+    {
+      state: { is_active: true, is_open: false },
+      at: tuesday("22:00"),
+      expected: { kind: "open", at: winter("2026-12-08", "11:00") },
+      reason: "BVA: at the last closing, the next opening is a week ahead",
+    },
+    {
+      state: { is_active: false, is_open: false },
+      at: tuesday("12:00"),
+      expected: null,
+      reason: "EP: the hours never open an inactive Restaurant",
+    },
+  ])("$reason", ({ state, at, expected }) => {
+    expect(nextChangeOf({ ...state, periods: TUESDAY_SPLIT }, at)).toEqual(
+      expected,
+    )
+  })
+
+  it("EP: no change without opening hours", () => {
+    expect(
+      nextChangeOf(
+        { is_active: true, is_open: true, periods: [] },
+        tuesday("12:00"),
+      ),
+    ).toBeNull()
   })
 })

@@ -13,7 +13,11 @@ export default async function OverviewPage() {
   const { messages, locale } = await getMessages()
   return (
     <>
-      <OverviewTemplate messages={messages} restaurant={restaurant} />
+      <OverviewTemplate
+        messages={messages}
+        locale={locale}
+        restaurant={restaurant}
+      />
       <div className="mt-6">
         <PhotoUpload
           kind="cover"

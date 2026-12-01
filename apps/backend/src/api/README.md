@@ -1854,7 +1854,9 @@ default 0); `count` is the total number of entries. Entries recorded together
 share their time and keep their order by `id`.
 Entries are append-only. `actor_name` is the actor's name when the entry was
 recorded: an operator's first and last name, or their email when Admin has no
-name for them. `reason` is set only for `deactivated`.
+name for them. A change made by opening hours (#275) has `actor_type`
+`opening_hours`, the Restaurant's id as `actor_id` and `actor_name`
+`"Opening hours"`. `reason` is set only for `deactivated`.
 
 ```json
 {
@@ -2417,6 +2419,12 @@ curl http://localhost:9000/partner/restaurants/$RESTAURANT_ID \
   }
 }
 ```
+
+With the `opening_hours` flag on and opening hours set, the Restaurant also
+has `next_change`, the next change the hours will make to it (#275): the next
+closing while it is open, or the next opening while it is active and closed,
+for example `"next_change": { "kind": "closed", "at": "2026-12-01T21:00:00.000Z" }`.
+An inactive Restaurant, one without hours or the flag off gives no field.
 
 | Status | When                                                                                       |
 | ------ | ------------------------------------------------------------------------------------------ |
@@ -3750,7 +3758,9 @@ eligibility. This is not a recorded invitation.
 
 ### Partner opening hours (#273)
 
-`GET /partner/restaurants/:id/opening-hours` returns `{ revision, periods }`.
+`GET /partner/restaurants/:id/opening-hours` returns `{ revision, periods }`
+and, as on the partner Restaurant read, `next_change` when the hours will
+change the Restaurant (#275).
 `PUT` replaces the week with the same shape. Each period is
 `{ weekday, opens_at, closes_at }`: ISO weekdays 1–7 and local minutes in
 15-minute steps, where a closing time earlier than opening is the next day.
@@ -3759,7 +3769,11 @@ containing a weekday, zero-based period index and code; a stale revision
 answers `409`. Other Restaurants answer `404`, and staff authorization is
 checked for every request. The default-off `MTOGO_FF_OPENING_HOURS` flag
 withholds both routes with `404`; `/partner/me` reports its `opening_hours`
-feature. Saving does not change opening state or History.
+feature. A successful save applies the hours at once under the same lock
+(#275): if the latest boundary is newer than the latest opening or
+participation entry in History, the Restaurant opens or closes with an
+`opening_hours` History entry, so shortening today's closing past now closes
+it immediately.
 
 **Actor:** Authorized Restaurant staff, for their own Restaurant.
 

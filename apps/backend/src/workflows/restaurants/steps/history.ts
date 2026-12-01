@@ -39,7 +39,7 @@ async function actorName(container: MedusaContainer, actor: HistoryActor) {
 
 /** Ids that only grow, even within one millisecond, so `id` breaks ties between entries recorded at the same moment. */
 const nextUlid = monotonicFactory()
-const historyEntryId = () => `rshe_${nextUlid()}`
+export const historyEntryId = () => `rshe_${nextUlid()}`
 
 /**
  * Appends entries in the given order (ADR-0014). Entries recorded together

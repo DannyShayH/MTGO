@@ -1145,5 +1145,17 @@ When the backend releases `opening_hours`, staff can edit their Restaurant's
 week at `/opening-hours`: each day is closed or has up to two periods in
 15-minute steps. End times before start times are on the next day. Validation
 errors stay beside the period, and a stale save asks staff to reload. Emptying
-all days returns the Restaurant to a fully manual schedule. These saved hours
-are not applied automatically in this slice.
+all days returns the Restaurant to a fully manual schedule.
+
+The backend opens and closes the Restaurant from its hours within a minute,
+and a save applies at once (#275); a change by hand with the switch lasts
+until the next scheduled change. Overview shows that next change below the
+Open/Closed switch, such as "Lukker kl. 22:00" / "Closes at 22:00", as a link
+to `/opening-hours`. The link sits outside the switch's label, so following it
+never toggles the switch. Saving hours revalidates Overview.
+
+Checked by hand (#275) against a fake backend, in Danish and English at 375 px
+and 1280 px: a closing and an opening on another weekday, a closing after
+midnight, and no line without a next change. The link is a 44 px target that
+does not move the card; Tab from the switch reaches it with the focus ring,
+and Enter or a click opens `/opening-hours` without toggling the switch.

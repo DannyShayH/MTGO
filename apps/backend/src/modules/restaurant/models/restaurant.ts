@@ -16,6 +16,8 @@ const Restaurant = model
     is_open: model.boolean().default(false),
     cover_revision: model.number().default(1),
     opening_hours_revision: model.number().default(0),
+    /** Boundaries at or before this time were settled by a save that left a change by hand in force (#275). */
+    opening_hours_settled_at: model.dateTime().nullable(),
     opening_hours_periods: model.hasMany(() => OpeningHoursPeriod, {
       mappedBy: "restaurant",
     }),
@@ -144,7 +146,7 @@ export const RestaurantHistoryEntry = model
       "description_changed",
     ]),
     occurred_at: model.dateTime(),
-    actor_type: model.enum(["user", "restaurant_staff"]),
+    actor_type: model.enum(["user", "restaurant_staff", "opening_hours"]),
     actor_id: model.text(),
     actor_name: model.text(),
     reason: model.text().nullable(),

@@ -19,6 +19,7 @@ import { activationFactsOf, countPublishedDishes } from "./activation-facts"
 import { presentRestaurantStaff } from "../../restaurant-staff/staff-invitation"
 import {
   isOpeningHoursReleased,
+  partnerNextChange,
   presentOpeningHoursWeek,
 } from "../../opening-hours/present-hours"
 
@@ -237,11 +238,17 @@ export const retrievePartnerRestaurantStep = createStep(
   "retrieve-partner-restaurant",
   async (input: { id: string; staff_restaurant_id: string }, { container }) => {
     assertOwnRestaurant(input)
+    const isOpeningHoursShown = isOpeningHoursReleased(container)
     const [record] = await container
       .resolve<RestaurantModuleService>(RESTAURANT_MODULE)
       .listRestaurants(
         { id: input.id },
-        { relations: ["delivery_area_postal_codes"] },
+        {
+          relations: [
+            "delivery_area_postal_codes",
+            ...(isOpeningHoursShown ? ["opening_hours_periods"] : []),
+          ],
+        },
       )
     if (!record) throw restaurantNotFound()
     const [cover] = await container
@@ -271,6 +278,7 @@ export const retrievePartnerRestaurantStep = createStep(
         : null,
       receiving_new_orders: restaurant.receiving_new_orders,
       reason: restaurant.reason,
+      ...(isOpeningHoursShown ? partnerNextChange(record, new Date()) : {}),
     })
   },
 )

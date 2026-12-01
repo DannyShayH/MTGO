@@ -41,3 +41,17 @@ export function openingHoursWeek(periods: OpeningHoursPeriod[]) {
     }
   })
 }
+
+/**
+ * Who a History entry names: a scheduled opening or closing names no person,
+ * so its actor is the Restaurant's opening hours (#275); anyone else by the
+ * name recorded at the time.
+ */
+export const historyActorLabel = ({
+  actor_type,
+  actor_name,
+}: {
+  actor_type: string
+  actor_id: string
+  actor_name: string
+}) => (actor_type === "opening_hours" ? "Opening hours" : actor_name)

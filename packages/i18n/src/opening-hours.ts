@@ -2,7 +2,7 @@ export const OPENING_HOURS_TEXT = {
   da: {
     title: "Åbningstider",
     intro:
-      "Indstil jeres normale åbningstider i dansk tid. Åbningstiderne åbner og lukker endnu ikke restauranten automatisk.",
+      "Indstil jeres normale åbningstider i dansk tid. Restauranten åbner og lukker selv inden for et minut. Åbner eller lukker I selv, gælder det indtil næste skift.",
     weekdays: [
       "Mandag",
       "Tirsdag",
@@ -27,11 +27,13 @@ export const OPENING_HOURS_TEXT = {
     overlap: "Tidsrummet overlapper et andet tidsrum.",
     too_many_periods: "Der kan højst være to tidsrum.",
     invalid_weekday: "Ugyldig ugedag.",
+    closes_today: "Lukker kl. {time}",
+    closes_on_day: "Lukker {weekday} kl. {time}",
   },
   en: {
     title: "Opening hours",
     intro:
-      "Set your usual opening hours in Copenhagen time. These hours do not yet open or close the Restaurant automatically.",
+      "Set your usual opening hours in Copenhagen time. The Restaurant opens and closes by itself within a minute. If you open or close it yourself, that lasts until the next change.",
     weekdays: [
       "Monday",
       "Tuesday",
@@ -56,5 +58,7 @@ export const OPENING_HOURS_TEXT = {
     overlap: "This period overlaps another period.",
     too_many_periods: "A day can have at most two periods.",
     invalid_weekday: "Invalid weekday.",
+    closes_today: "Closes at {time}",
+    closes_on_day: "Closes {weekday} at {time}",
   },
 } as const

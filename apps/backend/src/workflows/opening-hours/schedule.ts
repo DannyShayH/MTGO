@@ -132,6 +132,119 @@ export function nextOpeningAfter(
   )
 }
 
+export type Boundary = { kind: "open" | "closed"; at: Date }
+
+/**
+ * The most recent boundary at or before `now`: an opening or a closing where
+ * the scheduled state changes. It looks back eight days, enough for a week
+ * with a single period; nothing without opening hours.
+ */
+export function latestBoundaryAtOrBefore(
+  periods: OpeningHoursPeriod[],
+  now: Date,
+): Boundary | null {
+  const today = copenhagenDateOf(now)
+  const time = now.getTime()
+  let latest: Boundary | null = null
+  for (const { opens_at, closes_at } of openingIntervals(
+    periods,
+    addCopenhagenDays(today, -8),
+    today,
+  )) {
+    if (opens_at.getTime() <= time) latest = { kind: "open", at: opens_at }
+    if (closes_at.getTime() <= time) latest = { kind: "closed", at: closes_at }
+  }
+  return latest
+}
+
+/**
+ * The next change the hours will make to a Restaurant in its current state,
+ * for Overview (spec story 20): the next closing while it is open, the next
+ * opening while it is closed. A boundary that leaves it as it is, such as
+ * the closing of a period it was closed by hand in, is skipped. An inactive
+ * Restaurant never opens by itself, so it has none.
+ */
+export function nextChangeOf(
+  restaurant: {
+    periods: OpeningHoursPeriod[]
+    is_active: boolean
+    is_open: boolean
+  },
+  now: Date,
+): Boundary | null {
+  if (!restaurant.is_active) return null
+  if (!restaurant.is_open) {
+    const at = nextOpeningAfter(restaurant.periods, now)
+    return at ? { kind: "open", at } : null
+  }
+  const time = now.getTime()
+  const closing = openingsAround(restaurant.periods, now).find(
+    ({ closes_at }) => closes_at.getTime() > time,
+  )
+  return closing ? { kind: "closed", at: closing.closes_at } : null
+}
+
+export type ApplyDecision =
+  { change: "none" } | { change: "open" | "closed"; boundary_at: Date }
+
+/**
+ * Whether the hours change a Restaurant at `now` (spec decision 3). The
+ * latest boundary applies only when it is newer than the latest History entry
+ * of opening or participation, so a change by hand, an activation or an
+ * applied change lasts until the next boundary. A boundary at or before
+ * `settled_at` was settled by a save that left a change by hand in force, so
+ * it does not apply either. A boundary missed during downtime still applies;
+ * an opening never opens an inactive Restaurant, and the state it is already
+ * in writes nothing.
+ */
+export function decideScheduledChange(
+  restaurant: {
+    periods: OpeningHoursPeriod[]
+    is_active: boolean
+    is_open: boolean
+    latest_entry_at: Date | null
+    settled_at: Date | null
+  },
+  now: Date,
+): ApplyDecision {
+  const boundary = latestBoundaryAtOrBefore(restaurant.periods, now)
+  if (!boundary) return { change: "none" }
+  if (
+    [restaurant.latest_entry_at, restaurant.settled_at].some(
+      (at) => at && at.getTime() >= boundary.at.getTime(),
+    )
+  )
+    return { change: "none" }
+  const opens = boundary.kind === "open"
+  if (opens && !restaurant.is_active) return { change: "none" }
+  if (restaurant.is_open === opens) return { change: "none" }
+  return { change: boundary.kind, boundary_at: boundary.at }
+}
+
+/**
+ * Whether a change by hand holds the Restaurant at `now` under the hours it
+ * has before a save (spec decision 3): its latest History entry of opening or
+ * participation was made by a person and no boundary has passed since, nor
+ * since a save that left it in force. Without hours there is no boundary for
+ * it to last until, so nothing holds it and newly saved hours apply.
+ */
+export function changeByHandInForce(
+  restaurant: {
+    periods: OpeningHoursPeriod[]
+    latest_entry: { occurred_at: Date; by_opening_hours: boolean } | null
+    settled_at: Date | null
+  },
+  now: Date,
+): boolean {
+  const { latest_entry } = restaurant
+  if (!latest_entry || latest_entry.by_opening_hours) return false
+  const boundary = latestBoundaryAtOrBefore(restaurant.periods, now)
+  if (!boundary) return false
+  return [latest_entry.occurred_at, restaurant.settled_at].some(
+    (at) => at && at.getTime() >= boundary.at.getTime(),
+  )
+}
+
 /** The next boundary after `now` where the scheduled state changes; nothing without opening hours. */
 export function nextChangeAfter(
   periods: OpeningHoursPeriod[],
