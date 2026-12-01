@@ -98,6 +98,10 @@ function pendingQuery({ signing = true } = {}) {
       listFoodLabels: async () => [],
     },
     [ContainerRegistrationKeys.LOGGER]: { log: () => undefined },
+    // Opening hours (#274) are off by default, as in production.
+    [ContainerRegistrationKeys.FEATURE_FLAG_ROUTER]: {
+      isFeatureEnabled: () => false,
+    },
   }
   const container = {
     resolve: (key: string) => services[key],

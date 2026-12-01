@@ -2,6 +2,7 @@ import {
   CUISINE_NAMES,
   CUSTOMER_HOME_TEXT,
   formatText,
+  nextOpeningText,
   orderCuisines,
   type Locale,
 } from "@dtc/i18n"
@@ -55,11 +56,15 @@ export default function RestaurantCard({
 }) {
   const text = CUSTOMER_HOME_TEXT[locale]
   const orderable = restaurant.is_open && restaurant.receiving_new_orders
+  // A closed Restaurant with opening hours says when it opens (#274).
+  const closedNote = restaurant.next_opening_at
+    ? nextOpeningText(locale, restaurant.next_opening_at, new Date())
+    : text.closed_note
   const status = orderable
     ? null
     : restaurant.is_open
       ? { label: text.not_receiving, note: text.not_receiving_note }
-      : { label: text.closed, note: text.closed_note }
+      : { label: text.closed, note: closedNote }
   const coverage = coverageText(restaurant, location, text)
   const cuisines = orderCuisines(restaurant.cuisines).map(
     (code) => CUISINE_NAMES[locale][code],
@@ -136,7 +141,10 @@ export default function RestaurantCard({
             </p>
           )}
           {status && (
-            <p className="text-base leading-6 text-mtogo-text-secondary">
+            <p
+              className="text-base leading-6 text-mtogo-text-secondary"
+              data-testid="restaurant-card-status-note"
+            >
               {status.note}
             </p>
           )}

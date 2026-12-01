@@ -10,7 +10,7 @@ import {
 } from "@lib/util/location-choices"
 import type { LocationQuery } from "@lib/util/location-query"
 import type { PhotoUrls } from "@lib/util/photo-urls"
-import type { PublicFoodRating } from "@dtc/i18n"
+import type { CustomerOpeningPeriod, PublicFoodRating } from "@dtc/i18n"
 
 export type PublicRestaurant = {
   id: string
@@ -28,6 +28,10 @@ export type PublicRestaurant = {
     served_postal_codes: number
     location_postal_codes: number
   }
+  /** The week's opening hours (#274); absent without hours or before release. */
+  opening_hours?: CustomerOpeningPeriod[]
+  /** When a closed Restaurant opens next, by its hours; absent otherwise. */
+  next_opening_at?: string
 }
 
 export type SelectedLocation = {

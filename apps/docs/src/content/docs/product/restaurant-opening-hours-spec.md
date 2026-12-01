@@ -100,6 +100,25 @@ value and scheduled History entries come with automatic opening and closing
 warning describes #275's behaviour, so the flag stays off until #275 is
 delivered.
 
+## Delivery of Customer hours (#274)
+
+With the flag on, the store browse and menu reads return a Restaurant's
+`opening_hours` and, while it is active and closed, `next_opening_at`. The
+card's closed note becomes "Åbner kl. 11:00" / "Opens at 11:00" (with the
+weekday when not today), the menu header shows today's periods, and a "Se
+åbningstider" / "See opening hours" disclosure shows the week. The closed
+banner on the menu adds the same opening line. The pure time rules (boundaries,
+daylight saving, scheduled state, next opening and next change) are in
+`src/workflows/opening-hours/schedule.ts`; the latest boundary and the apply
+decision come with automatic opening (#275). The hours do not yet open or
+close a Restaurant, so the flag stays off on staging until #275 is delivered.
+
+Menu read time, measured on the development database with 40 interleaved
+reads each of a Restaurant with two periods every day: flag off median
+14.7 ms, p95 32.4 ms; flag on median 17.6 ms, p95 32.9 ms. The hours come in
+the same Restaurant read, nothing per dish, and with the flag off the read is
+unchanged.
+
 ## Implementation Decisions
 
 ### 1. Ownership and reuse

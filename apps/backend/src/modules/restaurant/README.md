@@ -861,3 +861,13 @@ With the flag on, the Admin Restaurant detail returns the week as
 past-midnight periods under the day they start (#276). History labels the
 `opening_hours` actor "Opening hours"; that actor type and its scheduled
 entries arrive with automatic opening and closing (#275).
+
+The time rules live in `src/workflows/opening-hours/schedule.ts`, pure and
+with `now` as an argument (#274): each period's opening and closing instants
+on the Copenhagen clock (`copenhagenLocalInstant`: a time in the skipped
+spring hour happens at 03:00, one in the repeated autumn hour at its first
+occurrence), the scheduled state (opening inclusive, closing exclusive), the
+next opening and the next change, where back-to-back periods across midnight
+count as one opening. With the flag on, the store browse and menu reads add a
+Restaurant's `opening_hours` and, while it is active and closed, its
+`next_opening_at`, from the record they already load.

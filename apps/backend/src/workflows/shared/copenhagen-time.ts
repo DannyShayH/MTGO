@@ -5,17 +5,21 @@ const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/
 /** Whether a value is a real `YYYY-MM` calendar month. */
 export const isCalendarMonth = (value: string) => MONTH_PATTERN.test(value)
 
+// Built once: creating a formatter costs far more than using one, and the
+// opening-hours rules call this many times per read (#274).
+const COPENHAGEN_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: FINANCE_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+})
+
 export const copenhagenParts = (instant: Date) => {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: FINANCE_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(instant)
+  const parts = COPENHAGEN_FORMAT.formatToParts(instant)
   const part = (type: string) =>
     Number(parts.find((entry) => entry.type === type)?.value)
   return {

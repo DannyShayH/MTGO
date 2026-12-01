@@ -1,10 +1,16 @@
 import {
   CUISINE_NAMES,
   CUSTOMER_MENU_TEXT,
+  CUSTOMER_OPENING_HOURS_TEXT,
   RESTAURANT_FACTS_TEXT,
+  nextOpeningText,
+  openingHoursWeek,
   orderCuisines,
+  todaysHoursText,
+  type CustomerOpeningPeriod,
   type Locale,
 } from "@dtc/i18n"
+import { ChevronRightMini } from "@medusajs/icons"
 import type { RestaurantMenu } from "@lib/data/restaurant-menu"
 import { FactsLine } from "@modules/common/components/facts-line"
 import { FoodRatingFact } from "@modules/common/components/food-rating-fact"
@@ -51,6 +57,66 @@ function StatusBadge({
     >
       {label}
     </span>
+  )
+}
+
+/**
+ * Today's opening hours, and the whole week behind "See opening hours"
+ * (#274). A native disclosure: keyboard and screen readers get it for free,
+ * and the header stays one line until the Customer asks for the week.
+ */
+function OpeningHours({
+  periods,
+  locale,
+  now,
+}: {
+  periods: CustomerOpeningPeriod[]
+  locale: Locale
+  now: Date
+}) {
+  const text = CUSTOMER_OPENING_HOURS_TEXT[locale]
+  return (
+    <div
+      className="flex min-w-0 flex-col gap-1"
+      data-testid="restaurant-opening-hours"
+    >
+      <p
+        className="text-base leading-6 text-mtogo-text-primary"
+        data-testid="restaurant-opening-hours-today"
+      >
+        {todaysHoursText(locale, periods, now)}
+      </p>
+      <details className="group text-base">
+        <summary className="inline-flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-md py-2 pr-1 font-medium text-mtogo-text-link underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mtogo-focus-ring [&::-webkit-details-marker]:hidden">
+          <ChevronRightMini
+            aria-hidden="true"
+            className="shrink-0 transition-transform duration-150 ease-out group-open:rotate-90 motion-reduce:transition-none"
+          />
+          {text.see_week}
+        </summary>
+        <dl
+          className="mt-1 grid max-w-sm grid-cols-[auto_1fr] gap-x-6 gap-y-1 rounded-card border border-mtogo-border-subtle bg-mtogo-surface-card px-4 py-3 leading-6"
+          aria-label={text.week_title}
+          data-testid="restaurant-opening-hours-week"
+        >
+          {openingHoursWeek(locale, periods, now).map(
+            ({ day, hours, isToday }) => (
+              <div
+                key={day}
+                className={`col-span-2 grid grid-cols-subgrid ${
+                  isToday
+                    ? "font-semibold text-mtogo-text-primary"
+                    : "text-mtogo-text-secondary"
+                }`}
+              >
+                <dt>{day}</dt>
+                <dd className="tabular-nums">{hours}</dd>
+              </div>
+            ),
+          )}
+        </dl>
+      </details>
+    </div>
   )
 }
 
@@ -120,6 +186,7 @@ export default function MenuTemplate({
 }) {
   const text = CUSTOMER_MENU_TEXT[locale]
   const { restaurant, categories } = menu
+  const now = new Date()
   return (
     <div className="bg-mtogo-surface-page" lang={locale}>
       <div className={page} data-testid="restaurant-menu">
@@ -160,6 +227,13 @@ export default function MenuTemplate({
               {text.price_note}
             </p>
           </div>
+          {restaurant.opening_hours && (
+            <OpeningHours
+              periods={restaurant.opening_hours}
+              locale={locale}
+              now={now}
+            />
+          )}
           {!restaurant.receiving_new_orders && (
             <p
               className="max-w-[60ch] rounded-card bg-mtogo-status-warning-surface px-4 py-3 text-base leading-6 text-mtogo-status-warning-text"
@@ -167,6 +241,12 @@ export default function MenuTemplate({
               data-testid="restaurant-not-receiving"
             >
               {restaurant.is_open ? text.not_receiving_note : text.closed_note}
+              {!restaurant.is_open && restaurant.next_opening_at && (
+                <>
+                  {" "}
+                  {nextOpeningText(locale, restaurant.next_opening_at, now)}.
+                </>
+              )}
             </p>
           )}
         </header>

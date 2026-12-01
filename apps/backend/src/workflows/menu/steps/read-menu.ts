@@ -18,6 +18,11 @@ import { loadFoodInformationTranslator } from "../food-information"
 import { readPublicFoodRatings } from "../../feedback/public-food-rating"
 import { publicDescription } from "../../restaurants/description"
 import {
+  customerOpeningHours,
+  isOpeningHoursReleased,
+} from "../../opening-hours/present-hours"
+import type { OpeningHoursPeriod } from "../../../modules/restaurant/opening-hours"
+import {
   MENU_CURRENCY,
   MenuCategoryRecord,
   MenuProductRecord,
@@ -35,6 +40,7 @@ type RestaurantMenuRecord = {
   is_active: boolean
   is_open: boolean
   delivery_area_postal_codes?: { postal_code: string }[]
+  opening_hours_periods?: OpeningHoursPeriod[]
   menu_categories?: MenuCategoryRecord[]
 }
 
@@ -54,6 +60,7 @@ type MenuDishProductRecord = MenuProductRecord & {
 async function readRestaurantRecord(
   container: MedusaContainer,
   restaurant_id: string,
+  isOpeningHoursShown = false,
 ): Promise<RestaurantMenuRecord | null> {
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
@@ -68,6 +75,13 @@ async function readRestaurantRecord(
       "is_active",
       "is_open",
       "delivery_area_postal_codes.postal_code",
+      ...(isOpeningHoursShown
+        ? [
+            "opening_hours_periods.weekday",
+            "opening_hours_periods.opens_at",
+            "opening_hours_periods.closes_at",
+          ]
+        : []),
       "menu_categories.*",
     ],
     filters: { id: restaurant_id },
@@ -257,10 +271,12 @@ export async function readCustomerMenu(
   restaurant_id: string,
 ) {
   const timing = startMenuReadTiming()
+  // The hours come with the Restaurant record, only once released (#274).
+  const isOpeningHoursShown = isOpeningHoursReleased(container)
   const [restaurant, products, [attachments, cover], foodRatings] =
     await Promise.all([
       timing.time("restaurant", () =>
-        readRestaurantRecord(container, restaurant_id),
+        readRestaurantRecord(container, restaurant_id, isOpeningHoursShown),
       ),
       timing.time("dish_prices", () =>
         readCustomerMenuProducts(container, restaurant_id),
@@ -318,6 +334,9 @@ export async function readCustomerMenu(
           restaurant.delivery_area_postal_codes ?? []
         ).map(({ postal_code }) => postal_code),
       }),
+      ...(isOpeningHoursShown
+        ? customerOpeningHours(restaurant, new Date())
+        : {}),
     },
     categories: menu.map((category) => ({
       ...category,

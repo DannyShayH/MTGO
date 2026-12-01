@@ -119,3 +119,11 @@ with two decimals in the reader's language, formatted from the decimal string
 
 `OPENING_HOURS_TEXT[locale]` supplies the partner weekly-hours editor and its
 field-level validation and stale-save messages (#273).
+
+`CUSTOMER_OPENING_HOURS_TEXT[locale]` supplies the Customer's opening hours
+(#274). `nextOpeningText(locale, at, now)` gives a closed Restaurant's card
+line: "Åbner kl. 11:00" / "Opens at 11:00" later today, otherwise with the
+weekday ("Åbner onsdag kl. 11:00"). `todaysHoursText` gives the menu header's
+line for today, and `openingHoursWeek` the seven days from Monday for "Se
+åbningstider" / "See opening hours", with past-midnight periods under the day
+they start. All read the Copenhagen clock, whatever the server's time zone.

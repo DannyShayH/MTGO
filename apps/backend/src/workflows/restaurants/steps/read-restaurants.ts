@@ -1,4 +1,3 @@
-import type { IFlagRouter } from "@medusajs/framework/feature-flags"
 import { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk"
@@ -6,7 +5,6 @@ import PostalCodeModuleService from "../../../modules/postal-code/service"
 import { POSTAL_CODE_MODULE } from "../../../modules/postal-code"
 import RestaurantModuleService from "../../../modules/restaurant/service"
 import { RESTAURANT_MODULE } from "../../../modules/restaurant"
-import OpeningHoursFeatureFlag from "../../../feature-flags/opening-hours"
 import { signedPhotoUrl } from "../../photos/signed-url"
 import {
   ACTIVATION_REQUIREMENT_CODES,
@@ -19,23 +17,14 @@ import { RestaurantDetails, AddressWarning } from "../types"
 import { restaurantNotFound } from "./restaurant-exists"
 import { activationFactsOf, countPublishedDishes } from "./activation-facts"
 import { presentRestaurantStaff } from "../../restaurant-staff/staff-invitation"
+import {
+  isOpeningHoursReleased,
+  presentOpeningHoursWeek,
+} from "../../opening-hours/present-hours"
 
 type RestaurantRecord = Awaited<
   ReturnType<RestaurantModuleService["listRestaurants"]>
 >[number]
-
-/** The week in weekday and opening order; a past-midnight period stays under the weekday it starts. */
-function presentOpeningHours(
-  periods: { weekday: number; opens_at: number; closes_at: number }[],
-) {
-  return periods
-    .map(({ weekday, opens_at, closes_at }) => ({
-      weekday,
-      opens_at,
-      closes_at,
-    }))
-    .sort((a, b) => a.weekday - b.weekday || a.opens_at - b.opens_at)
-}
 
 /** The summary every response shares: registration fields, delivery area and Receiving new Orders. */
 function presentRestaurant({
@@ -122,9 +111,7 @@ export const retrieveRestaurantDetailStep = createStep(
     const service =
       container.resolve<RestaurantModuleService>(RESTAURANT_MODULE)
     // Operators see opening hours only once the Feature is released (#276).
-    const isOpeningHoursReleased = container
-      .resolve<IFlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
-      .isFeatureEnabled(OpeningHoursFeatureFlag.key)
+    const isOpeningHoursShown = isOpeningHoursReleased(container)
     const [record] = await service.listRestaurants(
       { id: input.id },
       {
@@ -133,7 +120,7 @@ export const retrieveRestaurantDetailStep = createStep(
           "commercial_terms_agreements",
           "staff",
           "staff.invitation",
-          ...(isOpeningHoursReleased ? ["opening_hours_periods"] : []),
+          ...(isOpeningHoursShown ? ["opening_hours_periods"] : []),
         ],
       },
     )
@@ -157,8 +144,8 @@ export const retrieveRestaurantDetailStep = createStep(
           email: operatorEmails.get(agreement.recorded_by) ?? null,
         }
       : null
-    const opening_hours = isOpeningHoursReleased
-      ? presentOpeningHours(record.opening_hours_periods ?? [])
+    const opening_hours = isOpeningHoursShown
+      ? presentOpeningHoursWeek(record.opening_hours_periods ?? [])
       : undefined
     const staff = presentRestaurantStaff(
       await service.getPartnerUrl(),

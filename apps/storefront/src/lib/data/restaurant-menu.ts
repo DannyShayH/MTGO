@@ -3,7 +3,7 @@ import { cache } from "react"
 import { FetchError } from "@medusajs/js-sdk"
 import { sdk } from "@lib/config"
 import { logUpstreamFailure } from "@lib/logger"
-import type { PublicFoodRating } from "@dtc/i18n"
+import type { CustomerOpeningPeriod, PublicFoodRating } from "@dtc/i18n"
 import type { PhotoUrls } from "@lib/util/photo-urls"
 
 type Bilingual = { da: string; en: string }
@@ -68,6 +68,10 @@ export type RestaurantMenu = {
     is_open: boolean
     receiving_new_orders: boolean
     reason: string | null
+    /** The week's opening hours (#274); absent without hours or before release. */
+    opening_hours?: CustomerOpeningPeriod[]
+    /** When a closed Restaurant opens next, by its hours; absent otherwise. */
+    next_opening_at?: string
   }
   categories: MenuCategory[]
 }

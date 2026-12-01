@@ -8,6 +8,10 @@ import { publicPhotoUrls } from "../../photos/public-photo"
 import { matchDeliveryArea } from "../delivery-area-match"
 import { evaluateNewOrderEligibility } from "../eligibility"
 import { readPublicFoodRatings } from "../../feedback/public-food-rating"
+import {
+  customerOpeningHours,
+  isOpeningHoursReleased,
+} from "../../opening-hours/present-hours"
 
 export type BrowseRestaurantsInput = { postal_code?: string; town?: string }
 
@@ -81,6 +85,9 @@ export const resolveBrowsingLocationStep = createStep(
 export const readPublicRestaurantsStep = createStep(
   "read-public-restaurants",
   async (input: { location: BrowsingLocation | null }, { container }) => {
+    // Opening hours come with the same read, only once released (#274).
+    const isOpeningHoursShown = isOpeningHoursReleased(container)
+    const now = new Date()
     const records = await container
       .resolve<RestaurantModuleService>(RESTAURANT_MODULE)
       .listRestaurants(
@@ -88,7 +95,10 @@ export const readPublicRestaurantsStep = createStep(
         {
           take: null,
           order: { name: "ASC", id: "ASC" },
-          relations: ["delivery_area_postal_codes"],
+          relations: [
+            "delivery_area_postal_codes",
+            ...(isOpeningHoursShown ? ["opening_hours_periods"] : []),
+          ],
         },
       )
     // Covers and food ratings (#284, one grouped query) are read together.
@@ -114,6 +124,7 @@ export const readPublicRestaurantsStep = createStep(
       delivery_area_postal_codes: (
         restaurant.delivery_area_postal_codes ?? []
       ).map(({ postal_code }) => postal_code),
+      ...(isOpeningHoursShown ? customerOpeningHours(restaurant, now) : {}),
     }))
     const matched = input.location
       ? matchDeliveryArea(active, input.location.postal_codes)
