@@ -28,4 +28,4 @@ export const basketVariantIds = (
         variant_id ? [variant_id] : [],
       ),
     ),
-  ).sort()
+  ).sort((a, b) => a.localeCompare(b, "en"))
