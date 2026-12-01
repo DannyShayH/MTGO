@@ -39,7 +39,11 @@ the authenticated Restaurant APIs. The Restaurant page also shows the activation
 readiness checklist with the read-only menu status, the delivery area (search
 the postal code register, add or remove a whole town or single codes) and the commercial terms (record or remove the agreement,
 with the commission tiers and service fee read-only). Requirement and error codes
-are turned into English text in `lib/restaurant-api.ts` (ADR-0018). React Query is pinned to the Dashboard version
+are turned into English text in `lib/restaurant-api.ts` (ADR-0018). With the
+`opening_hours` flag on, the page shows the week's opening hours read-only next
+to Open/Closed, History names the `opening_hours` actor "Opening hours", and
+revoking the last staff member of a Restaurant with opening hours warns that the
+hours will still open it (#276). React Query is pinned to the Dashboard version
 (5.64.2). The Admin Vite configuration deduplicates React Query and its core so
 Dashboard and extensions share one provider even with nested npm installations.
 The operator journey in the disposable browser suite guards this integration.

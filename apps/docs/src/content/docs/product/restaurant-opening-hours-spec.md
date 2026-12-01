@@ -86,6 +86,20 @@ Restaurant staff can record a weekly schedule behind the default-off
 Open/Closed state or add a History entry. Automatic opening, the next change,
 Customer display and the Admin view are later slices of this Feature.
 
+## Delivery of the Admin view (#276)
+
+With the flag on, the Admin Restaurant detail shows the week read-only next to
+Open/Closed. For the last authorized staff member of a Restaurant with opening
+hours, the revoke warning is `opening_hours_will_open` instead of
+`last_authorized_staff`: one message that says the hours will still open the
+Restaurant with nobody to accept Orders, and suggests deactivation. Showing both
+messages would first say that nobody can open the Restaurant, then that it
+opens. Admin labels the `opening_hours` History actor "Opening hours". The enum
+value and scheduled History entries come with automatic opening and closing
+(#275), so no test of #276 checks that label yet; it stays open under #276. The
+warning describes #275's behaviour, so the flag stays off until #275 is
+delivered.
+
 ## Implementation Decisions
 
 ### 1. Ownership and reuse

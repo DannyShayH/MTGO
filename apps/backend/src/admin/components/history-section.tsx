@@ -25,6 +25,10 @@ const markerColor: Record<HistoryEntry["kind"], string> = {
   description_changed: "bg-ui-tag-neutral-icon",
 }
 
+/** A scheduled change names no person: its actor is the Restaurant's opening hours (#276). */
+const actorLabel = ({ actor_type, actor_name }: HistoryEntry) =>
+  actor_type === "opening_hours" ? "Opening hours" : actor_name
+
 const HistoryEntries = ({
   history,
   isLoading,
@@ -77,7 +81,7 @@ const HistoryEntries = ({
                   className="text-ui-fg-subtle font-normal"
                 >
                   {" "}
-                  by {entry.actor_name}
+                  by {actorLabel(entry)}
                 </Text>
               </Text>
               <Text

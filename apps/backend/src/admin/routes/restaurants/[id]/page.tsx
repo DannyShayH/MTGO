@@ -18,6 +18,7 @@ import {
 import { StaffSection } from "../../../components/staff-section"
 import { StatementLink } from "../../../components/statement-link"
 import { HistorySection } from "../../../components/history-section"
+import { OpeningHoursSummary } from "../../../components/opening-hours-summary"
 
 const RestaurantPage = () => {
   const { id } = useParams()
@@ -38,18 +39,23 @@ const RestaurantPage = () => {
   return (
     <div className="flex flex-col gap-4">
       <Link to="/restaurants">Back to Restaurants</Link>
-      <Container>
-        <Heading>{restaurant.name}</Heading>
-        <Text>
-          {restaurant.is_active ? "Active" : "Inactive"} ·{" "}
-          {restaurant.is_open ? "Open" : "Closed"}
-        </Text>
-        <Text>
-          Receiving new Orders:{" "}
-          {restaurant.receiving_new_orders
-            ? "Yes"
-            : `No — ${restaurantMessages[restaurant.reason || ""] || "Unavailable"}`}
-        </Text>
+      <Container className="flex flex-col gap-4 md:flex-row md:justify-between">
+        <div>
+          <Heading>{restaurant.name}</Heading>
+          <Text>
+            {restaurant.is_active ? "Active" : "Inactive"} ·{" "}
+            {restaurant.is_open ? "Open" : "Closed"}
+          </Text>
+          <Text>
+            Receiving new Orders:{" "}
+            {restaurant.receiving_new_orders
+              ? "Yes"
+              : `No — ${restaurantMessages[restaurant.reason || ""] || "Unavailable"}`}
+          </Text>
+        </div>
+        {restaurant.opening_hours && (
+          <OpeningHoursSummary periods={restaurant.opening_hours} />
+        )}
       </Container>
       <StatementLink restaurantId={restaurant.id} />
       <Container className="divide-y p-0">

@@ -1,4 +1,5 @@
 import Medusa from "@medusajs/js-sdk"
+import type { OpeningHoursPeriod } from "./opening-hours"
 
 export const sdk = new Medusa({ baseUrl: "/", auth: { type: "session" } })
 export type RestaurantDetails = {
@@ -53,7 +54,7 @@ export type StaffMember = {
   revoked_by: { id: string; email: string | null } | null
   invitation: { expires_at: string; invite_link: string } | null
   /** Only on authorized staff: confirm these before revoking. */
-  revoke_warnings?: "last_authorized_staff"[]
+  revoke_warnings?: ("last_authorized_staff" | "opening_hours_will_open")[]
 }
 export type RestaurantStaffGroups = {
   pending: StaffMember[]
@@ -76,6 +77,8 @@ export type RestaurantDetail = Restaurant & {
   commercial_terms: CommercialTerms
   menu: { published_dish_count: number }
   readiness: Readiness
+  /** Only while the opening_hours flag is on (#276); empty when staff set none. */
+  opening_hours?: OpeningHoursPeriod[]
 }
 export type AddressWarning = {
   code: "same_pickup_address"
@@ -91,7 +94,8 @@ export type HistoryEntry = {
   kind:
     "activated" | "deactivated" | "opened" | "closed" | "description_changed"
   occurred_at: string
-  actor_type: "user" | "restaurant_staff"
+  /** `opening_hours` marks a scheduled opening or closing (#275). */
+  actor_type: "user" | "restaurant_staff" | "opening_hours"
   actor_id: string
   actor_name: string
   reason: string | null
@@ -135,6 +139,8 @@ export const restaurantMessages: Record<string, string> = {
   deactivation_reason_required: "Enter a reason for the deactivation.",
   last_authorized_staff:
     "This is the last authorized staff member. Afterwards nobody can open the Restaurant or accept Orders. Consider deactivating the Restaurant instead.",
+  opening_hours_will_open:
+    "This is the last authorized staff member. Its opening hours will still open the Restaurant automatically, but nobody can accept Orders. Consider deactivating the Restaurant instead.",
 }
 export const termsVersionNames: Record<string, string> = {
   common_mvp_v1: "Common MVP terms v1",

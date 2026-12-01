@@ -57,19 +57,27 @@ export function groupRestaurantStaff<
 }
 
 /** Warnings are not refusals: the operator confirms and may still revoke. */
-export type StaffRevocationWarning = "last_authorized_staff"
+export type StaffRevocationWarning =
+  "last_authorized_staff" | "opening_hours_will_open"
 
 /**
  * Revoking the last authorized staff member leaves nobody who can open the
  * Restaurant or accept Orders, so Admin warns first and suggests deactivation
- * (spec story 25). It is still allowed.
+ * (spec story 25). It is still allowed. A Restaurant with opening hours still
+ * opens by itself, so it gets `opening_hours_will_open` instead, which says so
+ * and also suggests deactivation (#276, story 37).
  */
 export function staffRevocationWarnings({
   authorized_staff_count,
+  has_opening_hours = false,
 }: {
   authorized_staff_count: number
+  has_opening_hours?: boolean
 }): StaffRevocationWarning[] {
-  return authorized_staff_count <= 1 ? ["last_authorized_staff"] : []
+  if (authorized_staff_count > 1) return []
+  return has_opening_hours
+    ? ["opening_hours_will_open"]
+    : ["last_authorized_staff"]
 }
 
 type StaffRecord = {
@@ -97,6 +105,7 @@ export function presentRestaurantStaff(
   partnerUrl: string,
   staff: StaffRecord[],
   operatorEmails: Map<string, string> = new Map(),
+  { has_opening_hours = false }: { has_opening_hours?: boolean } = {},
 ) {
   const grouped = groupRestaurantStaff(
     staff.map(({ invitation, ...member }) => ({
@@ -124,6 +133,7 @@ export function presentRestaurantStaff(
   )
   const revoke_warnings = staffRevocationWarnings({
     authorized_staff_count: grouped.authorized.length,
+    has_opening_hours,
   })
   return {
     ...grouped,

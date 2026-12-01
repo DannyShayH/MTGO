@@ -180,25 +180,40 @@ describe("Warnings before revoking authorized staff", () => {
   it.each([
     {
       authorized_staff_count: 1,
-      reason: "BVA: the last authorized staff member",
+      has_opening_hours: false,
+      reason: "BVA, DT R1: the last authorized staff member, no opening hours",
       expected: ["last_authorized_staff"],
     },
     {
+      authorized_staff_count: 1,
+      has_opening_hours: true,
+      reason: "DT R2: the last authorized staff member, with opening hours",
+      expected: ["opening_hours_will_open"],
+    },
+    {
       authorized_staff_count: 2,
-      reason: "BVA: one other authorized staff member remains",
+      has_opening_hours: false,
+      reason: "BVA, DT R3: one other authorized staff member remains",
+      expected: [],
+    },
+    {
+      authorized_staff_count: 2,
+      has_opening_hours: true,
+      reason: "DT R4: others remain to accept Orders when the hours open it",
       expected: [],
     },
     {
       authorized_staff_count: 5,
+      has_opening_hours: false,
       reason: "EP: several other authorized staff remain",
       expected: [],
     },
   ])(
-    "warns only when nobody would be left to run the Restaurant: $reason",
-    ({ authorized_staff_count, expected }) => {
-      expect(staffRevocationWarnings({ authorized_staff_count })).toEqual(
-        expected,
-      )
+    "warns only when nobody would be left to run the Restaurant, and says when opening hours still open it: $reason",
+    ({ authorized_staff_count, has_opening_hours, expected }) => {
+      expect(
+        staffRevocationWarnings({ authorized_staff_count, has_opening_hours }),
+      ).toEqual(expected)
     },
   )
 })

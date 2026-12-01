@@ -1549,11 +1549,30 @@ their invitation's expiry and link, `authorized`, and `former` (revoked).
 `invitation` is `null` for authorized and former staff. Each authorized staff
 member carries `revoke_warnings`, the warnings Admin confirms before revoking
 them: `["last_authorized_staff"]` when they are the only authorized staff
-member, otherwise `[]`. Former staff have `revoked_at` and `revoked_by`
+member, otherwise `[]`. With the `opening_hours` flag on and opening hours set,
+the only authorized staff member gets `["opening_hours_will_open"]` instead: the
+hours keep opening the Restaurant with nobody to accept Orders, so Admin says
+that and suggests deactivating it (#276). Former staff have `revoked_at` and `revoked_by`
 (`{ "id", "email" }`, with `email` `null` if the operator no longer exists).
 Only authorized staff meet `authorized_staff_missing`. `menu.published_dish_count`
 counts the products linked to the Restaurant with status `published`; sold-out
 dishes count.
+
+With the `opening_hours` flag on, the detail also has `opening_hours`, the
+week staff set in the partner app, read-only for operators (#276):
+
+```json
+"opening_hours": [
+  { "weekday": 2, "opens_at": 660, "closes_at": 840 },
+  { "weekday": 5, "opens_at": 1020, "closes_at": 120 }
+]
+```
+
+`weekday` is ISO (1 Monday to 7 Sunday); `opens_at` and `closes_at` are minutes
+after Copenhagen midnight. A `closes_at` before `opens_at` ends the next day,
+and the period stays under the weekday it starts. Periods are sorted by weekday
+and opening time; `[]` means no opening hours. With the flag off the field is
+absent. Operators have no route to change hours or to open or close.
 
 ### POST /admin/restaurants/{id}
 
@@ -1751,7 +1770,8 @@ effect on their next partner request, even with an unexpired token, and signing
 in again is refused the same way (`403 staff_access_revoked`). The staff member
 moves to `former` with `revoked_at` and `revoked_by`, and no longer counts for
 readiness. Revoking the last authorized staff member is allowed; Admin first
-shows the `last_authorized_staff` warning from the Restaurant detail. The
+shows the `last_authorized_staff` warning, or `opening_hours_will_open` when
+the Restaurant has opening hours, from the Restaurant detail. The
 Restaurant's `is_active` and `is_open` do not change. Revoking staff that is
 already revoked changes nothing and keeps the first revocation. No body.
 

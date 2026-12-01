@@ -137,8 +137,11 @@ MVP.
 
 The pure `staffRevocationWarnings` rule gives `last_authorized_staff` when the
 staff member is the only authorized one, so Admin warns that nobody could open
-the Restaurant or accept Orders and suggests deactivation. It is a warning, not
-a refusal.
+the Restaurant or accept Orders and suggests deactivation. With the
+`opening_hours` flag on and opening hours set, it gives `opening_hours_will_open`
+instead: the hours keep opening the Restaurant with nobody to accept Orders, so
+Admin says that and suggests deactivation (#276). It is a warning, not a
+refusal.
 
 A delivery area holds only postal codes from the Danish register in the
 `postal-code` module; the workflow refuses any other code with
@@ -852,3 +855,9 @@ The partner save takes the Restaurant lock and replaces the full week in one
 transaction while conditionally incrementing `opening_hours_revision`. A
 stale revision is refused. It changes neither `is_open` nor History. The
 `opening_hours` feature flag is off by default; this slice records hours only.
+
+With the flag on, the Admin Restaurant detail returns the week as
+`opening_hours` and Admin shows it read-only next to Open/Closed, with
+past-midnight periods under the day they start (#276). History labels the
+`opening_hours` actor "Opening hours"; that actor type and its scheduled
+entries arrive with automatic opening and closing (#275).
