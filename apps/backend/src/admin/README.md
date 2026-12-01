@@ -732,6 +732,9 @@ Back returns to the earlier month.
 - **Loading**: `components/agent-bonuses-skeleton.tsx` gives the page's
   shape while it loads and a skeleton for the month while another month
   loads; paging, sorting or searching a table needs no read.
+- **No cell tooltips**: the agents table's columns set `truncateTooltip:
+false`, as on Feedback (#290). Names wrap and the figures are short, so
+  DataTable's per-cell truncation tooltip only cost render time.
 
 The `sync-agent-bonus-navigation` job keeps `core:nav:/agent-bonuses` hidden in
 the shared default sidebar while `agent_bonus` is off, the using the shared sidebar workflow. The direct URL then says agent
@@ -758,3 +761,50 @@ overflowed. The page itself never scrolled sideways at 400px or 320px. The
 line. With the flag off, the sidebar hid the entry, the URL said agent
 bonuses are not released and `GET /admin/agent-bonuses` answered `404`. No
 runtime errors came from the page.
+
+## Feedback tables (#290)
+
+On **Feedback** (`routes/feedback/page.tsx`), **Restaurants** and **Delivery
+agents** are `DataTable`s with the same toolbar and state as the Agent bonuses
+agents table (`lib/use-table-state.ts`, shared): Filter, Search and Sort, in
+that order, and 20 rows a page with a row count ("20 of 27 Restaurants").
+
+- **Sort** by Average (default highest first), Ratings, Delivered Orders or
+  Name. Figures sort "Highest first"/"Lowest first", names "A–Z"/"Z–A". A row
+  with **No ratings** has no Average, so it sorts last in both directions:
+  "Lowest first" shows the lowest real Average at the top. Ties break on more
+  Ratings first, then the name, in both directions. Every header click changes
+  the order (`nextSorting`).
+- **Search** by name. **Filters**: Rating ("Has ratings"/"No ratings"),
+  Minimum ratings (1+, 5+, 20+, so one low rating doesn't put a Restaurant at
+  the bottom) and Status (Active/Inactive). A search or filter that matches
+  nothing shows **Clear filters**; a Period with no delivered Orders still
+  says "No delivered Orders in this period."
+- **In the browser**: `GET /admin/feedback/statistics` returns every
+  Restaurant and agent of the Period in one read, so `lib/feedback-table.ts`
+  (`viewSubjects`) sorts, searches, filters and pages them without another
+  request. The page keeps each table's state, so another Period keeps the
+  sort, search and filters and starts on page 1.
+
+Performance (1 December 2026, devcontainer, dev database with 2,220 Feedback,
+27 Restaurants and 37 agents per Period): the statistics read took a median of
+17–22 ms (at most 31 ms) per Period, about 11.5 KB. `viewSubjects` took
+0.02 ms for 41 rows and under 3 ms for 5,000 rows; paging on the server would
+only be needed far beyond that. The cost of a sort is rendering: `DataTable`
+wraps every cell in a truncation `Tooltip` unless the column sets
+`truncateTooltip: false`, and 180 Radix tooltips made a sort take 55–60 ms in
+the production Admin build. With the opt-out on every column (none can
+truncate), a sort takes 20–30 ms from click to paint and a search keystroke
+12–19 ms. `SubjectTable` and the Overall experience chart are memoized, so a
+change in one table does not redraw the other or the chart.
+
+Inspection evidence (1 December 2026, headless Chromium, `medusa develop` and
+a production `medusa build --admin-only`): at 1280px and 1024px, in light and
+dark, neither the page nor the tables scroll sideways, and names stay on one
+line (a 77-character name wraps inside its cell). Every click on the Average
+header changes the order; part of a name narrows only the Restaurants table; a search
+with no match shows **Clear filters**, which restores every row; switching to
+All time keeps the search and returns to page 1 with no read other than the
+Period's. No runtime errors came from the page. The dev data has no inactive
+row with delivered Orders, so the Inactive badge was checked on a rewritten
+response.

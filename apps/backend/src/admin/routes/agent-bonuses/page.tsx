@@ -594,10 +594,14 @@ function AgentsTable({
   const shown = viewAgents(detail.agents, state)
   const isProvisional = detail.month.status === "provisional"
   const amountLabel = isProvisional ? "Estimate" : "Award"
+  // No cell can truncate (names wrap, the rest are short figures), so every
+  // column opts out of DataTable's per-cell tooltip, which made each sort
+  // render 80 Radix tooltips (#290).
   const columns = useMemo(
     () => [
       agentHelper.accessor((row) => row.agent.name ?? row.agent.id, {
         id: "name",
+        truncateTooltip: false,
         header: "Delivery agent",
         enableSorting: true,
         sortAscLabel: "A to Z",
@@ -611,6 +615,7 @@ function AgentsTable({
         ),
       }),
       agentHelper.accessor("delivery_count", {
+        truncateTooltip: false,
         header: "Deliveries",
         align: "right",
         enableSorting: true,
@@ -622,6 +627,7 @@ function AgentsTable({
         ),
       }),
       agentHelper.accessor("points", {
+        truncateTooltip: false,
         header: "Points",
         align: "right",
         enableSorting: true,
@@ -633,6 +639,7 @@ function AgentsTable({
         ),
       }),
       agentHelper.accessor("amount", {
+        truncateTooltip: false,
         header: amountLabel,
         align: "right",
         enableSorting: true,

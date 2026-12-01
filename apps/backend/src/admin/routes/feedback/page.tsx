@@ -2,35 +2,39 @@ import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { Star } from "@medusajs/icons"
 import {
   Alert,
+  Button,
   Container,
+  DataTable,
   Heading,
   Label,
   Select,
   StatusBadge,
-  Table,
   Text,
   clx,
+  createDataTableColumnHelper,
+  createDataTableFilterHelper,
+  useDataTable,
 } from "@medusajs/ui"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { useId, useState } from "react"
+import { memo, useId, useMemo, useState } from "react"
 import { CountBarChart } from "../../components/count-bar-chart"
 import { LoadingStatus } from "../../components/loading-status"
+import {
+  DEFAULT_FEEDBACK_SORTING,
+  viewSubjects,
+  type FeedbackSubject,
+} from "../../lib/feedback-table"
 import { sdk } from "../../lib/restaurant-api"
+import { useTableState, type TableState } from "../../lib/use-table-state"
 
-type Summary = {
-  average: number | null
-  count: number
-  distribution: Record<string, number>
-  delivered_orders: number
-}
-type Subject = Summary & { id: string; name: string; is_active: boolean }
+type Summary = Omit<FeedbackSubject, "id" | "name" | "is_active">
 type PeriodKey = "last_30_days" | "previous_month" | "all_time"
 type Period = { key: PeriodKey; from: string | null; to: string | null }
 type Statistics = {
   period: Period
   experience: Summary
-  restaurants: Subject[]
-  agents: Subject[]
+  restaurants: FeedbackSubject[]
+  agents: FeedbackSubject[]
 }
 
 const PERIODS: { key: PeriodKey; label: string }[] = [
@@ -75,22 +79,159 @@ function Count({ value }: Readonly<{ value: number }>) {
   return <span className={clx(!value && "text-ui-fg-muted")}>{value}</span>
 }
 
-const numeric = "text-right tabular-nums"
+const NUMERIC = "tabular-nums"
+const PAGE_SIZE = 20
 
-function SubjectTable({
+const columnHelper = createDataTableColumnHelper<FeedbackSubject>()
+const filterHelper = createDataTableFilterHelper<FeedbackSubject>()
+const FILTERS = [
+  filterHelper.accessor("average", {
+    type: "radio",
+    label: "Rating",
+    options: [
+      { label: "Has ratings", value: "rated" },
+      { label: "No ratings", value: "unrated" },
+    ],
+  }),
+  filterHelper.accessor("count", {
+    type: "radio",
+    label: "Minimum ratings",
+    options: [1, 5, 20].map((count) => ({
+      label: `${count}+`,
+      value: String(count),
+    })),
+  }),
+  filterHelper.accessor("is_active", {
+    type: "radio",
+    label: "Status",
+    options: [
+      { label: "Active", value: "active" },
+      { label: "Inactive", value: "inactive" },
+    ],
+  }),
+]
+const figureSorting = (label: string) => ({
+  enableSorting: true,
+  sortLabel: label,
+  sortAscLabel: "Lowest first",
+  sortDescLabel: "Highest first",
+})
+/**
+ * Every cell opts out of DataTable's truncation tooltip: none can overflow,
+ * and a Radix tooltip in each of 180 cells made a sort take ~60 ms (#290).
+ */
+const COLUMNS = [
+  columnHelper.accessor("name", {
+    truncateTooltip: false,
+    header: "Name",
+    enableSorting: true,
+    sortLabel: "Name",
+    sortAscLabel: "A–Z",
+    sortDescLabel: "Z–A",
+    cell: ({ row }) => (
+      <span className="flex min-w-56 max-w-80 flex-wrap items-center gap-x-2 gap-y-1 whitespace-normal break-words">
+        {row.original.name}
+        {!row.original.is_active && (
+          <StatusBadge color="grey">Inactive</StatusBadge>
+        )}
+      </span>
+    ),
+  }),
+  columnHelper.accessor("average", {
+    truncateTooltip: false,
+    header: "Average",
+    align: "right",
+    ...figureSorting("Average"),
+    cell: ({ row }) => (
+      <span className={clx(NUMERIC, "font-medium")}>
+        <Average summary={row.original} />
+      </span>
+    ),
+  }),
+  columnHelper.accessor("count", {
+    truncateTooltip: false,
+    header: "Ratings",
+    align: "right",
+    ...figureSorting("Ratings"),
+    cell: ({ row }) => <Count value={row.original.count} />,
+  }),
+  ...STARS.map((n) =>
+    columnHelper.accessor((row) => row.distribution[n] ?? 0, {
+      id: `stars_${n}`,
+      truncateTooltip: false,
+      header: starLabel(n),
+      align: "right",
+      cell: ({ row }) => <Count value={row.original.distribution[n] ?? 0} />,
+    }),
+  ),
+  columnHelper.accessor("delivered_orders", {
+    truncateTooltip: false,
+    header: "Delivered Orders",
+    align: "right",
+    ...figureSorting("Delivered Orders"),
+    cell: ({ row }) => <Count value={row.original.delivered_orders} />,
+  }),
+]
+
+/**
+ * A table re-renders only when its own rows or view change: a sort in one
+ * table leaves the other alone. `useTableState`'s setters are new on each
+ * render but only call state setters, so they are not compared.
+ */
+const isSameTable = (
+  before: Readonly<{ rows: FeedbackSubject[]; state: TableState }>,
+  after: Readonly<{ rows: FeedbackSubject[]; state: TableState }>,
+) =>
+  before.rows === after.rows &&
+  before.state.sorting === after.state.sorting &&
+  before.state.search === after.state.search &&
+  before.state.filtering === after.state.filtering &&
+  before.state.pagination === after.state.pagination
+
+const SubjectTable = memo(function SubjectTable({
   title,
   description,
+  noun,
   rows,
+  state,
 }: Readonly<{
   title: string
   description: string
-  rows: Subject[]
+  /** What a row is, plural, for the search and row count. */
+  noun: string
+  rows: FeedbackSubject[]
+  state: TableState
 }>) {
-  const captionId = useId()
+  const headingId = useId()
+  const { sorting, search, filtering, pagination } = state
+  const shown = useMemo(
+    () => viewSubjects(rows, { sorting, search, filtering, pagination }),
+    [rows, sorting, search, filtering, pagination],
+  )
+  const table = useDataTable({
+    data: shown.rows,
+    columns: COLUMNS,
+    filters: FILTERS,
+    getRowId: (row) => row.id,
+    rowCount: shown.count,
+    search: {
+      state: search,
+      onSearchChange: state.setSearch,
+      // Searching is in the browser: no request to wait for.
+      debounce: 100,
+    },
+    sorting: { state: sorting, onSortingChange: state.setSorting },
+    filtering: { state: filtering, onFilteringChange: state.setFiltering },
+    pagination: { state: pagination, onPaginationChange: state.setPagination },
+  })
+  const clearFilters = () => {
+    state.setSearch("")
+    state.setFiltering({})
+  }
   return (
     <Container className="divide-y p-0">
       <div className="flex flex-col gap-y-1 px-6 py-4">
-        <Heading level="h2" id={captionId}>
+        <Heading level="h2" id={headingId}>
           {title}
         </Heading>
         <Text size="small" leading="compact" className="text-ui-fg-subtle">
@@ -106,70 +247,67 @@ function SubjectTable({
           No delivered Orders in this period.
         </Text>
       ) : (
-        <div className="overflow-x-auto">
-          <Table aria-labelledby={captionId}>
-            <Table.Header>
-              <Table.Row>
-                <Table.HeaderCell scope="col">Name</Table.HeaderCell>
-                <Table.HeaderCell scope="col" className="text-right">
-                  Average
-                </Table.HeaderCell>
-                <Table.HeaderCell scope="col" className="text-right">
-                  Ratings
-                </Table.HeaderCell>
-                {STARS.map((n) => (
-                  <Table.HeaderCell
-                    key={n}
-                    scope="col"
-                    className="text-right whitespace-nowrap"
-                  >
-                    {starLabel(n)}
-                  </Table.HeaderCell>
-                ))}
-                <Table.HeaderCell
-                  scope="col"
-                  className="text-right whitespace-nowrap"
-                >
-                  Delivered Orders
-                </Table.HeaderCell>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {rows.map((row) => (
-                <Table.Row key={row.id}>
-                  <Table.HeaderCell scope="row" className="font-normal">
-                    <span className="flex items-center gap-x-2 whitespace-nowrap">
-                      {row.name}
-                      {!row.is_active && (
-                        <StatusBadge color="grey">Inactive</StatusBadge>
-                      )}
-                    </span>
-                  </Table.HeaderCell>
-                  <Table.Cell className={clx(numeric, "font-medium")}>
-                    <Average summary={row} />
-                  </Table.Cell>
-                  <Table.Cell className={numeric}>
-                    <Count value={row.count} />
-                  </Table.Cell>
-                  {STARS.map((n) => (
-                    <Table.Cell key={n} className={numeric}>
-                      <Count value={row.distribution[n] ?? 0} />
-                    </Table.Cell>
-                  ))}
-                  <Table.Cell className={numeric}>
-                    <Count value={row.delivered_orders} />
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table>
-        </div>
+        <section aria-labelledby={headingId} className="overflow-x-auto">
+          <DataTable instance={table}>
+            <DataTable.Toolbar className="flex flex-wrap gap-2">
+              <DataTable.FilterMenu tooltip="Filter" />
+              <DataTable.Search placeholder={`Search ${noun}`} />
+              <DataTable.SortingMenu tooltip="Sort" />
+            </DataTable.Toolbar>
+            <DataTable.Table
+              emptyState={{
+                filtered: {
+                  custom: (
+                    <div className="flex flex-col items-center gap-y-3 py-6">
+                      <div className="flex flex-col items-center gap-y-1">
+                        <Text size="small" leading="compact" weight="plus">
+                          No {noun} match
+                        </Text>
+                        <Text
+                          size="small"
+                          leading="compact"
+                          className="text-ui-fg-subtle"
+                        >
+                          Try another name, or clear the search and filters.
+                        </Text>
+                      </div>
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        onClick={clearFilters}
+                      >
+                        Clear filters
+                      </Button>
+                    </div>
+                  ),
+                },
+              }}
+            />
+            <DataTable.Pagination
+              // Replaces Medusa UI's whole default, so every word is given.
+              translations={{
+                of: "of",
+                results: noun,
+                pages: "pages",
+                prev: "Prev",
+                next: "Next",
+              }}
+            />
+          </DataTable>
+        </section>
       )}
     </Container>
   )
-}
+}, isSameTable)
 
-function Experience({
+/** Each table's sort, search and filters, kept across Periods (#290). */
+type TableStates = { restaurants: TableState; agents: TableState }
+
+/**
+ * Memoized: a table's sort, search or filter re-renders the page, and the
+ * chart's props never change with it, so it is not redrawn (#290).
+ */
+const Experience = memo(function Experience({
   experience,
   period,
 }: Readonly<{ experience: Summary; period: string }>) {
@@ -211,9 +349,12 @@ function Experience({
       />
     </Container>
   )
-}
+})
 
-function StatisticsBody({ statistics }: Readonly<{ statistics: Statistics }>) {
+function StatisticsBody({
+  statistics,
+  tables,
+}: Readonly<{ statistics: Statistics; tables: TableStates }>) {
   const { experience, restaurants, agents } = statistics
   const period = describePeriod(statistics.period)
   return (
@@ -222,12 +363,16 @@ function StatisticsBody({ statistics }: Readonly<{ statistics: Statistics }>) {
       <SubjectTable
         title="Restaurants"
         description="Food rating per Restaurant"
+        noun="Restaurants"
         rows={restaurants}
+        state={tables.restaurants}
       />
       <SubjectTable
         title="Delivery agents"
         description="Agent rating per Delivery agent"
+        noun="agents"
         rows={agents}
+        state={tables.agents}
       />
     </>
   )
@@ -236,6 +381,12 @@ function StatisticsBody({ statistics }: Readonly<{ statistics: Statistics }>) {
 const FeedbackPage = () => {
   const periodLabelId = useId()
   const [period, setPeriod] = useState<PeriodKey>("last_30_days")
+  // Kept here, not in the tables, so a Period that is still loading or fails
+  // keeps them; another Period starts each table on page 1.
+  const tables = {
+    restaurants: useTableState(DEFAULT_FEEDBACK_SORTING, PAGE_SIZE, period),
+    agents: useTableState(DEFAULT_FEEDBACK_SORTING, PAGE_SIZE, period),
+  }
   const statistics = useQuery({
     queryKey: ["feedback-statistics", period],
     queryFn: () =>
@@ -259,7 +410,7 @@ const FeedbackPage = () => {
           isSwitching && "opacity-60",
         )}
       >
-        <StatisticsBody statistics={statistics.data} />
+        <StatisticsBody statistics={statistics.data} tables={tables} />
       </div>
     )
   else if (!statistics.isLoading)
