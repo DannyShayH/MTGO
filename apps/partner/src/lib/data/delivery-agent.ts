@@ -972,43 +972,59 @@ export type AgentBonusDelivery = {
   amount: string | null
 }
 
+/** A month not yet finalized: the agent's own estimate, calculated when read. */
+export type AgentBonusProvisionalMonth = {
+  month: string
+  calculated_at: string
+  status: "provisional"
+  /** Whether this month's funding so far gives a Bonus pool (#237). */
+  pool: "funded" | "none"
+  /** The agent's own share so far, or null without pool or points. */
+  estimate: { amount: string; delivery_count: number } | null
+  deliveries: AgentBonusDelivery[]
+}
+
+/** A finalized month with the agent's stored award (#240). */
+export type AgentBonusFinalizedMonth = {
+  month: string
+  status: "finalized"
+  finalized_at: string
+  pool: "funded" | "none"
+  /** Rounded down to DKK 0.01; DKK 0.00 still shows its points. */
+  award: { amount: string; points: string; delivery_count: number }
+  deliveries: AgentBonusDelivery[]
+}
+
+/** What `GET /partner/delivery-agent/bonus` answers. */
+export type AgentBonus = AgentBonusProvisionalMonth & {
+  /** Earlier months not finalized yet, newest first: last month until its 8th (#289). */
+  earlier_provisional: AgentBonusProvisionalMonth[]
+  /** The agent's finalized months with an award, newest first (#240). */
+  finalized: AgentBonusFinalizedMonth[]
+  /** Final awards earned this Copenhagen calendar year. */
+  final_total: { year: number; amount: string }
+}
+
 /**
- * The current provisional month's Bonus points, the finalized months and
- * this year's final awards, or null when the backend flag is off.
+ * The current provisional month's Bonus points, the earlier months not yet
+ * finalized, the finalized months and this year's final awards, or null when
+ * the backend flag is off.
  */
 export async function getAgentBonus() {
   const bearer = (await cookies()).get(PARTNER_TOKEN_COOKIE)?.value
   if (!bearer) redirect("/delivery-sign-in")
   const correlationId = requestId((await headers()).get("x-request-id"))
   try {
-    return await createPartnerSdk().client.fetch<{
-      month: string
-      calculated_at: string
-      status: "provisional"
-      /** Whether this month's funding so far gives a Bonus pool (#237). */
-      pool: "funded" | "none"
-      /** The agent's own share so far, or null without pool or points. */
-      estimate: { amount: string; delivery_count: number } | null
-      deliveries: AgentBonusDelivery[]
-      /** The agent's finalized months with an award, newest first (#240). */
-      finalized: {
-        month: string
-        status: "finalized"
-        finalized_at: string
-        pool: "funded" | "none"
-        /** Rounded down to DKK 0.01; DKK 0.00 still shows its points. */
-        award: { amount: string; points: string; delivery_count: number }
-        deliveries: AgentBonusDelivery[]
-      }[]
-      /** Final awards earned this Copenhagen calendar year. */
-      final_total: { year: number; amount: string }
-    }>("/partner/delivery-agent/bonus", {
-      headers: {
-        authorization: `Bearer ${bearer}`,
-        "x-request-id": correlationId,
+    return await createPartnerSdk().client.fetch<AgentBonus>(
+      "/partner/delivery-agent/bonus",
+      {
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          "x-request-id": correlationId,
+        },
+        cache: "no-store",
       },
-      cache: "no-store",
-    })
+    )
   } catch (error) {
     if (error instanceof FetchError && error.status === 404) return null
     if (error instanceof FetchError && error.status === 403)

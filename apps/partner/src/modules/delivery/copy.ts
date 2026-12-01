@@ -9,6 +9,10 @@ export type DeliveryCopy = {
 export const PRESSABLE =
   "transition-transform duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
 
+/** The focus ring of every link and button on the Delivery agent screens. */
+export const FOCUS =
+  "focus-visible:ring-mtogo-focus-ring focus-visible:outline-none focus-visible:ring-2"
+
 /** The one card surface of the workspace. */
 export const CARD =
   "rounded-card bg-mtogo-surface-card shadow-elevation-card-rest min-w-0"

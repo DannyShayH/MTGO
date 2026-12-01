@@ -5,16 +5,13 @@ import {
 import { listAdminAgentBonusesWorkflow } from "../../../workflows/agent-bonus/admin-read"
 import type { GetAdminAgentBonusesQuery } from "./validators"
 
-/** Every Bonus month, newest first, with its funding evidence (#241). Read-only. */
+/** Every Bonus month, newest first unless sorted, with its funding evidence (#241, #289). Read-only. */
 export async function GET(
   req: AuthenticatedMedusaRequest<unknown, GetAdminAgentBonusesQuery>,
   res: MedusaResponse,
 ) {
   const { result } = await listAdminAgentBonusesWorkflow(req.scope).run({
-    input: {
-      limit: req.validatedQuery.limit,
-      offset: req.validatedQuery.offset,
-    },
+    input: req.validatedQuery,
   })
   res.json(result)
 }

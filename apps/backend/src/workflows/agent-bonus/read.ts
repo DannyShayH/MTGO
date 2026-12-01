@@ -21,6 +21,7 @@ import {
   sumPoints,
   type BonusCalculation,
 } from "./calculation"
+import { provisionalMonths } from "./admin-read"
 import {
   DELIVERY_FIELDS,
   readProvisionalBonusMonthFacts,
@@ -205,35 +206,57 @@ async function explainUnstoredMonths(
   }))
 }
 
-const readAgentBonusStep = createStep(
-  "read-agent-bonus",
-  async (input: { agent_id: string }, { container }) => {
-    await requireAuthorizedDeliveryAgent(container, input.agent_id)
-    const now = new Date()
-    const month = copenhagenMonthOf(now)
-    // Every agent's delivered work this month: the estimate shares the pool
-    // by all points so far, but only the caller's own figures leave here.
-    // Once last month is finalized, its Carried loss and the facts recorded
-    // since its cut-off count here. Until its 8th they still count there.
-    const {
-      deliveries: scoredDeliveries,
-      funding: { pool },
-    } = await readProvisionalBonusMonthFacts(container, month)
-    const sumDeliveryPoints = (rows: typeof scoredDeliveries) =>
-      sumPoints(rows.flatMap(({ calculation }) => calculation?.points ?? []))
-    const allPoints = sumDeliveryPoints(scoredDeliveries)
-    const agentDeliveries = scoredDeliveries.filter(
-      ({ delivery }) => delivery.assigned_agent_id === input.agent_id,
-    )
-    const agentDeliveriesWithPoints = agentDeliveries.filter(
-      ({ calculation }) => calculation,
-    )
-    const estimate = calculateBonusAmount(
-      pool,
-      allPoints,
-      sumDeliveryPoints(agentDeliveriesWithPoints),
-    )
-    const rows = agentDeliveries.map(({ delivery, calculation }) =>
+/**
+ * The months before the current one not yet finalized that the page shows
+ * (#289): normally last month from the 1st until it is finalized on the 8th,
+ * and a second one only after a missed run.
+ */
+const EARLIER_PROVISIONAL_MONTHS_SHOWN = 2
+
+/**
+ * The agent's own points and estimate for a month not yet finalized,
+ * calculated when read and never stored. Every agent's delivered work that
+ * month shares the pool by all points so far, but only the caller's own
+ * figures leave here. Once the month before it is finalized, that month's
+ * Carried loss and the facts recorded since its cut-off count here.
+ */
+async function readProvisionalAgentMonth(
+  container: MedusaContainer,
+  month: string,
+  agentId: string,
+  now: Date,
+) {
+  const {
+    deliveries: scoredDeliveries,
+    funding: { pool },
+  } = await readProvisionalBonusMonthFacts(container, month)
+  const sumDeliveryPoints = (rows: typeof scoredDeliveries) =>
+    sumPoints(rows.flatMap(({ calculation }) => calculation?.points ?? []))
+  const allPoints = sumDeliveryPoints(scoredDeliveries)
+  const agentDeliveries = scoredDeliveries.filter(
+    ({ delivery }) => delivery.assigned_agent_id === agentId,
+  )
+  const agentDeliveriesWithPoints = agentDeliveries.filter(
+    ({ calculation }) => calculation,
+  )
+  const estimate = calculateBonusAmount(
+    pool,
+    allPoints,
+    sumDeliveryPoints(agentDeliveriesWithPoints),
+  )
+  return {
+    month,
+    calculated_at: now.toISOString(),
+    status: "provisional" as const,
+    pool: pool === null ? ("none" as const) : ("funded" as const),
+    estimate:
+      estimate === null
+        ? null
+        : {
+            amount: estimate,
+            delivery_count: agentDeliveriesWithPoints.length,
+          },
+    deliveries: agentDeliveries.map(({ delivery, calculation }) =>
       deliveryRow(
         delivery,
         calculation,
@@ -242,26 +265,35 @@ const readAgentBonusStep = createStep(
           ? calculateBonusAmount(pool, allPoints, calculation.points)
           : null,
       ),
-    )
+    ),
+  }
+}
+
+const readAgentBonusStep = createStep(
+  "read-agent-bonus",
+  async (input: { agent_id: string }, { container }) => {
+    await requireAuthorizedDeliveryAgent(container, input.agent_id)
+    const now = new Date()
+    const month = copenhagenMonthOf(now)
+    const earlierMonths = (await provisionalMonths(container, now))
+      .filter((open) => open < month)
+      .slice(0, EARLIER_PROVISIONAL_MONTHS_SHOWN)
     const bonus = container.resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
-    const [finalized, final_total] = await Promise.all([
-      readFinalizedAgentMonths(container, bonus, input.agent_id),
-      readFinalTotal(bonus, input.agent_id, copenhagenParts(now).year),
-    ])
+    const [current, earlier_provisional, finalized, final_total] =
+      await Promise.all([
+        readProvisionalAgentMonth(container, month, input.agent_id, now),
+        Promise.all(
+          earlierMonths.map((earlier) =>
+            readProvisionalAgentMonth(container, earlier, input.agent_id, now),
+          ),
+        ),
+        readFinalizedAgentMonths(container, bonus, input.agent_id),
+        readFinalTotal(bonus, input.agent_id, copenhagenParts(now).year),
+      ])
     return new StepResponse({
-      month,
-      calculated_at: now.toISOString(),
-      status: "provisional" as const,
-      pool: pool === null ? ("none" as const) : ("funded" as const),
-      // Calculated when read and never stored.
-      estimate:
-        estimate === null
-          ? null
-          : {
-              amount: estimate,
-              delivery_count: agentDeliveriesWithPoints.length,
-            },
-      deliveries: rows,
+      ...current,
+      // Months before this one not finalized yet, newest first (#289).
+      earlier_provisional,
       // Decided months and the year's total of their awards (#240).
       finalized,
       final_total,

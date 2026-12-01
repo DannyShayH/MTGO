@@ -38,16 +38,49 @@ export type AgentBonusMonths = MoneyContext & {
   offset: number
 }
 
+export type AgentBonusAgent = {
+  agent: { id: string; name: string | null }
+  delivery_count: number
+  points: string
+  /** The award once finalized; the estimate, or none without a pool, before. */
+  amount: string | null
+}
+
+/** One month and a page of its agents (#289): searched, filtered, sorted. */
 export type AgentBonusDetail = MoneyContext & {
   month: AgentBonusMonth
-  agents: {
-    agent: { id: string; name: string | null }
-    delivery_count: number
-    points: string
-    /** The award once finalized; the estimate, or none without a pool, before. */
-    amount: string | null
-  }[]
+  agents: AgentBonusAgent[]
+  /** The agents matching the search and filters, on every page. */
+  count: number
+  limit: number
+  offset: number
+  /** The Bonus months before and after it, or none at either end. */
+  previous_month: string | null
+  next_month: string | null
 }
+
+/** The months table's status filter, as `GET /admin/agent-bonuses?status=`. */
+export const MONTH_STATUS_LABELS = {
+  provisional: "Provisional",
+  finalized: "Finalized",
+  finalized_late: "Finalized late",
+  evidence_warning: "Evidence warning",
+} as const
+
+/** The months between two `YYYY-MM` months, `later` after `earlier`. */
+const monthsBetween = (earlier: string, later: string) => {
+  const [fromYear, fromMonth] = earlier.split("-").map(Number)
+  const [toYear, toMonth] = later.split("-").map(Number)
+  return (toYear - fromYear) * 12 + (toMonth - fromMonth)
+}
+
+/**
+ * The page of the newest-first months table that holds `month`. Bonus
+ * months run without a gap up to the newest, so a month's place is its
+ * distance from the newest one.
+ */
+export const pageOfMonth = (newest: string, month: string, pageSize: number) =>
+  Math.floor(Math.max(0, monthsBetween(month, newest)) / pageSize)
 
 export const MONTHS_PAGE_SIZE = 12
 
@@ -92,4 +125,18 @@ export function isFinalizedLate({ month, finalized_at }: AgentBonusMonth) {
       ? `${year + 1}-01`
       : `${year}-${String(number + 1).padStart(2, "0")}`
   return COPENHAGEN_DATE.format(new Date(finalized_at)) > `${next}-08`
+}
+
+/**
+ * The month step's targets from the months already read, newest first: the
+ * month before and after `month`, or none at either end. None at all when
+ * the month is not among them, so the month's own read decides.
+ */
+export function stepTargets(months: { month: string }[], month: string) {
+  const index = months.findIndex((row) => row.month === month)
+  if (index === -1) return null
+  return {
+    previous: months[index + 1]?.month ?? null,
+    next: index > 0 ? months[index - 1].month : null,
+  }
 }

@@ -22,6 +22,13 @@ import {
 import { calculateBonusAwards, monthsFrom } from "./calculation"
 import { readBonusEvidenceWarning } from "./evidence-warning"
 import { readProvisionalBonusMonthFacts } from "./month-facts"
+import {
+  monthNeighbours,
+  pageAgents,
+  pageMonths,
+  type AgentTableQuery,
+  type MonthTableQuery,
+} from "./admin-table"
 
 /**
  * One Bonus month as operators inspect it (spec #53 §6): its status and the
@@ -65,8 +72,8 @@ type AgentFigures = Omit<AdminBonusAgent, "agent"> & { agent_id: string }
 /** Where and in which currency every figure applies. */
 const MONEY_CONTEXT = { timezone: FINANCE_TIMEZONE, currency_code: "dkk" }
 
-/** A page of months, newest first. */
-type MonthsPage = { limit: number; offset: number }
+/** A page of months, newest first unless sorted or filtered otherwise. */
+type MonthsPage = MonthTableQuery
 
 type StoredMonth = Awaited<
   ReturnType<AgentBonusModuleService["listBonusMonths"]>
@@ -169,7 +176,7 @@ async function provisionalMonth(
  * is always shown. A month waiting for its 8th, or for a missed run, is
  * among them.
  */
-async function provisionalMonths(container: MedusaContainer, now: Date) {
+export async function provisionalMonths(container: MedusaContainer, now: Date) {
   const current = copenhagenMonthOf(now)
   const [[latest], [earliest]] = await Promise.all([
     container
@@ -199,6 +206,9 @@ async function provisionalMonths(container: MedusaContainer, now: Date) {
   return monthsFrom(first, current).reverse()
 }
 
+/** A month and the page of its agents to show (#289). */
+type MonthAgentsQuery = AgentTableQuery & { month: string }
+
 const agentNames = async (container: MedusaContainer, ids: string[]) => {
   if (!ids.length) return new Map<string, string>()
   const agents = await container
@@ -207,10 +217,47 @@ const agentNames = async (container: MedusaContainer, ids: string[]) => {
   return new Map(agents.map(({ id, name }) => [id, name]))
 }
 
+/**
+ * Every Bonus month, filtered and sorted (#289). Provisional months are
+ * calculated (normally one or two) and the finalized ones read in full: a
+ * row a month, so a few hundred at most.
+ */
+async function sortedMonthsPage(
+  container: MedusaContainer,
+  now: Date,
+  query: MonthsPage,
+) {
+  const [provisional, stored] = await Promise.all([
+    provisionalMonths(container, now).then((months) =>
+      Promise.all(
+        months.map(
+          async (month) =>
+            (await provisionalMonth(container, month, now)).summary,
+        ),
+      ),
+    ),
+    container
+      .resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
+      .listBonusMonths({}, { order: { month: "DESC" }, take: null }),
+  ])
+  return pageMonths([...provisional, ...stored.map(finalizedMonth)], query)
+}
+
 const listAdminAgentBonusesStep = createStep(
   "list-admin-agent-bonuses",
   async (input: MonthsPage, { container }) => {
     const now = new Date()
+    if (input.order !== "-month" || input.status?.length) {
+      const { months, count } = await sortedMonthsPage(container, now, input)
+      return new StepResponse({
+        ...MONEY_CONTEXT,
+        months,
+        count,
+        limit: input.limit,
+        offset: input.offset,
+      })
+    }
+    // Newest first and unfiltered: only the months on the page are read.
     const provisional = await provisionalMonths(container, now)
     const shown = provisional.slice(input.offset, input.offset + input.limit)
     // Finalized months fill the rest of the page. With none left to show,
@@ -248,7 +295,7 @@ const listAdminAgentBonusesStep = createStep(
   },
 )
 
-/** Every Bonus month, newest first, with its status and funding evidence (#241). */
+/** Every Bonus month, newest first unless sorted, with its status and funding evidence (#241, #289). */
 export const listAdminAgentBonusesWorkflow = createWorkflow(
   "list-admin-agent-bonuses",
   function (input: MonthsPage) {
@@ -258,7 +305,7 @@ export const listAdminAgentBonusesWorkflow = createWorkflow(
 
 const retrieveAdminAgentBonusStep = createStep(
   "retrieve-admin-agent-bonus",
-  async (input: { month: string }, { container }) => {
+  async (input: MonthAgentsQuery, { container }) => {
     if (!isCalendarMonth(input.month))
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
@@ -272,6 +319,8 @@ const retrieveAdminAgentBonusStep = createStep(
     )
     let month: AdminBonusMonth
     let rows: AgentFigures[]
+    const now = new Date()
+    const openMonths = await provisionalMonths(container, now)
     if (record) {
       month = finalizedMonth(record)
       rows = (await bonus.listBonusAwards({ month: input.month })).map(
@@ -283,8 +332,7 @@ const retrieveAdminAgentBonusStep = createStep(
         }),
       )
     } else {
-      const now = new Date()
-      if (!(await provisionalMonths(container, now)).includes(input.month))
+      if (!openMonths.includes(input.month))
         throw new MedusaError(
           MedusaError.Types.NOT_FOUND,
           `There is no Bonus month ${input.month}`,
@@ -310,14 +358,31 @@ const retrieveAdminAgentBonusStep = createStep(
           (a.agent.name ?? "").localeCompare(b.agent.name ?? "") ||
           a.agent.id.localeCompare(b.agent.id),
       )
-    return new StepResponse({ ...MONEY_CONTEXT, month, agents })
+    // Months run without a gap from the first stored one, or else from the
+    // oldest provisional one, to the current month.
+    const [earliest] = await bonus.listBonusMonths(
+      {},
+      { select: ["month"], order: { month: "ASC" }, take: 1 },
+    )
+    const first = earliest?.month ?? openMonths[openMonths.length - 1]
+    return new StepResponse({
+      ...MONEY_CONTEXT,
+      month,
+      ...pageAgents(agents, input),
+      limit: input.limit,
+      offset: input.offset,
+      ...monthNeighbours(input.month, first, copenhagenMonthOf(now)),
+    })
   },
 )
 
-/** One Bonus month's evidence and each agent's deliveries, points and amount (#241). */
+/**
+ * One Bonus month's evidence, a page of its agents' deliveries, points and
+ * amount, and the months before and after it (#241, #289).
+ */
 export const retrieveAdminAgentBonusWorkflow = createWorkflow(
   "retrieve-admin-agent-bonus",
-  function (input: { month: string }) {
+  function (input: MonthAgentsQuery) {
     return new WorkflowResponse(retrieveAdminAgentBonusStep(input))
   },
 )

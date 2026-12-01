@@ -763,6 +763,64 @@ medusaIntegrationTestRunner({
         )
       })
 
+      it("shows last month as provisional, with the agent's own estimate, until it is finalized on the 8th", async () => {
+        const month = copenhagenMonthOf(new Date())
+        const eighth = eighthAfter(month)
+        const agent = await agentFor()
+        const other = await agentFor()
+        await handOver(agent)
+        await handOver(other)
+        // Commission DKK 500.00: pool 100, shared 50 and 50.
+        await recordFact(month, {
+          kind: "delivered_order",
+          commission: "490.88",
+        })
+
+        // 23:00 on the 7th: last month is not finalized yet.
+        const before = await readBonus(
+          agent,
+          new Date(eighth.getTime() - 60 * 60 * 1000),
+        )
+        expect(before.status).toBe(200)
+        expect(before.data).toMatchObject({
+          month: monthAfter(month),
+          status: "provisional",
+          finalized: [],
+        })
+        expect(before.data.earlier_provisional).toEqual([
+          {
+            month,
+            calculated_at: expect.any(String),
+            status: "provisional",
+            pool: "funded",
+            estimate: { amount: "50", delivery_count: 1 },
+            deliveries: [
+              expect.objectContaining({
+                calculation: expect.objectContaining({ food_value: "76" }),
+                amount: "50",
+              }),
+            ],
+          },
+        ])
+        // Only the agent's own figures leave the API.
+        expect(JSON.stringify(before.data)).not.toMatch(
+          new RegExp(`${other.id}|commission|all_points`),
+        )
+
+        await finalize(eighth)
+        const after = await readBonus(
+          agent,
+          new Date(eighth.getTime() + 60 * 60 * 1000),
+        )
+        expect(after.data.earlier_provisional).toEqual([])
+        expect(after.data.finalized).toEqual([
+          expect.objectContaining({
+            month,
+            award: expect.objectContaining({ amount: "50" }),
+          }),
+        ])
+      })
+
       it("totals only the signed-in agent's final awards earned this year, showing a month without a pool and a DKK 0.00 award with their points", async () => {
         const agent = await agentFor()
         const other = await agentFor()

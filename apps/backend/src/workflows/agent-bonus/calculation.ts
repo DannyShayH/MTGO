@@ -202,6 +202,9 @@ const shiftMonth = (month: string, months: number) =>
 /** The calendar month before a `YYYY-MM` month. */
 export const previousMonth = (month: string) => shiftMonth(month, -1)
 
+/** The calendar month after a `YYYY-MM` month. */
+export const nextMonth = (month: string) => shiftMonth(month, 1)
+
 /** The `YYYY-MM` months from `first` to `last`, oldest first. */
 export function monthsFrom(first: string, last: string) {
   const months: string[] = []

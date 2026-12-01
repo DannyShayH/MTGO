@@ -626,12 +626,111 @@ medusaIntegrationTestRunner({
       ).toEqual([month])
     })
 
+    it("sorts months and filters them by status, and names each month's neighbours", async () => {
+      const month = MONTH
+      await recordFact(month, { kind: "delivered_order", commission: "100" })
+      await finalize(eighthAfter(month))
+      setFlag(true)
+      const after = monthAfter(month)
+      const current = monthAfter(after)
+      // The 1st to the 7th: last month is still provisional, as is this one.
+      const at = new Date(eighthAfter(after).getTime() - 3600000)
+      const read = (path: string): Promise<{ status: number; data: any }> =>
+        atClock(at, () => get(path))
+      const monthsOf = (response: { data: any }) =>
+        response.data.months.map((row: { month: string }) => row.month)
+
+      const oldest = await read("/admin/agent-bonuses?order=month")
+      expect(monthsOf(oldest)).toEqual([month, after, current])
+      const finalized = await read("/admin/agent-bonuses?status=finalized")
+      expect(monthsOf(finalized)).toEqual([month])
+      expect(finalized.data.count).toBe(1)
+      const open = await read(
+        "/admin/agent-bonuses?status=provisional&limit=1&offset=1",
+      )
+      expect(monthsOf(open)).toEqual([after])
+      expect(open.data.count).toBe(2)
+      // Finalized on its 8th, so not late.
+      const late = await read("/admin/agent-bonuses?status=finalized_late")
+      expect(late.data).toMatchObject({ months: [], count: 0 })
+      // Only the finalized month has a pool (DKK 104.56 commission).
+      const byPool = await read("/admin/agent-bonuses?order=-pool")
+      expect(monthsOf(byPool)[0]).toBe(month)
+
+      const neighbours = async (shown: string) => {
+        const { data } = await read(`/admin/agent-bonuses/${shown}`)
+        return [data.previous_month, data.next_month]
+      }
+      expect(await neighbours(month)).toEqual([null, after])
+      expect(await neighbours(after)).toEqual([month, current])
+      expect(await neighbours(current)).toEqual([after, null])
+    })
+
+    it("searches, sorts, filters and pages a month's agents, counting the matches", async () => {
+      const month = MONTH
+      const busy = await agentFor("Morten Busy")
+      const daniel = await agentFor("Daniel Halawi")
+      const ida = await agentFor("Ida Holm")
+      for (let index = 0; index < 3; index += 1) await handOver(busy)
+      await handOver(daniel)
+      await rate(await handOver(ida), ida, 5)
+      // With five handovers' DKK 4.56 each, commission DKK 500.00: pool 100.
+      await recordFact(month, { kind: "delivered_order", commission: "477.2" })
+      setFlag(true)
+      const read = (query: string) =>
+        get(`/admin/agent-bonuses/${month}?${query}`)
+      const namesOf = (response: { data: any }) =>
+        response.data.agents.map(
+          (row: { agent: { name: string } }) => row.agent.name,
+        )
+
+      const all = await read("")
+      expect(namesOf(all)).toEqual([busy.name, ida.name, daniel.name])
+      expect(all.data).toMatchObject({ count: 3, limit: 20, offset: 0 })
+      // Every agent counts in the month's figures whatever is shown.
+      const searched = await read("q=HOLM")
+      expect(namesOf(searched)).toEqual([ida.name])
+      expect(searched.data.count).toBe(1)
+      // Calculated when read, so only the calculation time differs.
+      const { calculated_at: _calculated, ...figures } = all.data.month
+      expect(searched.data.month).toMatchObject(figures)
+      expect(namesOf(await read("order=name"))).toEqual([
+        daniel.name,
+        ida.name,
+        busy.name,
+      ])
+      expect(namesOf(await read("order=-delivery_count"))[0]).toBe(busy.name)
+      expect(namesOf(await read("min_deliveries=2"))).toEqual([busy.name])
+      expect((await read("earned=none")).data).toMatchObject({
+        agents: [],
+        count: 0,
+      })
+      const second = await read("limit=1&offset=1")
+      expect(namesOf(second)).toEqual([ida.name])
+      expect(second.data.count).toBe(3)
+    })
+
+    it.each`
+      path                                          | status | reason
+      ${"/admin/agent-bonuses?order=-pool"}         | ${200} | ${"EP: a sortable column"}
+      ${"/admin/agent-bonuses?order=balance"}       | ${400} | ${"EP: a column that does not sort"}
+      ${"/admin/agent-bonuses?status=late"}         | ${400} | ${"EP: an unknown status"}
+      ${`/admin/agent-bonuses/${MONTH}?limit=1000`} | ${200} | ${"BVA: agents limit upper bound"}
+      ${`/admin/agent-bonuses/${MONTH}?limit=1001`} | ${400} | ${"BVA: just above the agents limit upper bound"}
+      ${`/admin/agent-bonuses/${MONTH}?earned=x`}   | ${400} | ${"EP: an unknown earned filter"}
+      ${`/admin/agent-bonuses/${MONTH}?page=2`}     | ${400} | ${"EP: unknown query parameter"}
+    `("answers $status for $path: $reason", async ({ path, status }) => {
+      await recordFact(MONTH, { kind: "delivered_order", commission: "100" })
+      setFlag(true)
+      expect((await get(path)).status).toBe(status)
+    })
+
     it.each`
       query              | status | reason
       ${"limit=1"}       | ${200} | ${"BVA: limit lower bound"}
-      ${"limit=24"}      | ${200} | ${"BVA: limit upper bound"}
+      ${"limit=120"}     | ${200} | ${"BVA: limit upper bound"}
       ${"limit=0"}       | ${400} | ${"BVA: just below the limit lower bound"}
-      ${"limit=25"}      | ${400} | ${"BVA: just above the limit upper bound"}
+      ${"limit=121"}     | ${400} | ${"BVA: just above the limit upper bound"}
       ${"offset=0"}      | ${200} | ${"BVA: offset lower bound"}
       ${"offset=-1"}     | ${400} | ${"BVA: just below the offset lower bound"}
       ${"month=2026-11"} | ${400} | ${"EP: unknown query parameter"}

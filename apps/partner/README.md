@@ -1094,18 +1094,37 @@ pool so far this month" instead of an amount, and when there is a pool but the
 agent has no points yet it says "You have no bonus points yet this month".
 Other agents' points and the funding inputs never reach the page.
 
-Finalized months (#240) follow under "Final months", newest first, each
-labelled "Final" with its award without "≈", its points, delivery count and
-finalization time. Its deliveries open from a disclosure and show each amount
+Finalized months (#240) are labelled "Final", with the award without "≈",
+the points, delivery count and finalization time, and each delivery's amount
 from the month's stored rate, without "≈". A month without a pool says "No
 bonus pool this month", says MTOGO's bonus funding was not positive that
-month (without any funding figures) and shows the agent's points, and an award below one øre
-reads "Award DKK 0.00" with its points. A footnote explains that the award is
-rounded down to DKK 0.01. Next to "This month so far (provisional)", the
-header shows "Final awards this year", the sum of the final awards earned in
-this Copenhagen calendar year; provisional amounts never enter it. The page
-states that the bonus comes on top of the agent's salary and is not pay per
-delivery.
+month (without any funding figures) and shows the agent's points, and an
+award below one øre reads "Award DKK 0.00" with its points. A note explains
+that the award is rounded down to DKK 0.01. "Final awards this year" sums the
+final awards earned in this Copenhagen calendar year; provisional amounts
+never enter it. The page states that the bonus comes on top of the agent's
+salary and is not pay per delivery.
+
+The page shows one month at a time (#289). `GET /partner/delivery-agent/bonus`
+also returns `earlier_provisional`, the months before the current one not yet
+finalized (normally last month from the 1st until its 8th, at most two), each
+with the agent's own estimate, so the month just worked never disappears.
+`modules/delivery/bonus-months.ts` lists every month newest first and picks
+the one in `?month=` (the current month by default) with the months before
+and after it. **Your months** (`bonus-month-nav.tsx`) draws up to 12 months as
+columns, each a link to its month with its month, amount and status in its
+name; a provisional month is lighter with a clock, and a month without an
+amount is an empty column with "–". The month step's previous and next links
+(44 px) stay in place, dimmed, at the agent's first and the current month. The
+month card has a Provisional or Final badge and the amount as the page's
+largest figure. **Deliveries** are listed open, newest first or by most
+points (`?sort=points`). The header and back link render at once, and the
+months load once under `BonusSkeleton`. A provisional month is calculated on
+every read and never kept (#243), so `bonus-month-panel.tsx` switches months
+and sorting in the browser: it reads `?month=` and `?sort=` with
+`useSearchParams` and follows the links with `history.pushState` (the sort
+with `replaceState`), so stepping needs no read and Back still returns to the
+earlier month. A click with a modifier opens the link as usual.
 
 Closed statements (#230) retain their boundary amounts and warnings, including
 incomplete and processing-pending states. Later postings link the original

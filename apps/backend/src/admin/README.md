@@ -691,30 +691,57 @@ changes presentation only.
 `routes/agent-bonuses/page.tsx` is the **Agent bonuses** sidebar entry (icon
 `Trophy`): the Bonus pool per Copenhagen month and how each Delivery agent's
 award was reached, for MTOGO operators, in English (ADR-0018). It reads
-`GET /admin/agent-bonuses` (12 months a page) and
-`GET /admin/agent-bonuses/{month}`; `lib/agent-bonus-api.ts` holds the
-response types and column labels, and amounts use the exact-decimal
-formatting of `lib/statement-api.ts`. The page is read-only: it has no
-button that triggers, re-runs or edits a finalization, and shows no salary,
-payroll, payout or profitability figure.
+`GET /admin/agent-bonuses` and `GET /admin/agent-bonuses/{month}`;
+`lib/agent-bonus-api.ts` holds the response types, the status labels and
+`pageOfMonth`, and amounts use the exact-decimal formatting of
+`lib/statement-api.ts`. The page is read-only: it has no button that
+triggers, re-runs or edits a finalization, and shows no salary, payroll,
+payout or profitability figure. One month is shown at a time (#289), and the
+selected month lives in the URL (`?month=YYYY-MM`, the newest by default), so
+Back returns to the earlier month.
 
-- **Months**: one row per month, newest first, provisional months first. Each
-  row shows a `Provisional` or `Finalized` badge (plus `Finalized late` when
-  finalization committed after the 8th of the following month), the actual
-  finalization time (or when provisional figures were calculated),
-  commission, reversals, compensation, Carried loss in, balance, pool ("No
-  pool" when the balance is not positive), total awarded, retained remainder,
-  Carried loss out and whether the #52 evidence was complete. The table
-  scrolls in its own focusable region on narrow screens. **Newer months** and
-  **Older months** page through more than 12.
-- **Month**: the month's name is a button; the selected month lives in the
-  URL (`?month=YYYY-MM`, the newest month by default). Its card states when
-  and with which cut-off it was finalized, or that it is provisional; a
-  warning lists the #52 evidence problems in the statements' wording; the
-  funding evidence follows as a definition list; and a table lists each
-  agent's deliveries, points and award (or estimate, marked "≈", for a
-  provisional month). A footnote explains the rounding down and the
-  retained remainder.
+- **Monthly trend**: the latest 12 months as columns, drawn by
+  `components/month-trend.tsx` (shared with Earnings): the pool split into
+  Total awarded and Retained remainder, or, without a pool, the Carried loss
+  below zero. Provisional months are lighter with a clock; a month finalized
+  late or with incomplete #52 evidence has a dashed outline and a warning
+  mark. Each column selects its month (one Tab stop, then Arrow keys, Home and
+  End), and "Show the trend as a table" lists every value.
+- **Months**: a `DataTable` of Month, one Status badge (`Provisional`,
+  `Finalized` or `Finalized late`, with a warning icon whose tooltip lists the
+  evidence problems), Updated (finalized or calculated time), Balance, Pool
+  (unrounded; its info icon says why) and Total awarded. It sorts by month,
+  pool and total awarded, and filters by any of the statuses and Evidence
+  warning. In the default order the table follows the selected month to the
+  page that holds it. The selected month's
+  row has a bar and `aria-current`.
+- **Month**: previous and next buttons, side by side before the month's
+  name so they never move, step through the months (disabled at the first
+  and the current month). The card's heading, status and figures come from
+  the months already read, so a step shows the month at once and only the
+  agents wait, under their own skeleton; pointing at or focusing a step
+  reads its month ahead. Then the status, what decided the
+  figures, Pool and Total awarded as headline figures, the #52 evidence
+  warning, and the evidence in two short lists, Funding and Sharing.
+  **Points per agent** draws the ten agents with most points as bars.
+  **Delivery agents** is a `DataTable` like Earnings' Restaurant table
+  (`lib/use-table-state.ts`, shared): search by name (or ID), sort by name,
+  deliveries, points and award or estimate ("≈" while provisional), filter by
+  "Earned an amount" or "DKK 0.00 or no pool" and by a minimum of deliveries,
+  20 a page. Another month keeps the search, sort and filters and starts on
+  page 1.
+- **Sorting in the browser**: a provisional month is calculated on every
+  read and never kept (#243), so each server-side sort took as long as
+  loading the month. The page reads every month once (`limit=120`) and each
+  month's agents once (`limit=1000`), and `lib/agent-bonus-table.ts`
+  (`viewMonths`, `viewAgents`, exact decimal comparison) searches, sorts,
+  filters and pages them by the same rules as the API's own `order`,
+  `status`, `q`, `earned` and `min_deliveries`, which stay for other
+  callers. A footnote explains the rounding down and the retained
+  remainder.
+- **Loading**: `components/agent-bonuses-skeleton.tsx` gives the page's
+  shape while it loads and a skeleton for the month while another month
+  loads; paging, sorting or searching a table needs no read.
 
 The `sync-agent-bonus-navigation` job keeps `core:nav:/agent-bonuses` hidden in
 the shared default sidebar while `agent_bonus` is off, the same way
