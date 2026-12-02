@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { FetchError } from "@medusajs/js-sdk"
 import { BACKEND_URL, PARTNER_TOKEN_COOKIE, sdk } from "@lib/config"
 import { log } from "@lib/logger"
+import { openingHoursSaveBody } from "@lib/opening-hours-save-body"
 import { requireCurrentStaff } from "./staff"
 
 export type Period = { weekday: number; opens_at: number; closes_at: number }
@@ -56,7 +57,7 @@ export async function saveOpeningHours(week: Week): Promise<{
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify(week),
+      body: openingHoursSaveBody(week),
     },
   ).catch(() => null)
   if (!response) {

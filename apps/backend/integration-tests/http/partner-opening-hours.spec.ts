@@ -48,12 +48,10 @@ medusaIntegrationTestRunner({
       headers: token ? { authorization: `Bearer ${token}` } : {},
       validateStatus: () => true,
     })
-    it("saves atomically, refuses invalid or stale weeks and enforces access", async () => {
-      const id = (await restaurant("First")).result.restaurant.id
-      const other = (await restaurant("Second")).result.restaurant.id
+    const authorizeStaff = async (restaurant_id: string, email: string) => {
       const registration = await api.post(
         "/auth/restaurant_staff/emailpass/register",
-        { email: "staff@example.com", password: "ci-only-password" },
+        { email, password: "ci-only-password" },
       )
       const { auth_identity_id } = JSON.parse(
         Buffer.from(
@@ -61,16 +59,72 @@ medusaIntegrationTestRunner({
           "base64url",
         ).toString(),
       )
-      const staff = (
+      return (
         await createAuthorizedStaffWorkflow(getContainer()).run({
-          input: {
-            restaurant_id: id,
-            name: "Test Staff",
-            email: "staff@example.com",
-            auth_identity_id,
-          },
+          input: { restaurant_id, name: "Test Staff", email, auth_identity_id },
         })
       ).result.id
+    }
+    it("saves again the week its read returned, next change included (#297)", async () => {
+      const id = (await restaurant("Active")).result.restaurant.id
+      const service =
+        getContainer().resolve<RestaurantModuleService>(RESTAURANT_MODULE)
+      await service.updateRestaurants({ id, is_active: true })
+      const token = bearer(
+        await authorizeStaff(id, "active@example.com"),
+        "restaurant_staff",
+      )
+      const url = `/partner/restaurants/${id}/opening-hours`
+      flag(true)
+      // Open every day, so an active Restaurant always has a next change.
+      const everyDay = (opens_at: number, closes_at: number) =>
+        [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+          weekday,
+          opens_at,
+          closes_at,
+        }))
+      expect(
+        (
+          await api.put(
+            url,
+            { revision: 0, periods: everyDay(600, 1320) },
+            req(token),
+          )
+        ).status,
+      ).toBe(200)
+      const read = (await api.get(url, req(token))).data
+      expect(read).toMatchObject({
+        revision: 1,
+        next_change: { kind: expect.any(String), at: expect.any(String) },
+      })
+      // The partner page sends the read's revision and periods, edited.
+      const edited = [
+        { weekday: 1, opens_at: 660, closes_at: 1320 },
+        ...read.periods.slice(1),
+      ]
+      const saved = await api.put(
+        url,
+        { revision: read.revision, periods: edited },
+        req(token),
+      )
+      expect(saved.status).toBe(200)
+      expect(saved.data).toEqual({ revision: 2, periods: edited })
+      // The save route stays strict: the read's next change is an unknown field.
+      const withNextChange = await api.put(
+        url,
+        { ...(await api.get(url, req(token))).data },
+        req(token),
+      )
+      expect(withNextChange.status).toBe(400)
+      expect((await api.get(url, req(token))).data).toMatchObject({
+        revision: 2,
+        periods: edited,
+      })
+    })
+    it("saves atomically, refuses invalid or stale weeks and enforces access", async () => {
+      const id = (await restaurant("First")).result.restaurant.id
+      const other = (await restaurant("Second")).result.restaurant.id
+      const staff = await authorizeStaff(id, "staff@example.com")
       const token = bearer(staff, "restaurant_staff")
       const url = `/partner/restaurants/${id}/opening-hours`
       flag(false)
