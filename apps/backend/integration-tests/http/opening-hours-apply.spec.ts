@@ -15,6 +15,8 @@ const TUESDAY_SPLIT = [
   { weekday: 2, opens_at: 660, closes_at: 840 },
   { weekday: 2, opens_at: 1020, closes_at: 1320 },
 ]
+/** Tuesday 11:00–22:00: the lunch period extended past 14:00. */
+const TUESDAY_ALL_DAY = [{ weekday: 2, opens_at: 660, closes_at: 1320 }]
 
 /**
  * Tuesday 8 January 2030, winter time. Every `now` lies after the real clock,
@@ -43,10 +45,11 @@ medusaIntegrationTestRunner({
     } = harness
     type Seeded = ReturnType<typeof harness.seeded>
     let admin: Seeded["admin"]
+    let store: Seeded["store"]
     let pizzeriaId: Seeded["pizzeriaId"]
     let burgerId: Seeded["burgerId"]
     beforeEach(() => {
-      ;({ admin, pizzeriaId, burgerId } = harness.seeded())
+      ;({ admin, store, pizzeriaId, burgerId } = harness.seeded())
       flag(true)
     })
 
@@ -60,6 +63,21 @@ medusaIntegrationTestRunner({
       })
     const isOpen = async (id: string) =>
       (await restaurants().retrieveRestaurant(id)).is_open
+    /** The Open/Closed state the storefront, Admin and the partner app each show. */
+    const shownOpen = async (id: string, staff: Record<string, string>) => {
+      const [browsed, adminRead, partnerRead] = await Promise.all([
+        api.get("/store/restaurants", { headers: store }),
+        api.get(`/admin/restaurants/${id}`, { headers: admin }),
+        api.get(`/partner/restaurants/${id}`, { headers: staff }),
+      ])
+      return {
+        storefront: browsed.data.restaurants.find(
+          (restaurant: { id: string }) => restaurant.id === id,
+        )?.is_open,
+        admin: adminRead.data.restaurant.is_open,
+        partner: partnerRead.data.restaurant.is_open,
+      }
+    }
     const history = async (id: string) =>
       (
         await api.get(`/admin/restaurants/${id}/history?limit=50`, {
@@ -268,6 +286,65 @@ medusaIntegrationTestRunner({
         "closed",
         new Date(tuesday("21:00")),
       ])
+    })
+
+    it("opens at once when staff extend the lunch closing at 15:00, after the hours closed it at 14:00 (#298)", async () => {
+      const { staffId, headers } = await signInAsStaffOf(
+        pizzeriaId,
+        "k@pizzeria.test",
+      )
+      await setHours(pizzeriaId, staffId, [TUESDAY_SPLIT[0]], "10:00")
+      await run("11:00")
+      await run("14:00")
+      expect(await isOpen(pizzeriaId)).toBe(false)
+      await setHours(pizzeriaId, staffId, TUESDAY_ALL_DAY, "15:00")
+      // Admin, the partner app and the storefront all show the stored state.
+      expect(await shownOpen(pizzeriaId, headers)).toEqual({
+        storefront: true,
+        admin: true,
+        partner: true,
+      })
+      await run("15:01")
+      expect(await isOpen(pizzeriaId)).toBe(true)
+      await run("22:00")
+      expect(await isOpen(pizzeriaId)).toBe(false)
+    })
+
+    it("keeps a Restaurant closed by hand without hours Closed when its first hours are saved during an opening, until the next opening (#298, decision 3)", async () => {
+      const { staffId, headers } = await signInAsStaffOf(
+        pizzeriaId,
+        "l@pizzeria.test",
+      )
+      // Seeded Open and without hours, staff close by hand during lunch.
+      await byHand("close", pizzeriaId, headers, "11:30")
+      await setHours(pizzeriaId, staffId, TUESDAY_SPLIT, "12:00")
+      expect(await isOpen(pizzeriaId)).toBe(false)
+      await run("12:01")
+      expect(await isOpen(pizzeriaId)).toBe(false)
+      await run("17:00")
+      expect(await isOpen(pizzeriaId)).toBe(true)
+    })
+
+    it("keeps a Restaurant reactivated during an opening Closed when its first hours are saved, until the next opening (#298, story 25)", async () => {
+      const { staffId } = await signInAsStaffOf(burgerId, "m@burger.test")
+      await api.post(
+        `/admin/restaurants/${burgerId}/deactivate`,
+        { reason: "Paused for the test" },
+        { headers: admin },
+      )
+      await stampLatestEntry(burgerId, "09:00")
+      await api.post(
+        `/admin/restaurants/${burgerId}/activate`,
+        {},
+        { headers: admin },
+      )
+      await stampLatestEntry(burgerId, "11:30")
+      await setHours(burgerId, staffId, TUESDAY_SPLIT, "12:00")
+      expect(await isOpen(burgerId)).toBe(false)
+      await run("16:59")
+      expect(await isOpen(burgerId)).toBe(false)
+      await run("17:00")
+      expect(await isOpen(burgerId)).toBe(true)
     })
 
     it("opens on the first run after downtime over an opening, and a second run changes nothing", async () => {

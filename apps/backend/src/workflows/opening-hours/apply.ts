@@ -14,6 +14,7 @@ import { historyEntryId, type HistoryKind } from "../restaurants/steps/history"
 import { isOpeningHoursReleased } from "./present-hours"
 import {
   changeByHandInForce,
+  decideSavedHoursChange,
   decideScheduledChange,
   latestBoundaryAtOrBefore,
   type ApplyDecision,
@@ -96,6 +97,22 @@ const settledAt = (restaurant: { opening_hours_settled_at: Date | null }) =>
     ? new Date(restaurant.opening_hours_settled_at)
     : null
 
+/** One Restaurant's newest History entry of opening or participation. */
+async function latestStateEntry(
+  service: RestaurantModuleService,
+  restaurant_id: string,
+) {
+  const [latest] = await service.listRestaurantHistoryEntries(
+    { restaurant_id, kind: STATE_KINDS },
+    {
+      select: ["occurred_at", "actor_type"],
+      order: { occurred_at: "DESC" },
+      take: 1,
+    },
+  )
+  return latest
+}
+
 /**
  * Whether a change by hand holds one Restaurant at `now` under the hours it
  * has now. A save asks before it replaces the hours, so new hours that put a
@@ -111,14 +128,7 @@ export async function isChangeByHandInForce(
     select: ["id", "opening_hours_settled_at"],
     relations: ["opening_hours_periods"],
   })
-  const [latest] = await service.listRestaurantHistoryEntries(
-    { restaurant_id, kind: STATE_KINDS },
-    {
-      select: ["occurred_at", "actor_type"],
-      order: { occurred_at: "DESC" },
-      take: 1,
-    },
-  )
+  const latest = await latestStateEntry(service, restaurant_id)
   return changeByHandInForce(
     {
       periods: restaurant.opening_hours_periods ?? [],
@@ -143,19 +153,17 @@ export type AppliedChange = {
 }
 
 /**
- * Applies the hours to one Restaurant at `now`. The caller holds the
- * Restaurant's lock, so the state is reread and decided under it. The applied
- * change is a History entry at `now`, so a second run at the same time finds
- * it after the boundary and changes nothing.
+ * Makes a decided change: sets `is_open` and records a History entry at
+ * `now`, so a second run at the same time finds it after the boundary and
+ * changes nothing.
  */
-export async function applyOpeningHoursTo(
-  container: MedusaContainer,
-  restaurant_id: string,
+async function applyDecided(
+  service: RestaurantModuleService,
+  decided: RestaurantDecision | undefined,
   now: Date,
 ): Promise<AppliedChange | null> {
-  const service = container.resolve<RestaurantModuleService>(RESTAURANT_MODULE)
-  const [decided] = await decideRestaurants(service, { id: restaurant_id }, now)
   if (!decided || decided.decision.change === "none") return null
+  const { restaurant_id } = decided
   const change = decided.decision.change
   const entry_id = historyEntryId()
   const applied = await service.applyScheduledChange({
@@ -171,6 +179,57 @@ export async function applyOpeningHoursTo(
     previous_is_open: decided.is_open,
     entry_id,
   }
+}
+
+/**
+ * Applies the hours to one Restaurant at `now`, as a tick does: only a
+ * boundary newer than its latest History entry. The caller holds the
+ * Restaurant's lock, so the state is reread and decided under it.
+ */
+export async function applyOpeningHoursTo(
+  container: MedusaContainer,
+  restaurant_id: string,
+  now: Date,
+): Promise<AppliedChange | null> {
+  const service = container.resolve<RestaurantModuleService>(RESTAURANT_MODULE)
+  const [decided] = await decideRestaurants(service, { id: restaurant_id }, now)
+  return await applyDecided(service, decided, now)
+}
+
+/**
+ * Applies just-saved hours to one Restaurant at `now` when no change by hand
+ * is in force under the old hours (#298): it takes the state the saved hours
+ * say, whatever changes the old hours made after the latest boundary, unless
+ * a change by hand since that boundary holds it. The caller holds the lock.
+ */
+export async function applySavedOpeningHoursTo(
+  container: MedusaContainer,
+  restaurant_id: string,
+  now: Date,
+): Promise<AppliedChange | null> {
+  const service = container.resolve<RestaurantModuleService>(RESTAURANT_MODULE)
+  const restaurant = await service.retrieveRestaurant(restaurant_id, {
+    select: ["id", "is_active", "is_open"],
+    relations: ["opening_hours_periods"],
+  })
+  const latest = await latestStateEntry(service, restaurant_id)
+  const decision = decideSavedHoursChange(
+    {
+      periods: restaurant.opening_hours_periods ?? [],
+      is_active: restaurant.is_active,
+      is_open: restaurant.is_open,
+      by_hand_at:
+        latest && latest.actor_type !== "opening_hours"
+          ? new Date(latest.occurred_at)
+          : null,
+    },
+    now,
+  )
+  return await applyDecided(
+    service,
+    { restaurant_id, is_open: restaurant.is_open, decision },
+    now,
+  )
 }
 
 /** Compensation of an applied change: the previous opening, and no History entry. */

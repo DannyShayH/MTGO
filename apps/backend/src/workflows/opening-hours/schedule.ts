@@ -184,6 +184,9 @@ export function nextChangeOf(
   return closing ? { kind: "closed", at: closing.closes_at } : null
 }
 
+/** Whether a Restaurant takes part and is open: what a boundary changes. */
+type RestaurantState = { is_active: boolean; is_open: boolean }
+
 export type ApplyDecision =
   { change: "none" } | { change: "open" | "closed"; boundary_at: Date }
 
@@ -198,10 +201,8 @@ export type ApplyDecision =
  * in writes nothing.
  */
 export function decideScheduledChange(
-  restaurant: {
+  restaurant: RestaurantState & {
     periods: OpeningHoursPeriod[]
-    is_active: boolean
-    is_open: boolean
     latest_entry_at: Date | null
     settled_at: Date | null
   },
@@ -215,10 +216,47 @@ export function decideScheduledChange(
     )
   )
     return { change: "none" }
+  return followBoundary(restaurant, boundary)
+}
+
+/**
+ * The change a boundary makes: an opening never opens an inactive
+ * Restaurant, and the state it is already in writes nothing.
+ */
+function followBoundary(
+  restaurant: RestaurantState,
+  boundary: Boundary,
+): ApplyDecision {
   const opens = boundary.kind === "open"
   if (opens && !restaurant.is_active) return { change: "none" }
   if (restaurant.is_open === opens) return { change: "none" }
   return { change: boundary.kind, boundary_at: boundary.at }
+}
+
+/**
+ * What saving hours does at `now` when no change by hand is in force under
+ * the old hours (spec story 19, #298): the Restaurant takes the state the
+ * saved hours say, at once. Unlike {@link decideScheduledChange} it ignores
+ * the changes the old hours made after the latest boundary: a closing they
+ * made at 14:00 must not hold the Restaurant closed under new hours that say
+ * open at 15:00. A change by hand after that boundary, an activation
+ * included, still lasts until the next boundary (spec decision 3, story 25),
+ * also when these are the Restaurant's first hours.
+ */
+export function decideSavedHoursChange(
+  restaurant: RestaurantState & {
+    periods: OpeningHoursPeriod[]
+    /** When the latest History entry of opening or participation was made by a person, its time. */
+    by_hand_at: Date | null
+  },
+  now: Date,
+): ApplyDecision {
+  const boundary = latestBoundaryAtOrBefore(restaurant.periods, now)
+  if (!boundary) return { change: "none" }
+  const { by_hand_at } = restaurant
+  if (by_hand_at && by_hand_at.getTime() >= boundary.at.getTime())
+    return { change: "none" }
+  return followBoundary(restaurant, boundary)
 }
 
 /**

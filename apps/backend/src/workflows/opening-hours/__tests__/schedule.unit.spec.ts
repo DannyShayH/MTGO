@@ -1,6 +1,7 @@
 import {
   changeByHandInForce,
   copenhagenLocalInstant,
+  decideSavedHoursChange,
   decideScheduledChange,
   latestBoundaryAtOrBefore,
   nextChangeAfter,
@@ -502,6 +503,115 @@ describe("decideScheduledChange", () => {
         tuesday("23:00"),
       ),
     ).toEqual({ change: "none" })
+  })
+})
+
+describe("decideSavedHoursChange", () => {
+  const tuesday = (time: string) => winter("2026-12-01", time)
+  const open = { is_active: true, is_open: true }
+  const closed = { is_active: true, is_open: false }
+  /** Tuesday 11:00–22:00: the lunch period extended past 14:00. */
+  const ALL_DAY = [{ weekday: 2, opens_at: 660, closes_at: 1320 }]
+  it.each([
+    {
+      state: closed,
+      periods: ALL_DAY,
+      at: tuesday("15:00"),
+      expected: { change: "open", boundary_at: tuesday("11:00") },
+      reason:
+        "EP: closed by the 14:00 closing, hours saved at 15:00 that say open open at once (#298)",
+    },
+    {
+      state: closed,
+      periods: TUESDAY_SPLIT,
+      at: tuesday("12:00"),
+      expected: { change: "open", boundary_at: tuesday("11:00") },
+      reason:
+        "EP: first hours saved during an opening, with no change by hand since its start, open at once (#298)",
+    },
+    {
+      state: open,
+      periods: TUESDAY_SPLIT,
+      at: tuesday("15:00"),
+      expected: { change: "closed", boundary_at: tuesday("14:00") },
+      reason: "EP: hours saved outside the periods close at once",
+    },
+    {
+      state: open,
+      periods: TUESDAY_SPLIT,
+      at: tuesday("12:00"),
+      expected: { change: "none" },
+      reason: "EP: the state the hours already say writes nothing",
+    },
+    {
+      state: { is_active: false, is_open: false },
+      periods: TUESDAY_SPLIT,
+      at: tuesday("12:00"),
+      expected: { change: "none" },
+      reason: "EP: saved hours never open an inactive Restaurant",
+    },
+    {
+      state: open,
+      periods: [],
+      at: tuesday("12:00"),
+      expected: { change: "none" },
+      reason: "EP: clearing the hours leaves the Restaurant as it is",
+    },
+    {
+      state: closed,
+      periods: TUESDAY_SPLIT,
+      by_hand_at: tuesday("11:30"),
+      at: tuesday("12:00"),
+      expected: { change: "none" },
+      reason:
+        "EP: closed by hand at 11:30, first hours saved at 12:00 leave it Closed until the next boundary (decision 3)",
+    },
+    {
+      state: open,
+      periods: TUESDAY_SPLIT,
+      by_hand_at: tuesday("15:00"),
+      at: tuesday("16:00"),
+      expected: { change: "none" },
+      reason:
+        "EP: opened by hand at 15:00, first hours saved at 16:00 leave it Open until the next boundary (decision 3)",
+    },
+    {
+      state: closed,
+      periods: TUESDAY_SPLIT,
+      by_hand_at: tuesday("11:30"),
+      at: tuesday("12:00"),
+      expected: { change: "none" },
+      reason:
+        "EP: reactivated at 11:30, first hours saved at 12:00 leave it Closed until the next opening (story 25)",
+    },
+    {
+      state: closed,
+      periods: TUESDAY_SPLIT,
+      by_hand_at: tuesday("10:59"),
+      at: tuesday("12:00"),
+      expected: { change: "open", boundary_at: tuesday("11:00") },
+      reason: "BVA: changed by hand the minute before the opening, it opens",
+    },
+    {
+      state: closed,
+      periods: TUESDAY_SPLIT,
+      by_hand_at: tuesday("11:00"),
+      at: tuesday("12:00"),
+      expected: { change: "none" },
+      reason: "BVA: changed by hand at the very time of the opening",
+    },
+    {
+      state: closed,
+      periods: TUESDAY_SPLIT,
+      by_hand_at: tuesday("11:01"),
+      at: tuesday("12:00"),
+      expected: { change: "none" },
+      reason: "BVA: changed by hand the minute after the opening",
+    },
+  ])("$reason", ({ state, periods, by_hand_at = null, at, expected }) => {
+    expect(
+      decideSavedHoursChange({ ...state, periods, by_hand_at }, at),
+    ).toEqual(expected)
   })
 })
 

@@ -18,7 +18,7 @@ import { retrieveAuthorizedStaffStep } from "../restaurant-staff/steps/retrieve-
 import { assertOwnRestaurantStep } from "../restaurant-staff/steps/own-restaurant"
 import { withResponseFields } from "../common/response-fields"
 import {
-  applyOpeningHoursTo,
+  applySavedOpeningHoursTo,
   isChangeByHandInForce,
   undoAppliedChange,
   type AppliedChange,
@@ -109,7 +109,8 @@ type SavedHoursEffect =
 
 /**
  * Applies the saved hours at once (spec story 19), under the lock the save
- * holds: shortening today's evening past `now` closes the Restaurant. A
+ * holds: shortening today's evening past `now` closes the Restaurant, and
+ * extending it past a closing the hours already made opens it (#298). A
  * change by hand in force is left alone until the next boundary (spec
  * decision 3): the save records `now` as settled instead, so a boundary it
  * moved to before `now` never applies. A failure later in the workflow
@@ -145,7 +146,7 @@ const applySavedOpeningHoursStep = createStep(
         previous_settled_at: opening_hours_settled_at,
       })
     }
-    const applied = await applyOpeningHoursTo(
+    const applied = await applySavedOpeningHoursTo(
       container,
       input.restaurant_id,
       now,

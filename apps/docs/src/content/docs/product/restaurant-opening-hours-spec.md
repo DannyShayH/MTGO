@@ -138,8 +138,16 @@ the lunch closing that would change nothing.
 A save leaves a change by hand in force until the next boundary, as decision 3
 says: when the save would apply a boundary it moved to between that change
 and `now`, it records `opening_hours_settled_at` instead, and no run applies a
-boundary at or before it. Scheduled changes emit no event; nothing listens for
-openings and closings yet.
+boundary at or before it. Without a change by hand in force, the save gives
+the Restaurant the state the saved hours say at once, ignoring the changes the
+old hours made after the latest boundary of the saved hours: hours that closed
+it at 14:00 and are extended to 22:00 at 15:00 open it at once (#298). A
+change by hand after that boundary, an activation or reactivation included,
+still lasts until the next boundary, also when these are the Restaurant's
+first hours: closed by hand at 11:30 while it had no hours, it stays Closed
+when hours with an 11:00 opening are saved at 12:00 (story 25 for a
+reactivation). Scheduled changes emit no event; nothing listens for openings
+and closings yet.
 
 ## Implementation Decisions
 
@@ -174,13 +182,13 @@ type ApplyDecision =
   | { change: "open" | "closed"; boundary_at: string }
 ```
 
-This one comparison gives every agreed behaviour. A change by hand, an activation or a reactivation after the latest boundary is left alone until the next boundary. A boundary missed during downtime is applied on the next run. A second run changes nothing, because the applied change is itself a History entry after the boundary. A scheduled opening never opens an inactive Restaurant; a scheduled closing of an already closed Restaurant writes nothing.
+For a run, this one comparison gives every agreed behaviour; a save uses its own rule (below). A change by hand, an activation or a reactivation after the latest boundary is left alone until the next boundary. A boundary missed during downtime is applied on the next run. A second run changes nothing, because the applied change is itself a History entry after the boundary. A scheduled opening never opens an inactive Restaurant; a scheduled closing of an already closed Restaurant writes nothing.
 
 ### 4. Applying the hours
 
 - A new workflow applies the rule to every active Restaurant with opening hours, or to one Restaurant, at an optional `now`. For each Restaurant it takes the existing Restaurant lock, rereads its state, decides, and on a change sets `is_open` and appends the History entry with the `opening_hours` actor, in the same transaction the open and close steps use.
 - A new scheduled job runs that workflow every minute, following the existing recovery jobs: no in-memory timer, the first tick after start is the catch-up, and each tick is bounded.
-- Saving opening hours runs the same apply step for that Restaurant immediately after the save, under the same lock, so an edit takes effect at once.
+- Saving opening hours applies that Restaurant's hours immediately after the save, under the same lock, so an edit takes effect at once. With a change by hand in force it records `opening_hours_settled_at` instead; otherwise the Restaurant takes the state the saved hours say, unless a change by hand since their latest boundary holds it until the next one (#298).
 - With the flag off, the job does nothing and saving is not reachable.
 
 ### 5. Partner API and pages

@@ -889,8 +889,17 @@ by a person with no boundary since. If so, the new hours do not apply at
 once: the save sets `opening_hours_settled_at` to `now`, and
 `decideScheduledChange` treats every boundary at or before it as settled. A
 save at 12:30 that moves the opening to 12:15 therefore leaves a Restaurant
-closed by hand at 12:00 closed until the next boundary. Otherwise the save
-applies the hours like a run.
+closed by hand at 12:00 closed until the next boundary.
+
+Otherwise `applySavedOpeningHoursTo` gives the Restaurant the state the saved
+hours say at once (`decideSavedHoursChange`), ignoring the changes the old
+hours made after the latest boundary of the saved hours. Hours that closed the
+Restaurant at 14:00 and are extended to 22:00 at 15:00 open it at once (#298).
+A change by hand after that boundary, an activation included, still lasts
+until the next boundary (spec decision 3, story 25), also when these are its
+first hours: a Restaurant closed by hand at 11:30 while it had no hours stays
+Closed when hours with an 11:00 opening are saved at 12:00. Saved hours never
+open an inactive Restaurant.
 
 `applyOpeningHoursWorkflow` (`src/workflows/opening-hours/apply.ts`) takes an
 optional `now`. It decides every active Restaurant with hours in three reads,
