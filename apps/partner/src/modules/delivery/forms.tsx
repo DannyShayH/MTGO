@@ -102,9 +102,16 @@ export function AgentInvitationForm({
           type="password"
           autoComplete="new-password"
           minLength={8}
+          aria-describedby="delivery-password-hint"
           required
         />
-        <Text size="small">{copy.passwordHint}</Text>
+        <Text
+          id="delivery-password-hint"
+          size="small"
+          className="text-ui-fg-muted"
+        >
+          {copy.passwordHint}
+        </Text>
       </div>
       <Button type="submit" isLoading={pending}>
         {copy.accept}

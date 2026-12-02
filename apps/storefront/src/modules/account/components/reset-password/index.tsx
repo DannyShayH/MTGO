@@ -20,12 +20,13 @@ export default function ResetPassword() {
   const { token, language } = link
   const text = CUSTOMER_AUTH[language]
   const [state, action] = useActionState(resetCustomerPassword, null)
+  const errorText = state?.error ? text.errors[state.error] : text.resetError
   useEffect(() => {
     if (state) {
       if (state.success) toast.success(text.resetSuccess)
-      else toast.error(text.resetError)
+      else toast.error(errorText)
     }
-  }, [state, text])
+  }, [state, text, errorText])
   return (
     <div
       lang={language}
@@ -44,10 +45,17 @@ export default function ResetPassword() {
             name="password"
             type="password"
             autoComplete="new-password"
+            aria-describedby="reset-password-hint"
             passwordToggleLabel={text.showPassword}
             required
           />
-          {state && <p role="alert">{text.resetError}</p>}
+          <p
+            id="reset-password-hint"
+            className="-mt-3 text-sm leading-5 text-mtogo-text-secondary"
+          >
+            {text.passwordHint}
+          </p>
+          {state && <p role="alert">{errorText}</p>}
           <SubmitButton>{text.resetSubmit}</SubmitButton>
         </form>
       )}

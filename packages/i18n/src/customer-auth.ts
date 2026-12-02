@@ -10,6 +10,7 @@ export const CUSTOMER_AUTH = {
       "Du behøver kun e-mail og adgangskode. Du kan stadig se menuen og bygge din kurv uden en konto.",
     email: "E-mail",
     password: "Adgangskode",
+    passwordHint: "Brug mindst 8 tegn. Du kan bruge mellemrum og alle tegn.",
     existing: "Har du allerede en konto?",
     newCustomer: "Har du ikke en konto?",
     verification:
@@ -34,6 +35,9 @@ export const CUSTOMER_AUTH = {
       "Linket er ugyldigt eller udløbet, eller adgangskoden kunne ikke gemmes. Anmod om et nyt link.",
     backToLogin: "Tilbage til login",
     errors: {
+      password_too_short: "Adgangskoden skal have mindst 8 tegn.",
+      password_too_long: "Adgangskoden må højst have 128 tegn.",
+      password_breached: "Adgangskoden er fundet i et datalæk. Vælg en anden.",
       customer_identity_exists:
         "Der findes allerede en kundekonto med denne e-mail. Log ind på din konto.",
       customer_credentials_invalid: "E-mail eller adgangskode er forkert.",
@@ -54,6 +58,8 @@ export const CUSTOMER_AUTH = {
       "You only need email and password. You can still browse the menu and build your basket without an account.",
     email: "Email",
     password: "Password",
+    passwordHint:
+      "Use at least 8 characters. Spaces and all characters are welcome.",
     existing: "Already have an account?",
     newCustomer: "New to MTOGO?",
     verification: "Check your inbox to verify your email, then sign in.",
@@ -77,6 +83,10 @@ export const CUSTOMER_AUTH = {
       "The link is invalid or expired, or the password could not be saved. Request a new link.",
     backToLogin: "Back to sign in",
     errors: {
+      password_too_short: "The password must have at least 8 characters.",
+      password_too_long: "The password must have at most 128 characters.",
+      password_breached:
+        "This password has appeared in a data breach. Choose another one.",
       customer_identity_exists:
         "A Customer account with this email already exists. Sign in to your account.",
       customer_credentials_invalid: "The email or password is incorrect.",

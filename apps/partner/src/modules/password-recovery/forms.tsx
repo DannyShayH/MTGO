@@ -127,9 +127,6 @@ function ChoosePasswordForm({
   return (
     <form action={action} className={PHONE_FORM}>
       <input type="hidden" name="token" value={token} />
-      <Text id="password-hint" size="small">
-        {copy.passwordHint}
-      </Text>
       {state.error && (
         <Alert variant="error" role="alert">
           {copy[state.error]}
@@ -146,6 +143,9 @@ function ChoosePasswordForm({
           aria-describedby="password-hint"
           required
         />
+        <Text id="password-hint" size="small" className="text-ui-fg-muted">
+          {copy.passwordHint}
+        </Text>
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor="confirmation">{copy.confirmPassword}</Label>

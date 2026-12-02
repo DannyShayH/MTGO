@@ -72,9 +72,16 @@ const Register = ({ setCurrentView, locale, next }: Props) => {
             required
             type="password"
             autoComplete="new-password"
+            aria-describedby="register-password-hint"
             passwordToggleLabel={text.showPassword}
             data-testid="password-input"
           />
+          <p
+            id="register-password-hint"
+            className="-mt-1 text-sm leading-5 text-mtogo-text-secondary"
+          >
+            {text.passwordHint}
+          </p>
         </div>
         <p
           role="alert"

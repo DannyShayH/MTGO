@@ -118,8 +118,12 @@ export async function resetCustomerPassword(
     })
     await removeAuthToken()
     return { success: true }
-  } catch {
-    return { success: false }
+  } catch (error) {
+    const code = customerAuthCode(error)
+    return {
+      success: false,
+      error: code.startsWith("password_") ? code : undefined,
+    }
   }
 }
 
@@ -246,6 +250,13 @@ export async function signup(
 
 function customerAuthCode(error: unknown): CustomerAuthCode {
   if (error instanceof FetchError) {
+    for (const code of [
+      "password_too_short",
+      "password_too_long",
+      "password_breached",
+    ] as const) {
+      if (String(error.message).includes(code)) return code
+    }
     if (error.status === 409) return "customer_identity_exists"
     if (error.status === 403) return "customer_email_verification_required"
     if (error.status === 401 || error.status === 400)
