@@ -13,18 +13,18 @@ import {
   FINANCE_TIMEZONE,
   isCalendarMonth,
 } from "./calculation"
-import { readStatement } from "./statement"
+import { readStatementSummary } from "./statement"
 import { statementMonths } from "./statement-rules"
 import {
   earningsOfMonth,
   restaurantPage,
-  statementSummary,
   type EarningsSummary,
   type RestaurantPageQuery,
   type RestaurantStatementSummary,
 } from "./earnings-rules"
 import { RESTAURANT_FINANCE_MODULE } from "../../modules/restaurant-finance"
 import type RestaurantFinanceModuleService from "../../modules/restaurant-finance/service"
+import { shareInFlightReads } from "./in-flight-reads"
 
 /**
  * MTOGO's earnings across all Restaurants (#256), for operators only. Each
@@ -69,20 +69,7 @@ function earningsMonths(restaurants: Restaurant[], now: Date) {
 
 /** At most this many statements are read at once, to spare the database. */
 const STATEMENT_READS_AT_ONCE = 10
-
-async function readStatementSummary(
-  container: MedusaContainer,
-  restaurant_id: string,
-  month: string,
-) {
-  const { statement } = await readStatement(container, {
-    restaurant_id,
-    month,
-    limit: 0,
-    offset: 0,
-  })
-  return statementSummary(statement as Parameters<typeof statementSummary>[0])
-}
+const shareSummaries = shareInFlightReads<RestaurantStatementSummary[]>()
 
 /**
  * Every Restaurant's statement summary for the month. A closed month is read
@@ -114,14 +101,29 @@ async function readSummaries(
   }
   const summaries = new Map(stored)
   const unread = ids.filter((id) => !stored.has(id))
-  for (let start = 0; start < unread.length; start += STATEMENT_READS_AT_ONCE)
-    await Promise.all(
-      unread
-        .slice(start, start + STATEMENT_READS_AT_ONCE)
-        .map(async (id) =>
-          summaries.set(id, await readStatementSummary(container, id, month)),
-        ),
-    )
+  const live = await shareSummaries(
+    container.resolve<RestaurantFinanceModuleService>(
+      RESTAURANT_FINANCE_MODULE,
+    ),
+    JSON.stringify([month, [...unread].sort((a, b) => a.localeCompare(b))]),
+    async () => {
+      const results: RestaurantStatementSummary[] = []
+      for (
+        let start = 0;
+        start < unread.length;
+        start += STATEMENT_READS_AT_ONCE
+      )
+        results.push(
+          ...(await Promise.all(
+            unread
+              .slice(start, start + STATEMENT_READS_AT_ONCE)
+              .map((id) => readStatementSummary(container, id, month)),
+          )),
+        )
+      return results
+    },
+  )
+  for (const summary of live) summaries.set(summary.restaurant.id, summary)
   return ids.map((id) => summaries.get(id)!)
 }
 

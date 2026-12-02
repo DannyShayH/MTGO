@@ -53,6 +53,7 @@ import {
  */
 
 import type { StatementSnapshot } from "../../types/restaurant-statement"
+import { statementSummary } from "./earnings-rules"
 
 type Finance = RestaurantFinanceModuleService
 
@@ -509,6 +510,50 @@ export type StatementReadInput = {
   month: string
   limit: number
   offset: number
+}
+
+/** Earnings needs the header and funding totals, without entries or day views. */
+export async function readLiveStatementSummary(
+  container: MedusaContainer,
+  restaurant_id: string,
+  month: string,
+  now: Date,
+  cutoff?: Date,
+) {
+  const restaurant = await readRestaurant(container, restaurant_id)
+  const context = await readFeeContext(container, restaurant, cutoff)
+  const [header, booked] = await Promise.all([
+    readHeader(container, context, month, now, cutoff),
+    resolveFinance(container).listFinanceJournalEntries(
+      {
+        restaurant_id,
+        posting_month: month,
+        ...(cutoff ? { posted_at: { $lt: cutoff } } : {}),
+      },
+      {
+        select: [
+          "food_credit",
+          "raw_food_credit",
+          "funded_by",
+          "original_month",
+          "posting_month",
+        ],
+        take: null,
+      },
+    ),
+  ])
+  return statementSummary({
+    restaurant: { id: restaurant.id, name: restaurant.name },
+    ...header,
+    mtogo_funded_food_credits: mtogoFundedFoodCredits(
+      header.totals.food_credits,
+      booked.map((entry) => ({
+        food_credit: exact(entry, "food_credit"),
+        funded_by: entry.funded_by,
+        is_adjustment: entry.original_month !== entry.posting_month,
+      })),
+    ),
+  })
 }
 
 /**

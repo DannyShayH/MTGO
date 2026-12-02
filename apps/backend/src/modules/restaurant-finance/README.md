@@ -152,7 +152,15 @@ names the purchase or terms evidence that is missing
   snapshot: lifecycle, completeness, commission, service fee and MTOGO-funded
   credits), so Earnings reads a closed month in one query without its entries.
   Closures stored before #256 have no summary and are read through
-  `readStatement` instead; the current month is always read live.
+  `readStatement` instead; the current month is always read live. Concurrent
+  Earnings reads for the same month and Restaurant set share the in-flight
+  statement summaries; the result is discarded as soon as the read finishes.
+  Each underlying live statement still takes its Restaurant's finance guard
+  so that it remains consistent with posting and closure.
+  Earnings reads the header and MTOGO-funded credits directly through the
+  shared statement rules, avoiding entry pages, Order display IDs, receipts
+  for those entries and daily breakdowns. In-flight sharing is scoped to the
+  finance service so requests with different HTTP containers can share it.
 - `pending-handovers.ts`, `cancellation-sources.ts` and `participation.ts`
   collect durable source evidence for recovery and boundary reads.
 - `statement.ts`, `statement-read.ts` and `statement-rules.ts`: the shared

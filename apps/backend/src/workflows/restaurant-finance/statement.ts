@@ -24,7 +24,12 @@ import {
   statementMonths,
   type Total,
 } from "./statement-rules"
-import { readLiveStatement, type StatementReadInput } from "./statement-read"
+import {
+  readLiveStatement,
+  readLiveStatementSummary,
+  type StatementReadInput,
+} from "./statement-read"
+import { statementSummary } from "./earnings-rules"
 export type { StatementReadInput } from "./statement-read"
 import type { StatementSnapshot } from "../../types/restaurant-statement"
 export type { StatementSnapshot } from "../../types/restaurant-statement"
@@ -96,6 +101,51 @@ const assertCalendarMonth = (month: string) => {
       "statement_month_invalid",
       "statement_month_invalid",
     )
+}
+
+/** The same guarded statement rules, omitting the detail views Earnings discards. */
+export async function readStatementSummary(
+  container: MedusaContainer,
+  restaurant_id: string,
+  month: string,
+) {
+  assertCalendarMonth(month)
+  const input = { restaurant_id, month, limit: 0, offset: 0 }
+  const closed =
+    month === copenhagenMonthOf(new Date())
+      ? null
+      : await readClosedStatement(container, input)
+  if (closed)
+    return statementSummary(
+      closed.statement as Parameters<typeof statementSummary>[0],
+    )
+  const lock = restaurantFinanceLock(restaurant_id)
+  return container.resolve(Modules.LOCKING).execute(
+    lock.key,
+    async () => {
+      const now = new Date()
+      const closed =
+        month === copenhagenMonthOf(now)
+          ? null
+          : await readClosedStatement(container, input)
+      if (closed)
+        return statementSummary(
+          closed.statement as Parameters<typeof statementSummary>[0],
+        )
+      const cutoff =
+        month < copenhagenMonthOf(now)
+          ? copenhagenMonthPeriod(month).ends_at
+          : undefined
+      return readLiveStatementSummary(
+        container,
+        restaurant_id,
+        month,
+        cutoff ?? now,
+        cutoff,
+      )
+    },
+    { timeout: lock.timeout, expire: lock.ttl },
+  )
 }
 
 /** The month's fixed closed statement, one page of it, or null before closure. */
