@@ -581,6 +581,10 @@ medusaIntegrationTestRunner({
         expect(new Date(intended[0].claim_deadline).getTime()).toBe(
           new Date(record.accepted_at!).getTime() + 30 * 60 * 1000,
         )
+        // An as soon as possible Order is released at acceptance (#299).
+        expect(new Date(intended[0].release_at).getTime()).toBe(
+          new Date(record.accepted_at!).getTime(),
+        )
       })
 
       it.each([

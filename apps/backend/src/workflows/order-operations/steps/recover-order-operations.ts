@@ -63,8 +63,8 @@ export async function expireDueOrder(
  *    timeout cancellation and full-refund obligation through the shared
  *    engine, under the same Order lock and revision guard as acceptance, so a
  *    racing acceptance and the sweep cannot both win.
- * 2. Accepted work still unassigned at its claim deadline (acceptance plus
- *    thirty minutes, #162) is cancelled with its full-refund obligation and
+ * 2. Accepted work still unassigned at its claim deadline (Release time plus
+ *    thirty minutes, #162, #299) is cancelled with its full-refund obligation and
  *    any prepared-food credit, under the same Order guard the claim takes,
  *    then settled. Its delivery ends as `cancelled` through the shared
  *    terminal boundary, so a processed deadline is never read again; work

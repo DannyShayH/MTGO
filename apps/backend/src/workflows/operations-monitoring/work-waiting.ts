@@ -6,7 +6,7 @@ import { UNASSIGNED_ATTENTION_MS } from "../delivery/attention-rules"
 
 /**
  * The moment before which an unassigned delivery has waited over ten minutes
- * (#260): its acceptance must be strictly earlier. The same ten minutes as
+ * (#260): its Release time must be strictly earlier. The same ten minutes as
  * the #49 unassigned attention deadline, so both name the same Orders.
  */
 export const unassignedWaitingCutoff = (now: Date) =>
@@ -21,7 +21,7 @@ export const unassignedDeliveriesFigure = (
   period: { at },
   total: counts.total,
   waiting_over_ten_minutes: counts.waiting,
-  // Every delivery records its acceptance, so none is left out.
+  // Every delivery records its Release time, so none is left out.
   exclusions: [],
 })
 

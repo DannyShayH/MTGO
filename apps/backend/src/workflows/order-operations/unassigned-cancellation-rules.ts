@@ -30,10 +30,10 @@ export type UnassignedDeliveryFacts = {
 
 /**
  * Whether accepted work is cancelled because it is still unassigned at
- * acceptance plus thirty minutes (#162; spec #48 stories 43-45; ADR-0011).
- * The delivery's claim deadline is derived from the durable acceptance time
- * and is the same boundary the claim rule refuses at, so exactly at it the
- * work is cancelled and never claimed. A recorded cancellation is the current
+ * its Release time plus thirty minutes (#162, #299; spec #48 stories 43-45;
+ * ADR-0011). The delivery's claim deadline is derived from the durable
+ * Release time and is the same boundary the claim rule refuses at, so
+ * exactly at it the work is cancelled and never claimed. A recorded cancellation is the current
  * outcome; an earlier successful assignment always prevents this one.
  */
 export function decideUnassignedCancellation(

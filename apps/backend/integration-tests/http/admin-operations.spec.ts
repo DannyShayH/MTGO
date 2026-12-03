@@ -145,9 +145,9 @@ medusaIntegrationTestRunner({
     }
 
     /**
-     * An accepted, unassigned delivery whose recorded acceptance lies
-     * `minutes` before now, with the claim and attention deadlines the
-     * acceptance derives moved with it.
+     * An accepted, unassigned delivery whose recorded acceptance, and so its
+     * Release time, lies `minutes` before now, with the claim and attention
+     * deadlines the Release time derives moved with it.
      */
     const acceptedMinutesAgo = async (minutes: number) => {
       const order = await accepted()
@@ -158,6 +158,7 @@ medusaIntegrationTestRunner({
       await delivery().updateIntendedDeliveries({
         id: record.id,
         accepted_at: new Date(acceptedAt),
+        release_at: new Date(acceptedAt),
         claim_deadline: new Date(acceptedAt + 30 * MINUTE),
       })
       const [owed] = await delivery().listDeliveryAttentions({

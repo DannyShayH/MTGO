@@ -3,7 +3,8 @@ import { ORDER_OPERATION_MODULE } from "../../modules/order-operation"
 import type OrderOperationModuleService from "../../modules/order-operation/service"
 import type { CancellationCategory } from "../../modules/order-operation/models/order-operation"
 import type { RefundOutcome } from "../../modules/order-operation/models/refund-obligation"
-import { CLAIM_WINDOW_MS } from "../delivery/assignment-rules"
+import { DELIVERY_MODULE } from "../../modules/delivery"
+import type DeliveryModuleService from "../../modules/delivery/service"
 
 /** A stored timestamp as ISO text, or null when it was never recorded. */
 export const iso = (value: Date | string | null | undefined) =>
@@ -13,18 +14,17 @@ export type CancellationFacts = {
   cancelled_at?: Date | string | null
   cancellation_category?: CancellationCategory | null
   acceptance_deadline?: Date | string | null
-  accepted_at?: Date | string | null
+  /** The delivery's authoritative claim deadline, when it had accepted work. */
+  claim_deadline?: Date | string | null
 }
 
 /** When a cancellation took effect: an automatic one at its deadline. */
 function effectiveAt(facts: CancellationFacts): string | null {
   if (facts.cancellation_category === "acceptance_timeout")
     return iso(facts.acceptance_deadline)
-  // The unassigned deadline derives from the durable acceptance time (#162).
-  if (facts.cancellation_category === "unassigned_timeout" && facts.accepted_at)
-    return iso(
-      new Date(new Date(facts.accepted_at).getTime() + CLAIM_WINDOW_MS),
-    )
+  // The delivery stored its claim deadline from the Release time (#162, #299).
+  if (facts.cancellation_category === "unassigned_timeout")
+    return iso(facts.claim_deadline)
   return null
 }
 
@@ -33,7 +33,7 @@ function effectiveAt(facts: CancellationFacts): string | null {
  * `cancelled_at` is when the server processed it; `effective_at` is when it
  * took effect. They differ for a timeout recovered after downtime (#144),
  * which took effect at the acceptance deadline, and for unassigned work
- * (#162), which took effect at acceptance plus thirty minutes.
+ * (#162), which took effect at the delivery's claim deadline.
  */
 export type CancellationOutcome = {
   category: CancellationCategory
@@ -51,6 +51,21 @@ export const cancellationOutcome = (
     cancelled_at,
     effective_at: effectiveAt(facts) || cancelled_at,
   }
+}
+
+/** Each Order's delivery claim deadline, with one indexed query on `order_id`. */
+export async function claimDeadlinesOf(
+  container: MedusaContainer,
+  orderIds: string[],
+): Promise<Map<string, Date | string>> {
+  if (!orderIds.length) return new Map()
+  const rows = await container
+    .resolve<DeliveryModuleService>(DELIVERY_MODULE)
+    .listIntendedDeliveries(
+      { order_id: orderIds },
+      { take: null, select: ["order_id", "claim_deadline"] },
+    )
+  return new Map(rows.map((row) => [row.order_id, row.claim_deadline]))
 }
 
 type ObligationRow = {

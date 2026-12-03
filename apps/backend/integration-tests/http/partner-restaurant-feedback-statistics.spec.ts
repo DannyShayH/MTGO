@@ -53,6 +53,7 @@ medusaIntegrationTestRunner({
         destination_postal_code: "2200",
         order_reference: 1,
         accepted_at: at,
+        release_at: at,
         claim_deadline: at,
         assigned_agent_id: "agent_secret",
         terminal_outcome: "delivered",

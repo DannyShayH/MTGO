@@ -26,7 +26,7 @@ import DeliveryLocation from "./models/delivery-location"
 
 /**
  * The scope of the operations counts of work waiting (#260): deliveries
- * accepted strictly before `waiting_before` have waited over ten minutes.
+ * released strictly before `waiting_before` have waited over ten minutes.
  */
 export type WorkWaitingFilter = { waiting_before: Date; restaurant_id?: string }
 
@@ -120,6 +120,8 @@ export type EstablishedDelivery = {
   destination_postal_code: string
   order_reference: number
   accepted_at: Date
+  /** The Release time: when the work becomes claimable (#299). */
+  release_at: Date
   claim_deadline: Date
 }
 
@@ -133,8 +135,8 @@ export type AssignmentCommand = {
   /** Decided under the Order's guard by the caller. */
   order_active: boolean
   now: Date
-  /** When assigned work without pickup needs attention, from its acceptance (#163). */
-  pickup_attention_due_at: (accepted_at: Date | string) => Date
+  /** When assigned work without pickup needs attention, from its Release time (#163, #299). */
+  pickup_attention_due_at: (release_at: Date | string) => Date
 }
 
 /** What the pickup rule needs, read under the delivery row lock. */
@@ -345,7 +347,7 @@ class DeliveryModuleService extends MedusaService({
 
   /**
    * Counts unended deliveries without an assigned agent (#260), and those
-   * accepted strictly before `waiting_before`, in one query. A delivery only
+   * released strictly before `waiting_before`, in one query. A delivery only
    * exists for an accepted Order and ends when the Order ends, so these are
    * the Open Orders without a Delivery agent. An accepted cancellation ends
    * the delivery in a second write; if a process stops between the two, the
@@ -364,7 +366,7 @@ class DeliveryModuleService extends MedusaService({
       .whereNull("deleted_at")
       .select(
         knex.raw("count(*) as total"),
-        knex.raw("count(*) filter (where accepted_at < ?) as waiting", [
+        knex.raw("count(*) filter (where release_at < ?) as waiting", [
           input.waiting_before,
         ]),
       )
@@ -380,7 +382,7 @@ class DeliveryModuleService extends MedusaService({
    * The two differ only if a process stops between an accepted
    * cancellation and the delivery's end, until the next attention sweep
    * resolves the item (at most a minute). Per type, it also
-   * counts the items on deliveries still unassigned and accepted strictly
+   * counts the items on deliveries still unassigned and released strictly
    * before `waiting_before`, the Orders counted as waiting over ten minutes.
    */
   @InjectManager()
@@ -403,7 +405,7 @@ class DeliveryModuleService extends MedusaService({
         "a.type",
         knex.raw("count(*) as count"),
         knex.raw(
-          "count(*) filter (where d.assigned_agent_id is null and d.accepted_at < ?) as waiting_unassigned",
+          "count(*) filter (where d.assigned_agent_id is null and d.release_at < ?) as waiting_unassigned",
           [input.waiting_before],
         ),
       )
@@ -855,7 +857,7 @@ class DeliveryModuleService extends MedusaService({
       {
         order_id: command.order_id,
         type: "assigned_without_pickup",
-        due_at: command.pickup_attention_due_at(record.accepted_at),
+        due_at: command.pickup_attention_due_at(record.release_at),
       },
       context,
     )

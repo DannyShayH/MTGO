@@ -32,6 +32,14 @@ const IntendedDelivery = model
     destination_postal_code: model.text(),
     order_reference: model.number(),
     accepted_at: model.dateTime(),
+    /**
+     * The Release time (#299): when the Delivery becomes claimable. The
+     * claim deadline and the unassigned and assigned-without-pickup
+     * attention deadlines count from it. It equals acceptance for every
+     * Order until Scheduled Orders (#189) release some later.
+     */
+    release_at: model.dateTime(),
+    /** The Release time plus the claim window. */
     claim_deadline: model.dateTime(),
     assigned_agent_id: model.text().nullable(),
     active_agent_id: model.text().nullable(),

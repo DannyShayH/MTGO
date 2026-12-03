@@ -35,7 +35,7 @@ const MAX_LIST_BATCHES = 20
  * work owes the unreachable-Customer clock (#164) beside stalled transit.
  */
 function findOwedAttention(record: {
-  accepted_at: Date | string
+  release_at: Date | string
   assigned_agent_id: string | null
   picked_up_at: Date | string | null
   arrived_at: Date | string | null
@@ -46,14 +46,14 @@ function findOwedAttention(record: {
     return [
       {
         type: "unassigned",
-        due_at: unassignedAttentionDueAt(record.accepted_at),
+        due_at: unassignedAttentionDueAt(record.release_at),
       },
     ]
   if (!record.picked_up_at)
     return [
       {
         type: "assigned_without_pickup",
-        due_at: stalledAttentionDueAt(record.accepted_at),
+        due_at: stalledAttentionDueAt(record.release_at),
       },
     ]
   const transit = {
@@ -72,8 +72,8 @@ function findOwedAttention(record: {
 
 /**
  * Store the obligations the delivery's current stage owes (#158, #163, #164),
- * from its durable acceptance, pickup or arrival time: unassigned at
- * acceptance plus ten minutes, uncollected at acceptance plus thirty,
+ * from its durable Release time, pickup or arrival time: unassigned at
+ * release plus ten minutes, uncollected at release plus thirty,
  * undelivered at pickup plus thirty and, once arrived, unreachable at arrival
  * plus ten. Repeats keep the first record and its deadline. Ended work, and
  * work without reliable delivery facts, gets none.
@@ -87,7 +87,7 @@ export const scheduleOwedDeliveryAttentionStep = createStep(
       {
         take: 1,
         select: [
-          "accepted_at",
+          "release_at",
           "assigned_agent_id",
           "picked_up_at",
           "arrived_at",

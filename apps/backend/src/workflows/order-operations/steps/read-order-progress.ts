@@ -147,7 +147,7 @@ export async function readOrderProgress(
     .listIntendedDeliveries(
       { order_id: row.order_id },
       {
-        select: DELIVERY_PROGRESS_FIELDS,
+        select: [...DELIVERY_PROGRESS_FIELDS, "claim_deadline"],
         take: 1,
       },
     )
@@ -160,7 +160,10 @@ export async function readOrderProgress(
     preparation_started_at: iso(row.preparation_started_at),
     ready_at: iso(row.ready_at),
     available_actions: customerActions(row, now),
-    cancellation: cancellationOutcome(row),
+    cancellation: cancellationOutcome({
+      ...row,
+      claim_deadline: record?.claim_deadline,
+    }),
     refund: refunds.get(row.order_id) ?? null,
     delivery: record ? deliveryProgressOf(record) : null,
   }

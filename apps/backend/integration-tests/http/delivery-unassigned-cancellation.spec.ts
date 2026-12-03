@@ -93,6 +93,7 @@ medusaIntegrationTestRunner({
       await delivery().updateIntendedDeliveries({
         id: record.id,
         accepted_at,
+        release_at: accepted_at,
         claim_deadline: deadline,
       })
       const operation = await recordOf(order_id)

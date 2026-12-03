@@ -552,6 +552,7 @@ medusaIntegrationTestRunner({
         destination_postal_code: "2200",
         order_reference: 990001,
         accepted_at: now,
+        release_at: now,
         claim_deadline: now,
         terminal_outcome: "delivered",
         terminal_at: now,

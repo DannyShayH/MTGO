@@ -661,6 +661,7 @@ export async function retimeOrder(
         intended,
         [
           "accepted_at",
+          "release_at",
           "assigned_at",
           "picked_up_at",
           "native_sync_queued_at",
@@ -675,7 +676,7 @@ export async function retimeOrder(
       claim_deadline:
         outcome === "unassigned_timeout"
           ? retime(new Date(intended.claim_deadline!))
-          : after(intended.accepted_at, intended.claim_deadline),
+          : after(intended.release_at, intended.claim_deadline),
     })
   for (const attention of await delivery.listDeliveryAttentions({ order_id }))
     await delivery.updateDeliveryAttentions({

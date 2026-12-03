@@ -7,16 +7,16 @@ import type {
   AttentionRuleFacts,
 } from "../../modules/delivery/service"
 
-/** Unassigned work needs operator attention at acceptance plus ten minutes. */
+/** Unassigned work needs operator attention at its Release time plus ten minutes. */
 export const UNASSIGNED_ATTENTION_MS = 10 * 60 * 1000
 
-/** The durable Restaurant acceptance time is the only origin of the deadline. */
-export const unassignedAttentionDueAt = (acceptedAt: Date | string) =>
-  new Date(new Date(acceptedAt).getTime() + UNASSIGNED_ATTENTION_MS)
+/** The durable Release time (#299) is the only origin of the deadline. */
+export const unassignedAttentionDueAt = (releaseAt: Date | string) =>
+  new Date(new Date(releaseAt).getTime() + UNASSIGNED_ATTENTION_MS)
 
 /**
  * Assigned work needs operator attention thirty minutes after its origin:
- * acceptance while uncollected, pickup while undelivered (#163). These are
+ * the Release time while uncollected, pickup while undelivered (#163). These are
  * attention thresholds, never promised times or automatic outcomes.
  */
 export const STALLED_ATTENTION_MS = 30 * 60 * 1000

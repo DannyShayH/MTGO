@@ -75,7 +75,6 @@ export async function readOperatorCancellation(
           "cancellation_category",
           "cancellation_note",
           "acceptance_deadline",
-          "accepted_at",
         ],
         take: 1,
       },
@@ -85,7 +84,10 @@ export async function readOperatorCancellation(
     .resolve<DeliveryModuleService>(DELIVERY_MODULE)
     .listIntendedDeliveries(
       { order_id },
-      { select: ["terminal_outcome", "terminal_at"], take: 1 },
+      {
+        select: ["terminal_outcome", "terminal_at", "claim_deadline"],
+        take: 1,
+      },
     )
   const [refunds, credits] = await Promise.all([
     refundOutcomesOf(container, [order_id]),
@@ -95,6 +97,7 @@ export async function readOperatorCancellation(
   const cancellation = cancellationOutcome({
     ...record,
     cancellation_category: category,
+    claim_deadline: delivery?.claim_deadline,
   })
   return {
     order_id,

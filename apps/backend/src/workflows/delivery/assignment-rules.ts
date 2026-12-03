@@ -1,6 +1,6 @@
 import type { AssignmentFacts } from "../../modules/delivery/service"
 
-/** Unassigned work can be claimed strictly before acceptance plus thirty minutes. */
+/** Unassigned work can be claimed strictly before its Release time plus thirty minutes. */
 export const CLAIM_WINDOW_MS = 30 * 60 * 1000
 
 /** Accepted, nonterminal Order states: preparation does not gate claiming. */

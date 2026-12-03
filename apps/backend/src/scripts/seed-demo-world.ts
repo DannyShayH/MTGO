@@ -1025,16 +1025,16 @@ async function rescheduleAttention(
   const delivery = container.resolve<DeliveryModuleService>(DELIVERY_MODULE)
   const [intended] = await delivery.listIntendedDeliveries(
     { order_id },
-    { take: 1, select: ["accepted_at", "picked_up_at"] },
+    { take: 1, select: ["release_at", "picked_up_at"] },
   )
   if (!intended) return
   for (const attention of await delivery.listDeliveryAttentions({ order_id })) {
     if (attention.raised_at) continue
     let due_at: Date | null = null
     if (attention.type === "unassigned")
-      due_at = unassignedAttentionDueAt(intended.accepted_at)
+      due_at = unassignedAttentionDueAt(intended.release_at)
     if (attention.type === "assigned_without_pickup")
-      due_at = stalledAttentionDueAt(intended.accepted_at)
+      due_at = stalledAttentionDueAt(intended.release_at)
     if (
       attention.type === "in_transit_without_delivery" &&
       intended.picked_up_at

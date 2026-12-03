@@ -279,6 +279,7 @@ export async function backdate(
       handover,
       [
         "accepted_at",
+        "release_at",
         "claim_deadline",
         "assigned_at",
         "picked_up_at",

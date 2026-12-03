@@ -269,9 +269,9 @@ Signing in, viewing a destination and returning to the work list are delivery ag
 
 - [x] **Delivery agent access:** Operators create access. Agents see available work in their area and assigned deliveries; Customer contact details become visible after assignment.
 - [x] **Assignment:** Agents claim available work in their operating area, with at most one active delivery and one responsible agent per delivery; operators can intervene.
-- [x] **Unclaimed work:** Alert an operator after ten minutes and cancel after thirty if still unassigned, from acceptance. MTOGO bears prepared-food loss and the Customer receives a full refund.
+- [x] **Unclaimed work:** Alert an operator after ten minutes and cancel after thirty if still unassigned, from the Release time, which is acceptance until Scheduled Orders ([ADR-0024](/MTGO/architecture/decisions/0024-scheduled-orders-accepted-at-placement-and-released-before-the-requested-time/)). MTOGO bears prepared-food loss and the Customer receives a full refund.
 - [x] **Release and reassignment:** Outside the MVP, before and after pickup.
-- [x] **Stalled assigned work and operating areas:** Operators manage areas. Attention is required after thirty minutes from acceptance without pickup or thirty minutes from pickup without delivery; operators record continuation or failure.
+- [x] **Stalled assigned work and operating areas:** Operators manage areas. Attention is required after thirty minutes from the Release time without pickup or thirty minutes from pickup without delivery; operators record continuation or failure.
 - [x] **Preparation sequence:** Preparation and assignment proceed independently after acceptance. Pickup requires ready food and an assigned agent.
 - [x] **Handover and failure:** Handover to the Customer or designated recipient; contact attempts and operator escalation after ten minutes for an unreachable Customer. Customer-caused failure has no automatic refund; MTOGO-caused failure requires a full refund.
 - [x] **Status corrections:** Operators may correct mistakes with a reason, retaining original events and the identity of the person making the correction.

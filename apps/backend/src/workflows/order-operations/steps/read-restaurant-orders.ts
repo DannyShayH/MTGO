@@ -23,6 +23,7 @@ import {
   iso,
   cancellationOutcome,
   CancellationOutcome,
+  claimDeadlinesOf,
   foodCreditsOf,
   type FoodCreditView,
   refundOutcomesOf,
@@ -162,8 +163,9 @@ function toRestaurantOrder(
   refund: RefundOutcomeView | undefined,
   now: Date,
   food_credit: FoodCreditView | undefined,
+  claim_deadline: Date | string | undefined,
 ): RestaurantOrder {
-  const cancellation = cancellationOutcome(operation)
+  const cancellation = cancellationOutcome({ ...operation, claim_deadline })
   return {
     id: order.id,
     display_id: order.display_id,
@@ -287,10 +289,11 @@ export const listRestaurantOrdersStep = createStep(
     const cancelled = rows
       .filter(({ state }) => state === "cancelled")
       .map((r) => r.order_id)
-    const [orders, refunds, credits] = await Promise.all([
+    const [orders, refunds, credits, deadlines] = await Promise.all([
       readOrders(container, rows),
       refundOutcomesOf(container, cancelled),
       foodCreditsOf(container, cancelled),
+      claimDeadlinesOf(container, cancelled),
     ])
     const now = new Date()
     return new StepResponse({
@@ -303,6 +306,7 @@ export const listRestaurantOrdersStep = createStep(
             refunds.get(operation.order_id),
             now,
             credits.get(operation.order_id),
+            deadlines.get(operation.order_id),
           ),
         ),
       count,
@@ -347,9 +351,11 @@ export async function readRestaurantOrder(
     | undefined
   const order = row && (await readOrders(container, [row])).get(row.order_id)
   if (!row || !order) throw orderNotFound()
-  const [refunds, credits] = await Promise.all([
+  const cancelled = row.state === "cancelled" ? [row.order_id] : []
+  const [refunds, credits, deadlines] = await Promise.all([
     refundOutcomesOf(container, [row.order_id]),
     foodCreditsOf(container, [row.order_id]),
+    claimDeadlinesOf(container, cancelled),
   ])
   const now = new Date()
   // Only a delivered Order can have been rated (#249).
@@ -363,6 +369,7 @@ export async function readRestaurantOrder(
     refunds.get(row.order_id),
     now,
     credits.get(row.order_id),
+    deadlines.get(row.order_id),
   )
   return {
     order: {

@@ -1,11 +1,18 @@
 # Delivery module
 
 `IntendedDelivery` stores one record per accepted paid Order. Its unique Order
-identity preserves the original acceptance time and thirty-minute claim
-deadline across retries. It retains the pickup address and historical destination
+identity preserves the original acceptance time, Release time and thirty-minute
+claim deadline across retries. It retains the pickup address and historical destination
 postal code, but no Customer name, street, phone or instructions. The available
 read checks agent authorization, both approved postal codes and the deadline.
 Unrecorded legacy acceptance stays unavailable.
+
+The **Release time** (`release_at`, #299) is when the Delivery becomes
+claimable. The claim deadline is the Release time plus thirty minutes, and the
+`unassigned` and `assigned_without_pickup` attention deadlines count from it.
+Every Order is released at acceptance today, and the migration set
+`release_at = accepted_at` on existing Deliveries, so every deadline keeps its
+value. Scheduled Orders (#189, ADR-0024) will release later.
 
 The accepted-order backfill runs during `db:migrate`; fresh acceptance establishes
 the record in the same workflow. Available reads traverse bounded candidate
@@ -165,7 +172,7 @@ and the ended Order resolves its attention as `order_ended`.
 Customer-contact privacy, retries and reused retry identities, two agents
 racing for one delivery and one agent for two, refusals (areas, deadline,
 inactive Order, unaccepted work, other actors, revocation), the deadline at
-exactly and 1 ms before acceptance plus thirty minutes through the workflow's
+exactly and 1 ms before the Release time plus thirty minutes through the workflow's
 server-time input, responsibility after an area change, the operator list and
 assignment, operator races with a claim, another operator, an area change and
 revocation, and twenty concurrent current-delivery reads (measured locally
@@ -225,9 +232,9 @@ same sweep, rule and list.
 
 | `type`                        | Scheduled by                     | Due at                       | Ends with                    |
 | ----------------------------- | -------------------------------- | ---------------------------- | ---------------------------- |
-| `unassigned`                  | acceptance (`establishDelivery`) | acceptance plus ten minutes  | assignment                   |
+| `unassigned`                  | acceptance (`establishDelivery`) | release plus ten minutes     | assignment                   |
 | `access_revoked`              | revocation of an agent with work | at once (raised immediately) | the Order or delivery ending |
-| `assigned_without_pickup`     | assignment (`assignDelivery`)    | acceptance plus thirty min   | pickup                       |
+| `assigned_without_pickup`     | assignment (`assignDelivery`)    | release plus thirty minutes  | pickup                       |
 | `in_transit_without_delivery` | pickup (`recordPickup`)          | pickup plus thirty minutes   | handover or another terminal |
 | `arrived_without_handover`    | arrival (`recordArrival`)        | arrival plus ten minutes     | handover or another terminal |
 
@@ -241,12 +248,12 @@ resolves the same way for any record a sweep reaches after a terminal
 outcome.
 
 Acceptance creates the delivery record and its `unassigned` attention, due at
-the durable acceptance time plus ten minutes, in one transaction
+the durable Release time plus ten minutes, in one transaction
 (`establishDelivery`), so no committed delivery lacks its obligation. The
 `schedule-delivery-attention` migration script schedules it for work accepted
 before #158; `schedule-stalled-delivery-attention` schedules the owed
 stalled-work condition for assigned, unended work from before #163, from its
-recorded acceptance or pickup time. The `recover-delivery-attention` job runs
+recorded Release time or pickup time. The `recover-delivery-attention` job runs
 `recoverDeliveryAttentionWorkflow` every minute, so its first tick after a
 worker starts is the startup reconciliation. A sweep reads at most ten pages
 of fifty per phase. Phase one raises or resolves obligations due at or before
@@ -265,11 +272,11 @@ milestone cannot leave obsolete attention outstanding. Attention never cancels, 
 assigns work, and the list does not investigate or correct (#49).
 
 `integration-tests/http/delivery-attention.spec.ts` covers 1 ms before and
-exactly at acceptance plus ten minutes, downtime and repeated or concurrent
+exactly at the Release time plus ten minutes, downtime and repeated or concurrent
 sweeps, claims and operator assignments before and after raising, a sweep
 racing an assignment, ended Orders, paging, operator-only access and the
-backfill; for #163 it covers 1 ms before, exactly at and after acceptance or
-pickup plus thirty minutes, repeat sweeps, operator assignment, pickup,
+backfill; for #163 it covers 1 ms before, exactly at and after the Release
+time or pickup plus thirty minutes, repeat sweeps, operator assignment, pickup,
 handover and failure resolving attention, a sweep racing pickup, the agent's
 current view and the stalled-work backfill. `src/workflows/delivery/__tests__/attention-rules.unit.spec.ts`
 covers the decision table.

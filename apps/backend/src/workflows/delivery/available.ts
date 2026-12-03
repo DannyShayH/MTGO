@@ -120,6 +120,9 @@ export const establishIntendedDeliveryStep = createStep(
     if (!restaurant || !order?.shipping_address?.postal_code)
       return new StepResponse<DeliveryRecord | null, Created>(null, null)
     const acceptedAt = new Date(accepted.accepted_at)
+    // Every Order is released at acceptance (#299); the claim and
+    // attention clocks count from the Release time.
+    const releaseAt = acceptedAt
     try {
       const record = await delivery.establishDelivery({
         delivery: {
@@ -131,9 +134,10 @@ export const establishIntendedDeliveryStep = createStep(
           destination_postal_code: order.shipping_address.postal_code,
           order_reference: order.display_id,
           accepted_at: acceptedAt,
-          claim_deadline: new Date(acceptedAt.getTime() + CLAIM_WINDOW_MS),
+          release_at: releaseAt,
+          claim_deadline: new Date(releaseAt.getTime() + CLAIM_WINDOW_MS),
         },
-        unassigned_attention_due_at: unassignedAttentionDueAt(acceptedAt),
+        unassigned_attention_due_at: unassignedAttentionDueAt(releaseAt),
       })
       return new StepResponse<DeliveryRecord | null, Created>(record, {
         id: record.id,

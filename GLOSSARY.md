@@ -88,6 +88,18 @@ _Avoid_: Admin, user (when the operator role matters)
 A Customer's paid purchase of food from exactly one Restaurant for one delivery destination and one intended delivery. It awaits Restaurant acceptance when first placed.
 _Avoid_: Basket, payment, delivery (when referring to the purchase)
 
+**Requested delivery time**:
+The Copenhagen time later the same day, on a quarter-hour, at which a Customer asks for an Order to be delivered. It is fixed when the Order is placed. It is the Customer's request, not a promise or an arrival estimate: the Order timeline's recorded milestones stay authoritative.
+_Avoid_: Delivery time, ETA, arrival estimate, slot
+
+**Scheduled Order**:
+An Order placed with a Requested delivery time. Every other Order is for delivery as soon as possible, which stays the default. A Scheduled Order costs the same and follows the same commercial terms.
+_Avoid_: Pre-order, future order, delayed order
+
+**Release time**:
+The moment an Order's Delivery becomes claimable by Delivery agents, from which the claim deadline runs. For a Scheduled Order it is 45 minutes before the Requested delivery time, or acceptance if that is later; for any other Order it is acceptance.
+_Avoid_: Dispatch time, pickup time
+
 **Payment attempt**:
 A submitted request to pay for one reviewed purchase. It can be declined, uncertain or successful; only successful payment places an Order. A retry after a definite decline is a new attempt for the same intended purchase.
 _Avoid_: Order, charge (when the outcome is still uncertain)
@@ -161,7 +173,7 @@ A paid Order that has not been delivered, cancelled or marked failed.
 _Avoid_: Pending payment, unresolved refund
 
 **Order processing time**:
-The elapsed time from placing a paid Order to confirmed handover of its food.
+The elapsed time from placing a paid Order to confirmed handover of its food. Scheduled Orders are excluded and counted as an exclusion.
 _Avoid_: Work item cycle time, Feature lead time
 
 **Delivery transit time**:
