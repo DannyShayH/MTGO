@@ -1,0 +1,177 @@
+name: Backend coverage
+# Reusable: the ready flow (on_ready.yml) and dependency verification
+# (dependency-verification.yml) both call it, so coverage runs the same way in
+# each. The caller grants the permissions; statuses: write only when it
+# reports statuses.
+
+on:
+  workflow_call:
+    inputs:
+      report-statuses:
+        description: Report insitu commit statuses; disable for read-only dependency PR tokens
+        type: boolean
+        default: true
+      upload-lcov:
+        description: Upload the merged LCOV as backend-coverage-<commit SHA>, which on_main.yml imports into SonarQube
+        type: boolean
+        default: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  # The unit and HTTP specs with coverage are the slowest backend check. One
+  # 4-vCPU runner fits only three Jest workers (each boots its own Medusa app,
+  # and the fourth core stays free for PostgreSQL), so the suite is split over
+  # three runners with Jest's --shard. gate applies the unchanged global
+  # thresholds to the merged report of all three shards.
+  shard:
+    name: Backend coverage shard ${{ matrix.shard }} of 3
+    runs-on: ubuntu-latest
+    # Each shard's insitu task stops at 15 minutes; this only bounds a hang
+    # outside it, such as setup.
+    timeout-minutes: 30
+    strategy:
+      # The gate needs every shard; stop the others as soon as one fails.
+      fail-fast: true
+      matrix:
+        # Keep in step with the coverage-shard-* checks in .insitu.yml.
+        shard: [1, 2, 3]
+
+    # Throwaway database for integration tests
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: medusa_ci_build
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      # Only for the Redis locking spec (#195), through LOCKING_TEST_REDIS_URL.
+      redis:
+        image: redis:7.4.5
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up runner environment
+        uses: ./.github/actions/prep-runner
+        with:
+          report-statuses: ${{ inputs.report-statuses }}
+
+      # Throwaway database: trade crash safety for speed. Every HTTP spec
+      # creates its own database and runs all Medusa migrations on it, and
+      # three workers write at once, so waiting on disk flushes is wasted time.
+      # These settings take effect on reload, without a restart.
+      - name: Tune the throwaway PostgreSQL for tests
+        run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 \
+            -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "SELECT pg_reload_conf()"
+
+      - name: Backend unit and HTTP tests with coverage
+        env:
+          # Each HTTP spec has its own database and a free port, so CI runs
+          # three Jest workers on the 4-vCPU, 16 GB public-repo runner (each
+          # boots its own Medusa app, about 1.5 GB). The fourth core stays
+          # free for PostgreSQL: with four workers the CPU saturated and the
+          # specs' latency gates (95% within two seconds) failed. Locally the
+          # default stays 1 (in band) to fit an 8 GB devcontainer.
+          JEST_MAX_WORKERS: 3
+          INSITU_REPORT_STATUSES: ${{ inputs.report-statuses }}
+          LOCKING_TEST_REDIS_URL: redis://localhost:6379
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/medusa_ci_build
+          JWT_SECRET: ci-only-jwt-secret
+          COOKIE_SECRET: ci-only-cookie-secret
+          STORE_CORS: http://localhost:8000
+          ADMIN_CORS: http://localhost:9000
+          AUTH_CORS: http://localhost:8000,http://localhost:9000
+          NEXT_PUBLIC_MEDUSA_BACKEND_URL: http://localhost:9000
+          NEXT_PUBLIC_BASE_URL: http://localhost:8000
+          NEXT_PUBLIC_DEFAULT_REGION: dk
+          MEDUSA_TELEMETRY_DISABLED: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+        # insitu reports commit statuses only when GITHUB_ACTIONS is true.
+        run: |
+          GITHUB_ACTIONS="$INSITU_REPORT_STATUSES" \
+            gh insitu run "ready-backend-coverage-${{ matrix.shard }}" --verbose
+
+      - name: Upload the failed shard's full test log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage-log-${{ matrix.shard }}-${{ github.sha }}
+          path: tmp/coverage-shard-${{ matrix.shard }}.log
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload the shard's coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage-shard-${{ matrix.shard }}-${{ github.sha }}
+          path: apps/backend/coverage/shard/coverage-final.json
+          if-no-files-found: error
+          retention-days: 1
+
+  gate:
+    name: Backend coverage threshold
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: shard
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # origin/main, so a failed coverage gate can name the changed files
+          fetch-depth: 0
+
+      - name: Set up runner environment
+        uses: ./.github/actions/prep-runner
+        with:
+          report-statuses: ${{ inputs.report-statuses }}
+
+      - name: Download the coverage shards
+        uses: actions/download-artifact@v8
+        with:
+          pattern: backend-coverage-shard-*-${{ github.sha }}
+          path: apps/backend/coverage/shards
+
+      - name: Merge the shards and apply the coverage thresholds
+        env:
+          INSITU_REPORT_STATUSES: ${{ inputs.report-statuses }}
+        run: |
+          GITHUB_ACTIONS="$INSITU_REPORT_STATUSES" \
+            gh insitu run ready-backend-coverage-gate --verbose
+
+      - name: Verify backend coverage report
+        run: test -s apps/backend/coverage/lcov.info
+
+      - name: Upload backend coverage
+        if: inputs.upload-lcov
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage-${{ github.sha }}
+          path: apps/backend/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 3

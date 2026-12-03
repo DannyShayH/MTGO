@@ -114,9 +114,10 @@ inventory:
         exit 1
       }
 
-  # The ready flow splits the coverage run over three parallel jobs (Jest
-  # --shard) and applies the unchanged global thresholds to their merged
-  # report in coverage-gate. Keep the shard count in step with on_ready.yml.
+  # The ready flow and dependency verification split the coverage run over
+  # three parallel jobs (Jest --shard) and apply the unchanged global
+  # thresholds to their merged report in coverage-gate. Keep the shard count
+  # in step with .github/workflows/backend-coverage.yml.
   - id: coverage-shard-1
     name: Run the first third of the backend unit and HTTP tests with coverage
     timeout: 15m

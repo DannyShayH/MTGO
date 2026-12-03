@@ -53,9 +53,12 @@ workers' results. It then applies the global thresholds from `jest.config.js`
 to the whole suite, prints Jest's summary and writes `coverage/lcov.info`. The
 merged report and threshold result are the same as a single whole-suite run's. A file
 that no test of a shard loaded counts only when no shard executed it, as in a
-single run. The merge tests in `scripts/merge-coverage.test.mjs` pin this. A shard
-count change touches the matrix in `.github/workflows/on_ready.yml` and the
-`coverage-shard-*` checks together.
+single run. The merge tests in `scripts/merge-coverage.test.mjs` pin this. The shard and gate
+jobs live in the reusable `.github/workflows/backend-coverage.yml`, which the
+ready flow and dependency verification both call, so a dependency change is
+held to the thresholds exactly as a delivery is. Only the ready flow uploads
+the merged LCOV for SonarQube. A shard count change touches the matrix in
+`backend-coverage.yml` and the `coverage-shard-*` checks together.
 
 Each shard limits its displayed log to the final 64 KiB so a failure cannot
 overflow GitHub's job summary. Download the failed shard's
@@ -98,7 +101,7 @@ the trunk-worthy `unit-tests` check.
 
 `JEST_MAX_WORKERS` sets how many Jest workers the coverage and HTTP suites use.
 Unset, it is 1 and the suites run in band, which fits an 8 GB devcontainer.
-The ready flow's coverage shards and dependency verification set 3 on GitHub's 4-vCPU, 16 GB
+The coverage shards set 3 on GitHub's 4-vCPU, 16 GB
 runners for public repositories; each worker boots its own Medusa app. The
 fourth core stays free for PostgreSQL: with 4 workers the CPU saturated and
 the specs' latency gates (95% within two seconds) failed, because they then
@@ -114,7 +117,7 @@ that tests only read belongs in such a snapshot; setup a test changes, such as
 staff sign-in or rate limits, stays in `beforeEach`. Both workflows
 also turn off `fsync`, `synchronous_commit` and `full_page_writes` on their
 throwaway PostgreSQL service, because every spec migrates a fresh database. HTTP suites are not
-run again as a separate ready check. The coverage gate job uploads the LCOV report as
+run again as a separate ready check. The ready flow's coverage gate job uploads the LCOV report as
 `backend-coverage-<commit SHA>` for the post-delivery
 [Sonar analysis](/MTGO/quality/static-analysis/).
 

@@ -49,12 +49,12 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
-  # The three stages mirror ready-checks in .insitu.yml and run in parallel, as
-  # in on_ready.yml. Each runner has its own memory, so this does not change
-  # how much a developer machine needs. Run the harnesses directly so server
+  # The stages mirror ready-checks in .insitu.yml and run in parallel, as in
+  # on_ready.yml. Each runner has its own memory, so this does not change how
+  # much a developer machine needs. Run the harnesses directly so server
   # output streams instead of being buffered until the entire check exits.
   backend:
-    name: Lint and backend tests
+    name: Lint and backend module tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -70,20 +70,13 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      # Each HTTP spec has its own database and a free port: three workers
-      # on the 4-vCPU runner, leaving a core for PostgreSQL so the latency
-      # gates stay meaningful. Locally the default stays 1 (in band) to fit
-      # an 8 GB devcontainer.
-      JEST_MAX_WORKERS: 3
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/prep-runner
         with:
           report-statuses: "false"
-      # Throwaway database: trade crash safety for speed. Every HTTP spec
-      # creates its own database and runs all Medusa migrations on it, and
-      # four workers write at once, so waiting on disk flushes is wasted time.
+      # Throwaway database: trade crash safety for speed. The module specs
+      # run all Medusa migrations, so waiting on disk flushes is wasted time.
       # These settings take effect on reload, without a restart.
       - name: Tune the throwaway PostgreSQL for tests
         run: |
@@ -92,11 +85,22 @@ jobs:
             -c "ALTER SYSTEM SET synchronous_commit = off" \
             -c "ALTER SYSTEM SET full_page_writes = off" \
             -c "SELECT pg_reload_conf()"
-      - name: Run lint and backend tests
+      - name: Run lint and backend module tests
         run: |
-          for check in lint coverage integration-modules; do
+          for check in lint integration-modules; do
             GITHUB_ACTIONS=false gh insitu task "$check" --verbose
           done
+
+  # The unit and HTTP specs with coverage, as the ready flow runs them: three
+  # Jest shards and the unchanged global thresholds over their merged report.
+  # The read-only token cannot report statuses, and only Ready's LCOV feeds
+  # SonarQube.
+  backend-coverage:
+    name: Backend coverage
+    uses: ./.github/workflows/backend-coverage.yml
+    with:
+      report-statuses: false
+      upload-lcov: false
 
   applications:
     name: Build applications and run browser journeys

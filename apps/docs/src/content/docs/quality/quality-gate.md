@@ -71,7 +71,7 @@ checks people meet most often.
 pre-commit hook on your machine and in the wrapup workflow on GitHub. Those
 checks need no database and no build, so they stay fast. Backend HTTP and
 module integration tests, coverage, application builds, browser journeys and
-the docs build need PostgreSQL, Chromium or minutes of build time. The ready flow runs them for every change after `gh deliver`; dependency verification also runs the builds and browser journeys on an issue branch when dependencies or CI files change. That is why AGENTS.md asks for
+the docs build need PostgreSQL, Chromium or minutes of build time. The ready flow runs them for every change after `gh deliver`; dependency verification also runs the coverage shards and gate, builds and browser journeys on an issue branch when dependencies or CI files change. That is why AGENTS.md asks for
 `test:affected` locally: it runs the specs a change touches, so a red ready run
 is rare.
 

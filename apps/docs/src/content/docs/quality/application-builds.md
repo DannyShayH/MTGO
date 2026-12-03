@@ -16,9 +16,12 @@ The storefront maps `@medusajs/types` to its declared local dependency in
 root, while the response types live under the storefront. The mapping keeps SDK
 response types available in clean CI installs as well as development containers.
 
-Dependency verification runs lint and backend tests, application verification,
-and documentation as separate GitHub Actions steps. These stages mirror the
-`ready-checks` wave; application output streams directly to the job log so a
+Dependency verification runs lint and backend module tests, backend coverage,
+application verification and documentation as separate GitHub Actions jobs.
+These stages mirror the `ready-checks` wave. Backend coverage runs as three
+shards and a threshold gate, through the same reusable workflow
+(`.github/workflows/backend-coverage.yml`) as the ready flow, so no single job
+runs the whole backend suite. Application output streams directly to the job log so a
 stalled build or browser journey can be located. The standalone Admin development
 check exits after its assertions and Vite/workspace cleanup, because the bundler
 can retain process handles. A 30-second timeout makes a future lifecycle failure

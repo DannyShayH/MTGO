@@ -66,157 +66,14 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
         run: gh insitu run ready-backend
 
-  # The unit and HTTP specs with coverage take most of the ready flow. One
-  # 4-vCPU runner fits only three Jest workers (each boots its own Medusa app,
-  # and the fourth core stays free for PostgreSQL), so the suite is split over
-  # three runners with Jest's --shard. backend-coverage-gate applies the
-  # unchanged global thresholds to the merged report of all three shards.
+  # Three Jest shards and the threshold gate over their merged report; the
+  # steps live in backend-coverage.yml, which dependency verification also calls.
   backend-coverage:
-    name: Backend coverage shard ${{ matrix.shard }} of 3
-    runs-on: ubuntu-latest
+    name: Backend coverage
     permissions:
       contents: read
       statuses: write
-    strategy:
-      # The gate needs every shard; stop the others as soon as one fails.
-      fail-fast: true
-      matrix:
-        # Keep in step with the coverage-shard-* checks in .insitu.yml.
-        shard: [1, 2, 3]
-
-    # Throwaway database for integration tests
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: medusa_ci_build
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      # Only for the Redis locking spec (#195), through LOCKING_TEST_REDIS_URL.
-      redis:
-        image: redis:7.4.5
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up runner environment
-        uses: ./.github/actions/prep-runner
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # Throwaway database: trade crash safety for speed. Every HTTP spec
-      # creates its own database and runs all Medusa migrations on it, and
-      # three workers write at once, so waiting on disk flushes is wasted time.
-      # These settings take effect on reload, without a restart.
-      - name: Tune the throwaway PostgreSQL for tests
-        run: |
-          docker exec ${{ job.services.postgres.id }} psql -U postgres -v ON_ERROR_STOP=1 \
-            -c "ALTER SYSTEM SET fsync = off" \
-            -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" \
-            -c "SELECT pg_reload_conf()"
-
-      - name: Backend unit and HTTP tests with coverage
-        env:
-          # Each HTTP spec has its own database and a free port, so CI runs
-          # three Jest workers on the 4-vCPU, 16 GB public-repo runner (each
-          # boots its own Medusa app, about 1.5 GB). The fourth core stays
-          # free for PostgreSQL: with four workers the CPU saturated and the
-          # specs' latency gates (95% within two seconds) failed. Locally the
-          # default stays 1 (in band) to fit an 8 GB devcontainer.
-          JEST_MAX_WORKERS: 3
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LOCKING_TEST_REDIS_URL: redis://localhost:6379
-          DB_HOST: localhost
-          DB_PORT: 5432
-          DB_USERNAME: postgres
-          DB_PASSWORD: postgres
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/medusa_ci_build
-          JWT_SECRET: ci-only-jwt-secret
-          COOKIE_SECRET: ci-only-cookie-secret
-          STORE_CORS: http://localhost:8000
-          ADMIN_CORS: http://localhost:9000
-          AUTH_CORS: http://localhost:8000,http://localhost:9000
-          NEXT_PUBLIC_MEDUSA_BACKEND_URL: http://localhost:9000
-          NEXT_PUBLIC_BASE_URL: http://localhost:8000
-          NEXT_PUBLIC_DEFAULT_REGION: dk
-          MEDUSA_TELEMETRY_DISABLED: "1"
-          NEXT_TELEMETRY_DISABLED: "1"
-        run: gh insitu run ready-backend-coverage-${{ matrix.shard }}
-
-      - name: Upload the failed shard's full test log
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: backend-coverage-log-${{ matrix.shard }}-${{ github.sha }}
-          path: tmp/coverage-shard-${{ matrix.shard }}.log
-          if-no-files-found: ignore
-          retention-days: 3
-
-      - name: Upload the shard's coverage
-        uses: actions/upload-artifact@v7
-        with:
-          name: backend-coverage-shard-${{ matrix.shard }}-${{ github.sha }}
-          path: apps/backend/coverage/shard/coverage-final.json
-          if-no-files-found: error
-          retention-days: 1
-
-  backend-coverage-gate:
-    name: Backend coverage threshold
-    runs-on: ubuntu-latest
-    needs: backend-coverage
-    permissions:
-      contents: read
-      statuses: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          # origin/main, so a failed coverage gate can name the changed files
-          fetch-depth: 0
-
-      - name: Set up runner environment
-        uses: ./.github/actions/prep-runner
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Download the coverage shards
-        uses: actions/download-artifact@v8
-        with:
-          pattern: backend-coverage-shard-*-${{ github.sha }}
-          path: apps/backend/coverage/shards
-
-      - name: Merge the shards and apply the coverage thresholds
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh insitu run ready-backend-coverage-gate
-
-      - name: Verify backend coverage report
-        run: test -s apps/backend/coverage/lcov.info
-
-      - name: Upload backend coverage
-        uses: actions/upload-artifact@v7
-        with:
-          name: backend-coverage-${{ github.sha }}
-          path: apps/backend/coverage/lcov.info
-          if-no-files-found: error
-          retention-days: 3
+    uses: ./.github/workflows/backend-coverage.yml
 
   applications:
     name: Application builds and browser tests
@@ -347,7 +204,7 @@ jobs:
   merge-to-trunk:
     name: Merge to trunk
     runs-on: ubuntu-latest
-    needs: [backend, backend-coverage-gate, applications, docs]
+    needs: [backend, backend-coverage, applications, docs]
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     permissions:
