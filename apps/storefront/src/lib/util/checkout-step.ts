@@ -1,3 +1,5 @@
+import type { CartRefusalCode } from "@dtc/i18n"
+
 /**
  * The checkout's steps in order, and which one is open. The address's `step`
  * only chooses among the steps the cart has reached, so a link without a
@@ -46,3 +48,11 @@ export function openCheckoutStep(
     ? (requested as CheckoutStep)
     : reached
 }
+
+/**
+ * The step a placement refusal sends the Customer back to, or null to stay.
+ * A requested delivery time that no longer qualifies is chosen anew in the
+ * delivery details, which keep everything else the Customer entered (#301).
+ */
+export const recoveryStepOf = (code: CartRefusalCode): CheckoutStep | null =>
+  code === "requested_delivery_time_unavailable" ? "address" : null

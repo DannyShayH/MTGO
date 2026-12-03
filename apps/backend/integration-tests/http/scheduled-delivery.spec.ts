@@ -130,12 +130,12 @@ medusaIntegrationTestRunner({
       )
     })
 
-    it.each(["stale", "disabled", "closed"])(
-      "refuses a %s requested time before placing an Order",
+    it.each(["stale", "disabled", "closed", "outside_hours"])(
+      "refuses a requested time (%s) before placing an Order",
       async (reason) => {
         const { customer, pizzeriaId } = harness.seeded()
         const { cartId } = await harness.reviewedCartOf(pizzeriaId)
-        await harness.restaurants().createOpeningHoursPeriods({
+        const period = await harness.restaurants().createOpeningHoursPeriods({
           restaurant_id: pizzeriaId,
           weekday: 2,
           opens_at: 600,
@@ -182,6 +182,11 @@ medusaIntegrationTestRunner({
           await harness
             .restaurants()
             .updateRestaurants({ id: pizzeriaId, is_open: false })
+        // The Restaurant now opens at 11:00, and opening is exclusive.
+        if (reason === "outside_hours")
+          await harness
+            .restaurants()
+            .updateOpeningHoursPeriods({ id: period.id, opens_at: 660 })
         const result = await api.post(
           `/store/carts/${cartId}/complete`,
           {},

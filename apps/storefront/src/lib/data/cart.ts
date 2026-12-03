@@ -509,6 +509,10 @@ export async function placeOrder(
     // A basket review names the changed dishes in the Customer's language.
     if (refusal.error.code === "basket_review_required")
       refusal.error.detail = await explainBasketReview(id)
+    // The checkout renders again, so the delivery details offer the times
+    // that qualify now in place of the refused one (#301).
+    if (refusal.error.code === "requested_delivery_time_unavailable")
+      await expireBasket()
     return refusal
   }
   await expireBasket()

@@ -2,6 +2,7 @@ import { sdk } from "@lib/config"
 import { submitAdyenPayment } from "@lib/data/adyen"
 import { placeOrder } from "@lib/data/cart"
 import { getAuthHeaders, setCartId } from "@lib/data/cookies"
+import { type CheckoutStep, recoveryStepOf } from "@lib/util/checkout-step"
 import { HttpTypes } from "@medusajs/types"
 import { unstable_rethrow } from "next/navigation"
 import { NextRequest, NextResponse } from "next/server"
@@ -22,6 +23,10 @@ export async function GET(req: NextRequest) {
   const prefix = countryCode ? `/${countryCode}` : ""
   const rejected = () =>
     NextResponse.redirect(`${origin}${prefix}/cart?error=payment_failed`)
+  const recoveryRedirect = (step: CheckoutStep) =>
+    NextResponse.redirect(
+      `${origin}${prefix}/checkout?${new URLSearchParams({ step })}`,
+    )
 
   // Adyen returns the shopper here after a redirect, for example to their bank's
   // authentication page, with the result to submit to the payment session.
@@ -30,12 +35,19 @@ export async function GET(req: NextRequest) {
   if (cartId && redirectResult) {
     await setCartId(cartId)
 
+    let result: Awaited<ReturnType<typeof submitAdyenPayment>> | undefined
     try {
       // Redirects to the order confirmation once the payment is authorized.
-      await submitAdyenPayment({ details: { redirectResult } }, cartId)
+      result = await submitAdyenPayment({ details: { redirectResult } }, cartId)
     } catch (error) {
       unstable_rethrow(error)
     }
+
+    // A refused requested delivery time is chosen anew in the delivery
+    // details, which name the refused time (#301).
+    const recovery =
+      result && "refusal" in result && recoveryStepOf(result.refusal.error.code)
+    if (recovery) return recoveryRedirect(recovery)
 
     return rejected()
   }
@@ -90,14 +102,20 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${origin}${prefix}/checkout?${params}`)
   }
 
+  let refusal: Awaited<ReturnType<typeof placeOrder>>
   try {
     // A refusal is returned; only a placed Order redirects from inside.
-    await placeOrder(cartId)
+    refusal = await placeOrder(cartId)
   } catch (error) {
     unstable_rethrow(error)
 
     return NextResponse.redirect(`${origin}${prefix}/cart?error=order_failed`)
   }
+
+  // A refused requested delivery time is chosen anew in the delivery details,
+  // which name the refused time (#301).
+  const recovery = refusal && recoveryStepOf(refusal.error.code)
+  if (recovery) return recoveryRedirect(recovery)
 
   // Only reached when the cart did not convert into an order.
   return NextResponse.redirect(`${origin}${prefix}/cart?error=order_failed`)

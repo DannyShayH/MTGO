@@ -4,6 +4,7 @@ import useToggleState from "@lib/hooks/use-toggle-state"
 import { useCheckoutStep } from "@lib/hooks/use-checkout-step"
 import { hasDeliveryAddress } from "@lib/util/checkout-step"
 import compareAddresses from "@lib/util/compare-addresses"
+import { requestedDeliveryChoice } from "@lib/util/requested-delivery"
 import { CheckCircleSolid } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import {
@@ -82,6 +83,8 @@ const Addresses = ({
     { version?: number; requested_delivery_at?: string | null } | undefined
   const selectedTime =
     review?.version === 2 ? review.requested_delivery_at : null
+  // A time placement refused, or one that passed meanwhile, is chosen anew.
+  const deliveryChoice = requestedDeliveryChoice(selectedTime, deliveryTimes)
 
   // Open until a delivery address is entered: a new cart's address holds
   // only the country, which must not read as a finished step.
@@ -278,15 +281,32 @@ const Addresses = ({
                 />
               </div>
             )}
+            {deliveryChoice.stale && (
+              <p
+                role="status"
+                id="requested-delivery-stale"
+                className="mt-6 rounded-md border border-mtogo-border-subtle p-3 text-sm"
+                data-testid="requested-delivery-stale"
+              >
+                {SCHEDULED_DELIVERY_TEXT[locale].staleTime(
+                  formatRequestedDelivery(deliveryChoice.stale, locale),
+                  deliveryTimes.length > 0,
+                )}
+              </p>
+            )}
             {deliveryTimes.length > 0 && (
               <label className="mt-6 flex flex-col gap-2">
                 <span>{SCHEDULED_DELIVERY_TEXT[locale].label}</span>
+                {/* Mounted again when fresh offered times drop the selected
+                    one, so the default follows them after a refusal (#301). */}
                 <select
+                  key={deliveryChoice.selected}
                   name="requested_delivery_at"
-                  defaultValue={
-                    deliveryTimes.some((time) => time.at === selectedTime)
-                      ? (selectedTime ?? "")
-                      : ""
+                  defaultValue={deliveryChoice.selected}
+                  aria-describedby={
+                    deliveryChoice.stale
+                      ? "requested-delivery-stale"
+                      : undefined
                   }
                   className="min-h-12 rounded-md border border-mtogo-border-subtle px-3"
                 >

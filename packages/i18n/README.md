@@ -129,7 +129,11 @@ line for today, and `openingHoursWeek` the seven days from Monday for "Se
 they start. All read the Copenhagen clock, whatever the server's time zone.
 
 `SCHEDULED_DELIVERY_TEXT` supplies the checkout choice and requested-time
-label in Danish and English. `formatRequestedDelivery` displays the Copenhagen
+label in Danish and English. Its `staleTime` names a requested time that no
+longer qualifies, for example after placement refused it with
+`requested_delivery_time_unavailable`, and tells the Customer to choose a new
+time or as soon as possible, or to continue with as soon as possible when no other time is
+left today. `formatRequestedDelivery` displays the Copenhagen
 time with “today” on the same local date and the actual date thereafter.
 Reviewed checkout version 2 carries the optional
 requested delivery instant; version 1 remains valid for as-soon-as-possible

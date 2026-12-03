@@ -124,6 +124,12 @@ export const SCHEDULED_DELIVERY_TEXT = {
     later: "Senere i dag",
     today: "i dag kl.",
     notApplicable: "Ikke relevant (N/A)",
+    staleTime: (time: string, canChooseAnother: boolean) =>
+      `Det ønskede tidspunkt ${time} er ikke længere muligt. ${
+        canChooseAnother
+          ? "Vælg et nyt tidspunkt eller hurtigst muligt."
+          : "Der er ingen andre tidspunkter i dag, så fortsæt med hurtigst muligt."
+      }`,
   },
   en: {
     label: "Requested delivery",
@@ -131,6 +137,12 @@ export const SCHEDULED_DELIVERY_TEXT = {
     later: "Later today",
     today: "today",
     notApplicable: "Not applicable (N/A)",
+    staleTime: (time: string, canChooseAnother: boolean) =>
+      `Your requested time ${time} is no longer available. ${
+        canChooseAnother
+          ? "Choose a new time or as soon as possible."
+          : "No other time is left today, so continue with as soon as possible."
+      }`,
   },
 } as const
 

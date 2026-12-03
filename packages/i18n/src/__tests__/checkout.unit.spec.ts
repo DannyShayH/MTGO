@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   createReviewedCheckout,
+  SCHEDULED_DELIVERY_TEXT,
   formatRequestedDelivery,
   isReviewedCheckout,
   reviewedCheckoutIsComplete,
@@ -219,5 +220,24 @@ test("formats requested delivery on the Copenhagen date", () => {
   assert.equal(
     formatRequestedDelivery(instant, "en", new Date("2026-12-01T23:30:00Z")),
     "1 Dec 2026 at 18:30",
+  )
+})
+
+test("names a stale requested time and what to do instead, in both languages", () => {
+  assert.equal(
+    SCHEDULED_DELIVERY_TEXT.da.staleTime("i dag kl. 18:30", true),
+    "Det ønskede tidspunkt i dag kl. 18:30 er ikke længere muligt. Vælg et nyt tidspunkt eller hurtigst muligt.",
+  )
+  assert.equal(
+    SCHEDULED_DELIVERY_TEXT.en.staleTime("today 18:30", true),
+    "Your requested time today 18:30 is no longer available. Choose a new time or as soon as possible.",
+  )
+  assert.equal(
+    SCHEDULED_DELIVERY_TEXT.da.staleTime("i dag kl. 18:30", false),
+    "Det ønskede tidspunkt i dag kl. 18:30 er ikke længere muligt. Der er ingen andre tidspunkter i dag, så fortsæt med hurtigst muligt.",
+  )
+  assert.equal(
+    SCHEDULED_DELIVERY_TEXT.en.staleTime("today 18:30", false),
+    "Your requested time today 18:30 is no longer available. No other time is left today, so continue with as soon as possible.",
   )
 })

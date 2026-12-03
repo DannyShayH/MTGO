@@ -59,4 +59,38 @@ describe("offered delivery times", () => {
       "2026-12-01T22:45:00.000Z",
     ])
   })
+
+  // At 09:00 Copenhagen time a Customer chose 10:15 (09:15Z), which was
+  // offered then; placement asks the rule again at its own `now` (#301).
+  const requested = "2026-12-01T09:15:00.000Z"
+  it.each([
+    {
+      placedAt: "2026-12-01T08:00:00Z",
+      offered: true,
+      reason: "EP: placed right after choosing, the time still qualifies",
+    },
+    {
+      placedAt: "2026-12-01T08:15:00Z",
+      offered: true,
+      reason: "BVA: placed exactly an hour before, the lead is still met",
+    },
+    {
+      placedAt: "2026-12-01T08:15:01Z",
+      offered: false,
+      reason: "BVA: placed a second later, the time has gone stale",
+    },
+    {
+      placedAt: "2026-12-01T09:00:00Z",
+      offered: false,
+      reason: "EP: placed well after choosing, the time has gone stale",
+    },
+  ])("$reason", ({ placedAt, offered }) => {
+    const times = offeredDeliveryTimes(
+      [{ weekday: 2, opens_at: 600, closes_at: 720 }],
+      new Date(placedAt),
+    )
+    expect(times.map((time) => time.toISOString()).includes(requested)).toBe(
+      offered,
+    )
+  })
 })

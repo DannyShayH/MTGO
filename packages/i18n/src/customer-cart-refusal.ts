@@ -30,7 +30,7 @@ const TEXT: Record<Locale, Record<CartRefusalCode, CartRefusalToast>> = {
     requested_delivery_time_unavailable: {
       title: "Det ønskede leveringstidspunkt er ikke længere muligt",
       description:
-        "Rediger dine leveringsoplysninger og vælg et nyt tidspunkt eller hurtigst muligt.",
+        "Vælg et nyt tidspunkt eller hurtigst muligt i dine leveringsoplysninger.",
     },
     cart_busy: {
       title: "Din kurv blev lige opdateret",
@@ -58,7 +58,7 @@ const TEXT: Record<Locale, Record<CartRefusalCode, CartRefusalToast>> = {
     requested_delivery_time_unavailable: {
       title: "The requested delivery time is no longer available",
       description:
-        "Edit your delivery details and choose another time or as soon as possible.",
+        "Choose a new time or as soon as possible in your delivery details.",
     },
     cart_busy: {
       title: "Your basket was just updated",

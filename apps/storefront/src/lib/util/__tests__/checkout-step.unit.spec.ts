@@ -4,6 +4,7 @@ import {
   hasDeliveryAddress,
   openCheckoutStep,
   reachedCheckoutStep,
+  recoveryStepOf,
   type CheckoutCart,
 } from "../checkout-step.ts"
 
@@ -62,5 +63,19 @@ describe("which checkout step is open", () => {
     assert.equal(openCheckoutStep("delivery", fresh), "address")
     assert.equal(openCheckoutStep("review", delivered), "payment")
     assert.equal(openCheckoutStep("payment", delivered), "payment")
+  })
+})
+
+describe("which checkout step recovers a placement refusal", () => {
+  it("EP: a stale requested delivery time reopens the delivery details", () => {
+    assert.equal(
+      recoveryStepOf("requested_delivery_time_unavailable"),
+      "address",
+    )
+  })
+
+  it("EP: other refusals keep the Customer where they are", () => {
+    assert.equal(recoveryStepOf("basket_review_required"), null)
+    assert.equal(recoveryStepOf("order_not_placed"), null)
   })
 })

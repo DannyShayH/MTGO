@@ -9,8 +9,12 @@ import type {
   ResultCode,
   SubmitActions,
 } from "@adyen/adyen-web"
+import { cartRefusalToast, type Locale } from "@dtc/i18n"
 import { isAdyen } from "@lib/constants"
 import { AdyenPaymentResult, submitAdyenPayment } from "@lib/data/adyen"
+import { recoveryStepOf } from "@lib/util/checkout-step"
+import { showCheckoutStep } from "@lib/util/show-checkout-step"
+import { toast } from "@medusajs/ui"
 import { HttpTypes } from "@medusajs/types"
 import { Button } from "@modules/common/components/ui"
 import { useParams } from "next/navigation"
@@ -24,6 +28,7 @@ const environment =
 type AdyenPaymentButtonProps = {
   cart: HttpTypes.StoreCart
   notReady: boolean
+  locale: Locale
   "data-testid"?: string
 }
 
@@ -32,6 +37,7 @@ type AdyenPaymentButtonProps = {
 const AdyenPaymentButton = ({
   cart,
   notReady,
+  locale,
   "data-testid": dataTestId,
 }: AdyenPaymentButtonProps) => {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -59,6 +65,19 @@ const AdyenPaymentButton = ({
           resultCode: result.resultCode as ResultCode,
           action: result.action as unknown as PaymentAction,
         })
+        return
+      }
+
+      if ("refusal" in result) {
+        // A refused requested delivery time is chosen anew in the delivery
+        // details, which keep everything else the Customer entered (#301).
+        const { code, detail } = result.refusal.error
+        const { title, description } = cartRefusalToast(code, locale, detail)
+        toast.error(title, { id: "order-refused", description })
+        setErrorMessage(`${title}. ${description}`)
+        actions.reject()
+        const recovery = recoveryStepOf(code)
+        if (recovery) showCheckoutStep(recovery)
         return
       }
 

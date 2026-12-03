@@ -11,6 +11,8 @@ import { unstable_rethrow, useParams } from "next/navigation"
 import React, { useState } from "react"
 import ErrorMessage from "../error-message"
 import { getPaymentErrorMessage } from "@lib/util/payment-error"
+import { recoveryStepOf } from "@lib/util/checkout-step"
+import { showCheckoutStep } from "@lib/util/show-checkout-step"
 import AdyenPaymentButton from "./adyen-payment-button"
 import { toast } from "@medusajs/ui"
 import {
@@ -42,6 +44,10 @@ async function placeOrderOrExplain(locale: Locale): Promise<string | null> {
     refusal.error.detail,
   )
   toast.error(title, { id: "order-refused", description })
+  // A refused requested delivery time is chosen anew in the delivery details,
+  // which keep everything else the Customer entered (#301).
+  const recovery = recoveryStepOf(refusal.error.code)
+  if (recovery) showCheckoutStep(recovery)
   return `${title}. ${description}`
 }
 
@@ -80,6 +86,7 @@ const PaymentButton: React.FC<PaymentButtonProps> = ({
         <AdyenPaymentButton
           notReady={notReady}
           cart={cart}
+          locale={locale}
           data-testid={dataTestId}
         />
       )

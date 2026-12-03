@@ -4,16 +4,15 @@ import { sdk } from "@lib/config"
 import { isAdyen } from "@lib/constants"
 import { HttpTypes } from "@medusajs/types"
 import { unstable_rethrow } from "next/navigation"
+import {
+  type AdyenPaymentResult,
+  GENERIC_ERROR,
+  settleAdyenSubmission,
+} from "./adyen-submission"
 import { placeOrder } from "./cart"
 import { getAuthHeaders, getCartId } from "./cookies"
 
-export type AdyenPaymentResult =
-  { resultCode: string; action: Record<string, unknown> } | { error: string }
-
-const DECLINED_ERROR =
-  "Your payment was declined. Please try again or use a different payment method."
-const GENERIC_ERROR =
-  "We couldn't process your payment. Please try again or use a different payment method."
+export type { AdyenPaymentResult }
 
 const getAdyenSession = async (cartId: string) => {
   // The default fields include the payment collection and its sessions. Medusa Cloud's firewall
@@ -38,7 +37,9 @@ const getAdyenSession = async (cartId: string) => {
  * Passes the data that Adyen's Drop-in collected to the cart's Adyen payment session,
  * then completes the cart, which redirects to the order confirmation once the payment
  * is authorized. Otherwise, returns the action Drop-in has to handle, such as a 3D
- * Secure challenge, or an error to show.
+ * Secure challenge, or an error to show. A placement refusal that a checkout step
+ * recovers, such as a refused requested delivery time, is returned as `refusal`
+ * for the caller to open that step (#301); it is never thrown or redirected here.
  */
 export async function submitAdyenPayment(
   clientData: Record<string, unknown>,
@@ -51,31 +52,18 @@ export async function submitAdyenPayment(
     return { error: GENERIC_ERROR }
   }
 
-  try {
-    await sdk.store.payment.updatePaymentSession(
-      current.collectionId,
-      current.session.id,
-      { client_data: clientData },
-      {},
-      { ...(await getAuthHeaders()) },
-    )
-
-    await placeOrder(id)
-  } catch (error) {
-    unstable_rethrow(error)
-  }
-
-  const updated = await getAdyenSession(id)
-  const data = updated?.session.data
-
-  if (updated?.session.status === "requires_more" && data?.action) {
-    return {
-      resultCode: data.result_code as string,
-      action: data.action as Record<string, unknown>,
-    }
-  }
-
-  return {
-    error: updated?.session.status === "error" ? DECLINED_ERROR : GENERIC_ERROR,
-  }
+  return settleAdyenSubmission({
+    updateSession: async () => {
+      await sdk.store.payment.updatePaymentSession(
+        current.collectionId,
+        current.session.id,
+        { client_data: clientData },
+        {},
+        { ...(await getAuthHeaders()) },
+      )
+    },
+    placeOrder: () => placeOrder(id),
+    readSession: async () => (await getAdyenSession(id))?.session,
+    rethrow: unstable_rethrow,
+  })
 }
