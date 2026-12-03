@@ -208,3 +208,7 @@ export {
 } from "./cuisines.ts"
 
 export { OPENING_HOURS_TEXT } from "./opening-hours.ts"
+
+export { SCHEDULED_DELIVERY_TEXT } from "./checkout.ts"
+
+export { formatRequestedDelivery } from "./checkout.ts"

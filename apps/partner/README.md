@@ -1157,3 +1157,7 @@ and 1280 px: a closing and an opening on another weekday, a closing after
 midnight, and no line without a next change. The link is a 44 px target that
 does not move the card; Tab from the switch reaches it with the focus ring,
 and Enter or a click opens `/opening-hours` without toggling the switch.
+
+A revoked staff session carries the Restaurant name to sign-in in a short-lived
+server-set cookie. Repeated session-ending requests preserve that name after
+the partner token has already been cleared.

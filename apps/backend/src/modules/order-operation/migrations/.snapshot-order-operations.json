@@ -354,6 +354,22 @@
           "enumItems": [],
           "mappedType": "datetime"
         },
+        "requested_delivery_at": {
+          "name": "requested_delivery_at",
+          "type": "timestamptz",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
         "acceptance_deadline": {
           "name": "acceptance_deadline",
           "type": "timestamptz",

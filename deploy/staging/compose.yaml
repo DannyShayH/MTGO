@@ -49,6 +49,7 @@ x-backend-environment: &backend-environment
   # set one to false and restart the backend to withhold it again.
   # Restaurant opening hours (#55).
   MTOGO_FF_OPENING_HOURS: ${MTOGO_FF_OPENING_HOURS:-false}
+  MTOGO_FF_SCHEDULED_DELIVERY: ${MTOGO_FF_SCHEDULED_DELIVERY:-false}
   STOREFRONT_PUBLIC_URL: ${STAGING_STOREFRONT_URL:?}
   PARTNER_PUBLIC_URL: ${STAGING_PARTNER_URL:?}
   MEDUSA_TELEMETRY_DISABLED: "1"

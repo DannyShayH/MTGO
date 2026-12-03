@@ -2,6 +2,8 @@ import Thumbnail from "@modules/common/components/thumbnail"
 import { accountText } from "@lib/util/account-text"
 import {
   CUSTOMER_ORDER_DETAIL_TEXT,
+  SCHEDULED_DELIVERY_TEXT,
+  formatRequestedDelivery,
   formatPhoneNumber,
   type Locale,
 } from "@dtc/i18n"
@@ -30,6 +32,12 @@ export default function OrderDetailsTemplate({
   feedback?: OrderFeedbackRead
 }) {
   const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
+  const requestedDelivery =
+    (order as { requested_delivery_at?: string | null })
+      .requested_delivery_at ??
+    (progress?.state === "success"
+      ? progress.progress.requested_delivery_at
+      : null)
   const showsProgress = !!progress && !!order.display_id
   const address = order.shipping_address
   const account = accountText[locale]
@@ -95,6 +103,13 @@ export default function OrderDetailsTemplate({
           </p>
         </header>
       )}
+
+      <p>
+        {SCHEDULED_DELIVERY_TEXT[locale].label}:{" "}
+        {requestedDelivery
+          ? formatRequestedDelivery(requestedDelivery, locale)
+          : SCHEDULED_DELIVERY_TEXT[locale].notApplicable}
+      </p>
 
       {showsProgress && (
         <OrderProgressPanel

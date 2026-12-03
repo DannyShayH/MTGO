@@ -3869,3 +3869,26 @@ there may be at most two periods per weekday, with no overlap or equal times.
 | `403`  | Staff access was revoked during a save.                                                   |
 | `404`  | The Restaurant belongs to another staff member or the Feature is disabled.                |
 | `409`  | The revision is stale.                                                                    |
+
+### Scheduled delivery times (#300)
+
+With `scheduled_delivery` and `opening_hours` enabled,
+`GET /store/carts/:id/delivery-times` returns `server_time` and `times` for
+an owned Customer cart. Each time has an `at` UTC instant and a Copenhagen
+`label`. The route returns 404 when `scheduled_delivery` is off, and an empty
+list when the basket has no qualifying times or the Restaurant is not receiving
+new Orders. Checkout version 2 may record
+`requested_delivery_at`; version 1 remains an as-soon-as-possible checkout.
+Placement checks the requested time again and refuses an unavailable time with
+`requested_delivery_time_unavailable` before payment. The route requires a
+Customer session owning the cart and a publishable key; it returns 200 for a
+valid cart, 401 for a caller without access, and 404 when the flag is off.
+
+For example, a successful response is:
+
+```json
+{
+  "server_time": "2026-12-01T09:00:00.000Z",
+  "times": [{ "at": "2026-12-01T10:00:00.000Z", "label": "11:00" }]
+}
+```

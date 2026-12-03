@@ -124,6 +124,10 @@ test.describe("with a Danish browser", () => {
     await page.reload()
     await expect(page).toHaveURL(/\/sign-in\?message=staff_access_revoked$/)
     await expect(page.getByRole("status")).toHaveText(ended)
+    // A second session-ending request after token removal must retain the name.
+    await page.goto("/session-ended?code=staff_access_revoked")
+    await expect(page).toHaveURL(/\/sign-in\?message=staff_access_revoked$/)
+    await expect(page.getByRole("status")).toHaveText(ended)
     expect(await context.cookies()).not.toContainEqual(
       expect.objectContaining({ name: "mtogo_partner_token" }),
     )

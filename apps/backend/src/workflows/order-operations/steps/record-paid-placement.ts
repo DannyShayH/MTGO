@@ -10,6 +10,7 @@ type Input = {
   restaurant_id: string
   purchased_items: PurchasedItem[] | null
   financial_basis: StoredFinancialBasis | null
+  requested_delivery_at: string | null
 }
 
 /**
@@ -29,6 +30,9 @@ export const recordPaidPlacementStep = createStep(
         order_id: input.order_id,
         restaurant_id: input.restaurant_id,
         placed_at: placedAt,
+        requested_delivery_at: input.requested_delivery_at
+          ? new Date(input.requested_delivery_at)
+          : null,
         acceptance_deadline: acceptanceDeadline(placedAt),
         purchased_items: toJsonColumn(input.purchased_items),
         financial_basis: toJsonColumn(input.financial_basis),
@@ -36,9 +40,9 @@ export const recordPaidPlacementStep = createStep(
     return new StepResponse(record, record.id)
   },
   async (id, { container }) => {
-    if (!id) return
-    await container
-      .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
-      .deleteOrderOperations(id)
+    if (id)
+      await container
+        .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
+        .deleteOrderOperations(id)
   },
 )

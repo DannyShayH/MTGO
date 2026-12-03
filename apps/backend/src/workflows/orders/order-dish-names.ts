@@ -50,15 +50,25 @@ export function attachDishNames<O extends OrderWithLines>(
   })
 }
 
-/** `attachDishNames` for Orders read on their own, with one indexed query. */
-export async function withDishNames<O extends OrderWithLines>(
+/** Attach purchased dish names and requested delivery times with one indexed query. */
+export async function withOrderPurchaseDetails<O extends OrderWithLines>(
   container: MedusaContainer,
   orders: O[],
 ): Promise<O[]> {
-  if (!orders.some(({ items }) => Array.isArray(items))) return orders
+  if (!orders.length) return orders
   const records = await orderOperationsOf(container).listOrderOperations(
     { order_id: orders.map(({ id }) => id) },
-    { select: ["order_id", "purchased_items"] },
+    {
+      select: ["order_id", "purchased_items", "requested_delivery_at"],
+    },
   )
-  return attachDishNames(orders, records)
+  const named = attachDishNames(orders, records)
+  const requested = new Map(
+    records.map((record) => [record.order_id, record.requested_delivery_at]),
+  )
+  return named.map((order) =>
+    requested.get(order.id)
+      ? { ...order, requested_delivery_at: requested.get(order.id) }
+      : order,
+  )
 }

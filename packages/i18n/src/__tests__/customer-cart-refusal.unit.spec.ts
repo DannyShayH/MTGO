@@ -95,3 +95,10 @@ for (const { reason, code, locale, expected, ...rest } of cases)
     const detail = "detail" in rest ? rest.detail : undefined
     assert.deepEqual(cartRefusalToast(code, locale, detail), expected)
   })
+
+test("explains when a requested delivery time is unavailable", () => {
+  const da = cartRefusalToast("requested_delivery_time_unavailable", "da")
+  const en = cartRefusalToast("requested_delivery_time_unavailable", "en")
+  assert.match(da.title, /leveringstidspunkt/)
+  assert.match(en.title, /delivery time/)
+})

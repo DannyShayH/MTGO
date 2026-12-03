@@ -42,6 +42,7 @@ type Row = {
   order_id: string
   state: OrderOperationState
   placed_at: Date | string | null
+  requested_delivery_at: Date | string | null
   accepted_at: Date | string | null
   preparation_started_at: Date | string | null
   ready_at: Date | string | null
@@ -103,6 +104,7 @@ export type OrderProgress = {
   order_id: string
   state: OrderOperationState
   placed_at: string | null
+  requested_delivery_at?: string
   accepted_at: string | null
   preparation_started_at: string | null
   ready_at: string | null
@@ -129,6 +131,7 @@ export async function readOrderProgress(
           "order_id",
           "state",
           "placed_at",
+          "requested_delivery_at",
           "accepted_at",
           "preparation_started_at",
           "ready_at",
@@ -156,6 +159,9 @@ export async function readOrderProgress(
     order_id: row.order_id,
     state: row.state,
     placed_at: iso(row.placed_at),
+    ...(row.requested_delivery_at
+      ? { requested_delivery_at: iso(row.requested_delivery_at)! }
+      : {}),
     accepted_at: iso(row.accepted_at),
     preparation_started_at: iso(row.preparation_started_at),
     ready_at: iso(row.ready_at),

@@ -83,7 +83,8 @@ import {
   PostStoreCancelOrderSchema,
   PostStoreOrderFeedbackSchema,
 } from "./store/orders/validators"
-import { requireFeatureFlagFor } from "./feature-flag"
+import { requireFeatureFlag, requireFeatureFlagFor } from "./feature-flag"
+import ScheduledDeliveryFeatureFlag from "../feature-flags/scheduled-delivery"
 import {
   GetAdminAgentBonusesSchema,
   GetAdminAgentBonusMonthSchema,
@@ -347,6 +348,15 @@ export default defineMiddlewares({
         authenticate("customer", ["bearer", "session"]),
         requireCustomerOwnedCart,
         validateAndTransformBody(PostStoreCheckoutAddressSchema),
+      ],
+    },
+    {
+      matcher: "/store/carts/:id/delivery-times",
+      method: "GET",
+      middlewares: [
+        requireFeatureFlag(ScheduledDeliveryFeatureFlag.key),
+        authenticate("customer", ["bearer", "session"]),
+        requireCustomerOwnedCart,
       ],
     },
     {

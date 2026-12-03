@@ -83,6 +83,16 @@ medusaIntegrationTestRunner({
       ])
     })
 
+    it("returns an Order when its lines are not requested", async () => {
+      const order = await placePaidOrder(pizzeriaId)
+      const response = await api.get(`/store/orders/${order.id}?fields=id`, {
+        headers: customer,
+      })
+      expect(response.status).toBe(200)
+      expect(response.data.order.id).toBe(order.id)
+      expect(response.data.order.items).toBeUndefined()
+    })
+
     it("has no names for a line placed before they were saved", async () => {
       const order = await placePaidOrder(pizzeriaId)
       const [record] = await operations().listOrderOperations({

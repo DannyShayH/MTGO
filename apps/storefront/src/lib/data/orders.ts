@@ -106,6 +106,7 @@ export type OrderProgress = {
   state:
     "awaiting_acceptance" | "accepted" | "preparing" | "ready" | "cancelled"
   placed_at: string | null
+  requested_delivery_at?: string | null
   accepted_at: string | null
   /** Food milestones recorded by the Restaurant (#146). */
   preparation_started_at: string | null

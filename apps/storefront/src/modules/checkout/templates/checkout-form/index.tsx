@@ -1,3 +1,4 @@
+import { retrieveDeliveryTimes } from "@lib/data/cart"
 import { listCartShippingMethods } from "@lib/data/fulfillment"
 import { listCartPaymentMethods } from "@lib/data/payment"
 import type { Locale } from "@dtc/i18n"
@@ -20,8 +21,11 @@ export default async function CheckoutForm({
     return null
   }
 
-  const shippingMethods = await listCartShippingMethods(cart.id)
-  const paymentMethods = await listCartPaymentMethods(cart.region?.id ?? "")
+  const [deliveryTimes, shippingMethods, paymentMethods] = await Promise.all([
+    retrieveDeliveryTimes(cart.id),
+    listCartShippingMethods(cart.id),
+    listCartPaymentMethods(cart.region?.id ?? ""),
+  ])
 
   if (!shippingMethods || !paymentMethods) {
     return null
@@ -29,7 +33,12 @@ export default async function CheckoutForm({
 
   return (
     <div className="grid w-full min-w-0 grid-cols-1 gap-y-7 rounded-card border border-mtogo-border-subtle bg-mtogo-surface-card p-5 sm:p-8">
-      <Addresses cart={cart} customer={customer} locale={locale} />
+      <Addresses
+        cart={cart}
+        customer={customer}
+        locale={locale}
+        deliveryTimes={deliveryTimes}
+      />
 
       <Shipping
         cart={cart}

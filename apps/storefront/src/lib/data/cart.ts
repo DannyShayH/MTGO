@@ -414,6 +414,7 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
           email: field("email"),
         },
         order_language: orderLanguage,
+        requested_delivery_at: field("requested_delivery_at") || null,
       },
       new Date().toISOString(),
     )
@@ -547,4 +548,20 @@ export async function updateRegion(countryCode: string, currentPath: string) {
   revalidateTag(productsCacheTag, { expire: 0 })
 
   redirect(`/${countryCode}${currentPath}`)
+}
+
+/** Offered times are absent while the Feature is disabled. */
+export async function retrieveDeliveryTimes(cartId: string) {
+  try {
+    const result = await sdk.client.fetch<{
+      times: { at: string; label: string }[]
+    }>(`/store/carts/${cartId}/delivery-times`, {
+      headers: await getAuthHeaders(),
+      cache: "no-store",
+    })
+    return result.times
+  } catch (error) {
+    if (httpStatus(error) === 404) return []
+    throw error
+  }
 }

@@ -41,12 +41,13 @@ export async function GET(request: NextRequest) {
 
   const response = redirectTo(sessionEndedSignInPath(code))
   response.cookies.delete(PARTNER_TOKEN_COOKIE)
-  response.cookies.delete(ACCESS_ENDED_COOKIE)
   if (code === "staff_access_revoked") {
     const name =
       session?.status === "ended" ? session.restaurant_name : undefined
     if (name) response.cookies.set(ACCESS_ENDED_COOKIE, name, cookieOptions(60))
-  }
+    // Another request may already have cleared the token and saved the name.
+    // Leave that short-lived cookie alone when this request cannot reread it.
+  } else response.cookies.delete(ACCESS_ENDED_COOKIE)
   return response
 }
 

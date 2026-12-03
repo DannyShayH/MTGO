@@ -37,7 +37,10 @@ import {
 import { consumePurchaseReviewStep } from "../order-operations/steps/consume-purchase-review"
 import { markPaidPlacementsStep } from "../order-operations/steps/mark-paid-placements"
 import type { Milestone } from "../../observability/milestone-log"
-import { hasPaidPlacement } from "./placed-order-visibility"
+import {
+  CHECKOUT_REVIEW_KEY,
+  hasPaidPlacement,
+} from "./placed-order-visibility"
 
 type Input = { order_id: string; cart_id: string }
 
@@ -50,6 +53,7 @@ type PlacementFacts = {
   purchased_items: PurchasedItem[] | null
   purchase_review_id: string | null
   financial_basis: StoredFinancialBasis | null
+  requested_delivery_at: string | null
 }
 
 /** Read-only: decides what is still missing, so each write below is a compensable core step. */
@@ -145,6 +149,7 @@ const loadPlacementFactsStep = createStep(
       purchased_items: frozen?.items ?? null,
       purchase_review_id: frozen?.id ?? null,
       financial_basis: financialBasis,
+      requested_delivery_at: requestedDeliveryAt(order.metadata),
     })
   },
 )
@@ -196,6 +201,7 @@ export const placePaidRestaurantOrderWorkflow = createWorkflow(
         restaurant_id: (facts as PlacementFacts).restaurant_id,
         purchased_items: (facts as PlacementFacts).purchased_items,
         financial_basis: (facts as PlacementFacts).financial_basis,
+        requested_delivery_at: (facts as PlacementFacts).requested_delivery_at,
       }))
       const record = recordPaidPlacementStep(placement)
       // Order lists filter on this copy of the record (#154).
@@ -227,3 +233,12 @@ export const placePaidRestaurantOrderWorkflow = createWorkflow(
     )
   },
 )
+
+function requestedDeliveryAt(metadata?: Record<string, unknown> | null) {
+  const review = metadata?.[CHECKOUT_REVIEW_KEY] as
+    { version?: number; requested_delivery_at?: unknown } | undefined
+  return review?.version === 2 &&
+    typeof review.requested_delivery_at === "string"
+    ? review.requested_delivery_at
+    : null
+}

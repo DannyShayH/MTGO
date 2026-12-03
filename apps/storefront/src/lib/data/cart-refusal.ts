@@ -26,7 +26,8 @@ export function refusalOf(
   const code = error instanceof Error ? error.message : undefined
   if (
     code === "checkout_review_incomplete" ||
-    code === "basket_review_required"
+    code === "basket_review_required" ||
+    code === "requested_delivery_time_unavailable"
   )
     return { error: { code } }
   return { error: { code: fallback } }

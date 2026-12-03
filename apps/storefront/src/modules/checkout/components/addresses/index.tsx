@@ -7,6 +7,8 @@ import compareAddresses from "@lib/util/compare-addresses"
 import { CheckCircleSolid } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import {
+  SCHEDULED_DELIVERY_TEXT,
+  formatRequestedDelivery,
   CUSTOMER_ADDRESS_TEXT,
   customerAddressErrorMessage,
   findCustomerAddressProblem,
@@ -67,13 +69,19 @@ const Addresses = ({
   cart,
   customer,
   locale,
+  deliveryTimes,
 }: {
   cart: HttpTypes.StoreCart | null
   customer: HttpTypes.StoreCustomer | null
   locale: Locale
+  deliveryTimes: { at: string; label: string }[]
 }) => {
   const text = CUSTOMER_CHECKOUT_TEXT[locale]
   const reviewedLanguage = reviewedCheckoutLanguage(cart?.metadata)
+  const review = cart?.metadata?.mtogo_checkout_review as
+    { version?: number; requested_delivery_at?: string | null } | undefined
+  const selectedTime =
+    review?.version === 2 ? review.requested_delivery_at : null
 
   // Open until a delivery address is entered: a new cart's address holds
   // only the country, which must not read as a finished step.
@@ -270,6 +278,31 @@ const Addresses = ({
                 />
               </div>
             )}
+            {deliveryTimes.length > 0 && (
+              <label className="mt-6 flex flex-col gap-2">
+                <span>{SCHEDULED_DELIVERY_TEXT[locale].label}</span>
+                <select
+                  name="requested_delivery_at"
+                  defaultValue={
+                    deliveryTimes.some((time) => time.at === selectedTime)
+                      ? (selectedTime ?? "")
+                      : ""
+                  }
+                  className="min-h-12 rounded-md border border-mtogo-border-subtle px-3"
+                >
+                  <option value="">
+                    {SCHEDULED_DELIVERY_TEXT[locale].asap}
+                  </option>
+                  <optgroup label={SCHEDULED_DELIVERY_TEXT[locale].later}>
+                    {deliveryTimes.map((time) => (
+                      <option key={time.at} value={time.at}>
+                        {time.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </label>
+            )}
             <SubmitButton className="mt-6" data-testid="submit-address-button">
               {text.continueToPayment}
             </SubmitButton>
@@ -312,6 +345,12 @@ const Addresses = ({
                     <Text className="txt-medium text-ui-fg-subtle">
                       {cart.email}
                     </Text>
+                    {selectedTime && (
+                      <Text className="txt-medium text-ui-fg-subtle">
+                        {SCHEDULED_DELIVERY_TEXT[locale].label}:{" "}
+                        {formatRequestedDelivery(selectedTime, locale)}
+                      </Text>
+                    )}
                     {reviewedLanguage && (
                       <Text className="txt-medium text-ui-fg-subtle">
                         {text.orderLanguage}: {LANGUAGE_NAMES[reviewedLanguage]}

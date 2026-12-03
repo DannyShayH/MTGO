@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   createReviewedCheckout,
+  formatRequestedDelivery,
   isReviewedCheckout,
   reviewedCheckoutIsComplete,
   reviewedCheckoutMatchesCart,
@@ -36,7 +37,7 @@ test("creates a complete reviewed checkout copy", () => {
     "2026-11-15T12:00:00.000Z",
   )
 
-  assert.equal(review.version, 1)
+  assert.equal(review.version, 2)
   assert.equal(review.destination.address_1, "Testvej 12")
   assert.equal(review.order_language, "da")
   assert.equal(reviewedCheckoutIsComplete(review), true)
@@ -167,5 +168,56 @@ test("matches a cart that omits empty optional address fields", () => {
       shipping_address: cartAddress,
     }),
     true,
+  )
+})
+
+test("accepts legacy as-soon-as-possible and scheduled reviews", () => {
+  const review = createReviewedCheckout(
+    {
+      customer_id: "cus_123",
+      destination: address,
+      contact: {
+        first_name: "Ada",
+        last_name: "Lovelace",
+        phone: "+45 12 34 56 78",
+        email: "ada@example.com",
+      },
+      order_language: "en",
+      requested_delivery_at: "2026-12-01T17:30:00.000Z",
+    },
+    "2026-12-01T15:00:00.000Z",
+  )
+  assert.equal(isReviewedCheckout(review), true)
+  assert.equal(
+    isReviewedCheckout({
+      ...review,
+      version: 1,
+      requested_delivery_at: undefined,
+    }),
+    true,
+  )
+  assert.equal(
+    isReviewedCheckout({ ...review, requested_delivery_at: 123 }),
+    false,
+  )
+})
+
+test("formats requested delivery on the Copenhagen date", () => {
+  const instant = "2026-12-01T17:30:00Z"
+  assert.equal(
+    formatRequestedDelivery(instant, "da", new Date("2026-12-01T22:30:00Z")),
+    "i dag kl. 18:30",
+  )
+  assert.equal(
+    formatRequestedDelivery(instant, "en", new Date("2026-12-01T22:30:00Z")),
+    "today 18:30",
+  )
+  assert.equal(
+    formatRequestedDelivery(instant, "da", new Date("2026-12-01T23:30:00Z")),
+    "1. dec. 2026 kl. 18:30",
+  )
+  assert.equal(
+    formatRequestedDelivery(instant, "en", new Date("2026-12-01T23:30:00Z")),
+    "1 Dec 2026 at 18:30",
   )
 })

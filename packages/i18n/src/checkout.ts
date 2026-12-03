@@ -1,6 +1,6 @@
 import type { Locale } from "./locale.ts"
 
-export const CHECKOUT_REVIEW_VERSION = 1 as const
+export const CHECKOUT_REVIEW_VERSION = 2 as const
 export const CHECKOUT_REVIEW_METADATA_KEY = "mtogo_checkout_review" as const
 
 export type ReviewedCheckoutAddress = {
@@ -17,7 +17,8 @@ export type ReviewedCheckoutAddress = {
 }
 
 export type ReviewedCheckout = {
-  version: typeof CHECKOUT_REVIEW_VERSION
+  version: 1 | typeof CHECKOUT_REVIEW_VERSION
+  requested_delivery_at?: string | null
   customer_id: string
   destination: ReviewedCheckoutAddress
   contact: {
@@ -55,7 +56,10 @@ export const createReviewedCheckout = (
 
 export const reviewedCheckoutIsComplete = (review: ReviewedCheckout) =>
   Boolean(
-    review.version === CHECKOUT_REVIEW_VERSION &&
+    (review.version === 1 || review.version === CHECKOUT_REVIEW_VERSION) &&
+    (review.version === 1 ||
+      review.requested_delivery_at == null ||
+      typeof review.requested_delivery_at === "string") &&
     review.customer_id &&
     review.destination.first_name &&
     review.destination.last_name &&
@@ -112,3 +116,53 @@ export const reviewedCheckoutMatchesCart = (
 
 const normalizeAddressValue = (value: unknown) =>
   value == null ? "" : String(value)
+
+export const SCHEDULED_DELIVERY_TEXT = {
+  da: {
+    label: "Ønsket levering",
+    asap: "Hurtigst muligt",
+    later: "Senere i dag",
+    today: "i dag kl.",
+    notApplicable: "Ikke relevant (N/A)",
+  },
+  en: {
+    label: "Requested delivery",
+    asap: "As soon as possible",
+    later: "Later today",
+    today: "today",
+    notApplicable: "Not applicable (N/A)",
+  },
+} as const
+
+/** A requested time on the Copenhagen calendar, relative to the viewer's current day. */
+export function formatRequestedDelivery(
+  instant: string,
+  locale: Locale,
+  now: Date = new Date(),
+) {
+  const date = new Date(instant)
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Copenhagen",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Copenhagen",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date)
+  if (day.format(date) === day.format(now))
+    return `${SCHEDULED_DELIVERY_TEXT[locale].today} ${time}`
+  const formattedDate = new Intl.DateTimeFormat(
+    locale === "da" ? "da-DK" : "en-GB",
+    {
+      timeZone: "Europe/Copenhagen",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    },
+  ).format(date)
+  return `${formattedDate} ${locale === "da" ? "kl." : "at"} ${time}`
+}

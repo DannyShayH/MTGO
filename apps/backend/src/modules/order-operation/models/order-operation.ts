@@ -44,6 +44,7 @@ const OrderOperation = model
     order_id: model.text(),
     restaurant_id: model.text(),
     placed_at: model.dateTime().nullable(),
+    requested_delivery_at: model.dateTime().nullable(),
     acceptance_deadline: model.dateTime().nullable(),
     state: model
       .enum([...ORDER_OPERATION_STATES])

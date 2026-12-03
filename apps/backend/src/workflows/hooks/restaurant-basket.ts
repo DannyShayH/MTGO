@@ -2,6 +2,7 @@ import { MedusaContainer } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
   MedusaError,
+  Modules,
 } from "@medusajs/framework/utils"
 import {
   addToCartWorkflow,
@@ -10,6 +11,13 @@ import {
   updateCartWorkflow,
 } from "@medusajs/medusa/core-flows"
 import { StepResponse } from "@medusajs/framework/workflows-sdk"
+import type { IFlagRouter } from "@medusajs/framework/feature-flags"
+import ScheduledDeliveryFeatureFlag from "../../feature-flags/scheduled-delivery"
+import { RESTAURANT_MODULE } from "../../modules/restaurant"
+import type RestaurantModuleService from "../../modules/restaurant/service"
+import { isOpeningHoursReleased } from "../opening-hours/present-hours"
+import { offeredDeliveryTimes } from "../opening-hours/scheduled-delivery"
+import { CHECKOUT_REVIEW_KEY } from "../orders/placed-order-visibility"
 import { decideBasketAddition } from "../carts/basket-rules"
 import { servesDestination } from "../restaurants/eligibility"
 import { findCartAddressProblem } from "../carts/address-rules"
@@ -171,8 +179,46 @@ export async function validateReviewedBasket(
  */
 completeCartWorkflow.hooks.validate(
   async ({ cart }, { container }) => {
-    const review = await validateReviewedBasket(container, cart, true)
+    const review = await reviewCartBasket(container, cart as ReviewedCart, true)
     if (!review) return new StepResponse(undefined)
+    const storedCart = await container
+      .resolve(Modules.CART)
+      .retrieveCart((cart as { id: string }).id, { select: ["id", "metadata"] })
+    const checkout = storedCart.metadata?.[CHECKOUT_REVIEW_KEY] as
+      { version?: number; requested_delivery_at?: unknown } | undefined
+    const requested =
+      checkout?.version === 2 ? checkout.requested_delivery_at : null
+    if (requested != null) {
+      const restaurant = await container
+        .resolve<RestaurantModuleService>(RESTAURANT_MODULE)
+        .retrieveRestaurant(review.restaurant_id, {
+          relations: ["opening_hours_periods"],
+        })
+      const instant =
+        typeof requested === "string" ? Date.parse(requested) : NaN
+      if (
+        !container
+          .resolve<IFlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
+          .isFeatureEnabled(ScheduledDeliveryFeatureFlag.key) ||
+        !isOpeningHoursReleased(container) ||
+        !restaurant.is_active ||
+        !restaurant.is_open ||
+        !offeredDeliveryTimes(
+          restaurant.opening_hours_periods ?? [],
+          new Date(),
+        ).some((time) => time.getTime() === instant)
+      )
+        throw basketRefusal(
+          "requested_delivery_time_unavailable",
+          MedusaError.Types.NOT_ALLOWED,
+        )
+    }
+    if (review.issues.length)
+      throw basketRefusal(
+        "basket_review_required",
+        MedusaError.Types.NOT_ALLOWED,
+        { restaurant_id: review.restaurant_id, issues: review.issues },
+      )
     const change = await freezePurchaseReview(
       container,
       (cart as { id: string }).id,

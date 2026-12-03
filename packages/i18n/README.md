@@ -127,3 +127,10 @@ weekday ("Åbner onsdag kl. 11:00"). `todaysHoursText` gives the menu header's
 line for today, and `openingHoursWeek` the seven days from Monday for "Se
 åbningstider" / "See opening hours", with past-midnight periods under the day
 they start. All read the Copenhagen clock, whatever the server's time zone.
+
+`SCHEDULED_DELIVERY_TEXT` supplies the checkout choice and requested-time
+label in Danish and English. `formatRequestedDelivery` displays the Copenhagen
+time with “today” on the same local date and the actual date thereafter.
+Reviewed checkout version 2 carries the optional
+requested delivery instant; version 1 remains valid for as-soon-as-possible
+Orders.

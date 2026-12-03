@@ -8,6 +8,7 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { readPublishedMenu } from "../../src/workflows/menu"
 import { markRecordedPlacementsWorkflow } from "../../src/workflows/order-operations"
+import { recordPaidPlacementStep } from "../../src/workflows/order-operations/steps/record-paid-placement"
 import { markPaidPlacementsStep } from "../../src/workflows/order-operations/steps/mark-paid-placements"
 import {
   AWAITING_ACCEPTANCE,
@@ -33,6 +34,18 @@ const markThenFailWorkflow = createWorkflow(
     createStep("test-fail-after-marking", async () => {
       throw new Error("after marking")
     })()
+    return new WorkflowResponse(undefined)
+  },
+)
+
+/** An interrupted placement must undo its operation record. */
+const recordThenFailWorkflow = createWorkflow(
+  "test-record-paid-placement-then-fail",
+  function (input: Parameters<typeof recordPaidPlacementStep>[0]) {
+    const record = recordPaidPlacementStep(input)
+    createStep("test-fail-after-recording", async (_record: { id: string }) => {
+      throw new Error("after recording")
+    })(record)
     return new WorkflowResponse(undefined)
   },
 )
@@ -65,6 +78,24 @@ medusaIntegrationTestRunner({
     })
 
     describe("paid placement", () => {
+      it("removes a placement record when the placement is rolled back", async () => {
+        const orderId = "order_rollback_test"
+        const { errors } = await recordThenFailWorkflow(getContainer()).run({
+          input: {
+            order_id: orderId,
+            restaurant_id: pizzeriaId,
+            purchased_items: null,
+            financial_basis: null,
+            requested_delivery_at: null,
+          },
+          throwOnError: false,
+        })
+        expect(errors).toHaveLength(1)
+        expect(
+          await operations().listOrderOperations({ order_id: orderId }),
+        ).toHaveLength(0)
+      })
+
       it("records one placement time and deadline, kept across a retried completion", async () => {
         const { cartId, dish } = await reviewedCartOf(pizzeriaId, 2)
         const first = (await complete(cartId)).data.order
@@ -218,6 +249,27 @@ medusaIntegrationTestRunner({
         expect(
           filtered.data.orders.map(({ id }: { id: string }) => id).sort(),
         ).toEqual([legacy.id, lastPaid.id].sort())
+      })
+
+      it("recovers an interrupted placement when its purchase review and terms are unavailable", async () => {
+        const { cartId } = await reviewedCartOf(pizzeriaId)
+        const first = (await complete(cartId)).data.order
+        const [record] = await operations().listOrderOperations({
+          order_id: first.id,
+        })
+        await operations().deleteOrderOperations(record.id)
+        const [agreement] = await restaurants().listCommercialTermsAgreements({
+          restaurant_id: pizzeriaId,
+        })
+        await restaurants().deleteCommercialTermsAgreements(agreement.id)
+
+        const retried = (await complete(cartId)).data.order
+        expect(retried.id).toBe(first.id)
+        const [recovered] = await operations().listOrderOperations({
+          order_id: first.id,
+        })
+        expect(recovered.purchased_items).toBeNull()
+        expect(recovered.financial_basis).toBeNull()
       })
 
       it("marks Orders placed before #154 once, and an undone marking hides the Order again", async () => {

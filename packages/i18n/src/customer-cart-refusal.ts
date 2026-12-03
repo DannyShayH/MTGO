@@ -8,6 +8,7 @@ import type { Locale } from "./locale.ts"
 export type CartRefusalCode =
   | "checkout_review_incomplete"
   | "basket_review_required"
+  | "requested_delivery_time_unavailable"
   /** Another change to the same basket still held it (HTTP 409). */
   | "cart_busy"
   | "line_not_removed"
@@ -25,6 +26,11 @@ const TEXT: Record<Locale, Record<CartRefusalCode, CartRefusalToast>> = {
     basket_review_required: {
       title: "Din kurv er ændret",
       description: "Gå til kurven og se, hvad der er ændret.",
+    },
+    requested_delivery_time_unavailable: {
+      title: "Det ønskede leveringstidspunkt er ikke længere muligt",
+      description:
+        "Rediger dine leveringsoplysninger og vælg et nyt tidspunkt eller hurtigst muligt.",
     },
     cart_busy: {
       title: "Din kurv blev lige opdateret",
@@ -48,6 +54,11 @@ const TEXT: Record<Locale, Record<CartRefusalCode, CartRefusalToast>> = {
     basket_review_required: {
       title: "Your basket changed",
       description: "Go to your basket to see what changed.",
+    },
+    requested_delivery_time_unavailable: {
+      title: "The requested delivery time is no longer available",
+      description:
+        "Edit your delivery details and choose another time or as soon as possible.",
     },
     cart_busy: {
       title: "Your basket was just updated",

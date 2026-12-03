@@ -8,7 +8,8 @@ import { Modules, MedusaError } from "@medusajs/framework/utils"
 import { CHECKOUT_REVIEW_KEY as CHECKOUT_REVIEW_METADATA_KEY } from "../orders/placed-order-visibility"
 
 type ReviewedCheckout = {
-  version: 1
+  version: 1 | 2
+  requested_delivery_at?: string | null
   customer_id: string
   destination: Record<string, string>
   contact: Record<string, string>
@@ -65,7 +66,10 @@ function isReviewedCheckout(value: unknown): value is ReviewedCheckout {
   const contact = review.contact as Record<string, unknown> | undefined
 
   return (
-    review.version === 1 &&
+    (review.version === 1 || review.version === 2) &&
+    (review.version === 1 ||
+      review.requested_delivery_at == null ||
+      typeof review.requested_delivery_at === "string") &&
     typeof review.customer_id === "string" &&
     (review.order_language === "da" || review.order_language === "en") &&
     typeof review.reviewed_at === "string" &&
