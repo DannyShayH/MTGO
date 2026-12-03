@@ -151,6 +151,8 @@ export type OrderProgress = {
     status: "pending" | "failed" | "succeeded"
     amount_including_vat: number
     currency_code: string
+    /** What the Customer paid, set only for a Partial refund (#293). */
+    paid_amount_including_vat?: number | null
   } | null
 }
 

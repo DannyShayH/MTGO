@@ -17,6 +17,10 @@ import {
   type RefundOutcomeView,
 } from "../outcomes"
 import { owedRefund } from "../cancellation"
+import {
+  partialRefund,
+  type RefundPercentage,
+} from "../operator-cancellation-rules"
 import type { OperatorCancellationRequest } from "../operator-cancellation"
 import { cancellationStepResponse } from "./cancellation-response"
 import { orderNotFound as notFound } from "./read-restaurant-orders"
@@ -135,10 +139,16 @@ export const readOperatorCancellationStep = createStep(
  * What the confirmation shows before an Operator cancellation (#199): the
  * Full refund the Order would owe now, from the same exact calculation the
  * cancellation records, or null when nothing captured is left to refund.
+ * With a percentage (#293) it is that Partial refund, with what the Customer
+ * paid and the amount retained, so the operator sees the money first; null
+ * when nothing captured is left, which the cancellation refuses.
  */
 export const previewOperatorCancellationStep = createStep(
   "preview-operator-cancellation",
-  async (input: { order_id: string }, { container }) => {
+  async (
+    input: { order_id: string; refund_percentage?: RefundPercentage | null },
+    { container },
+  ) => {
     const [record] = await container
       .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
       .listOrderOperations(
@@ -147,11 +157,24 @@ export const previewOperatorCancellationStep = createStep(
       )
     if (!record) throw notFound()
     const owed = await owedRefund(container, input.order_id)
+    const percentage = input.refund_percentage
+    if (!owed || !percentage)
+      return new StepResponse({
+        order_id: input.order_id,
+        refund: owed && {
+          amount_including_vat: Number(owed.amount),
+          currency_code: owed.currency_code,
+        },
+      })
+    const partial = partialRefund(owed, percentage)
     return new StepResponse({
       order_id: input.order_id,
-      refund: owed && {
-        amount_including_vat: Number(owed.amount),
-        currency_code: owed.currency_code,
+      refund: {
+        amount_including_vat: Number(partial.amount),
+        currency_code: partial.currency_code,
+        refund_percentage: percentage,
+        retained_amount_including_vat: Number(partial.retained_amount),
+        paid_amount_including_vat: Number(owed.amount),
       },
     })
   },

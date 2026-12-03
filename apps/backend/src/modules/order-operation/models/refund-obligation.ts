@@ -4,7 +4,8 @@ export const REFUND_OUTCOMES = ["pending", "failed", "succeeded"] as const
 export type RefundOutcome = (typeof REFUND_OUTCOMES)[number]
 
 /**
- * The full refund a pre-acceptance cancellation owes the Customer (#143). It
+ * The refund a cancellation owes the Customer (#143): a Full refund, or the
+ * Partial refund of an operator's cancellation (#293). It
  * is committed with the cancellation, before the provider is contacted, and
  * never depends on the provider's refund row, which a failure soft-deletes.
  * One per Order: a repeated cancellation never owes a second refund. Every
@@ -18,6 +19,13 @@ const RefundObligation = model
     /** Captured minus already refunded at cancellation, incl. VAT, in Medusa's monetary units. */
     amount: model.bigNumber(),
     currency_code: model.text(),
+    /**
+     * An operator's Partial refund (#293; ADR-0025): the share refunded (25,
+     * 50 or 75) and what the Customer paid beyond `amount`, incl. VAT. Both
+     * null for a Full refund.
+     */
+    refund_percentage: model.number().nullable(),
+    retained_amount: model.bigNumber().nullable(),
     idempotency_key: model.text(),
     status: model.enum([...REFUND_OUTCOMES]).default("pending"),
     attempt_count: model.number().default(0),

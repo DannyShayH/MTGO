@@ -1,3 +1,4 @@
+import { MathBN } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ORDER_OPERATION_MODULE } from "../../modules/order-operation"
 import type OrderOperationModuleService from "../../modules/order-operation/service"
@@ -73,18 +74,25 @@ type ObligationRow = {
   status: RefundOutcome
   amount: unknown
   currency_code: string
+  refund_percentage: number | null
+  retained_amount: unknown
   last_attempted_at: Date | string | null
   succeeded_at: Date | string | null
 }
 
 /**
  * The minimal refund outcome (#143). A failed refund stays `failed`, so it
- * reads as still owed and never as money returned.
+ * reads as still owed and never as money returned. A Partial refund (#293)
+ * carries its percentage and the amount retained, both null for a Full one.
  */
 export type RefundOutcomeView = {
   status: RefundOutcome
   amount_including_vat: number
   currency_code: string
+  refund_percentage: number | null
+  retained_amount_including_vat: number | null
+  /** What the Customer paid, shown beside a Partial refund; null for a Full one. */
+  paid_amount_including_vat: number | null
   last_attempted_at: string | null
   succeeded_at: string | null
 } | null
@@ -93,6 +101,13 @@ const toRefundView = (row: ObligationRow): RefundOutcomeView => ({
   status: row.status,
   amount_including_vat: Number(row.amount),
   currency_code: row.currency_code,
+  refund_percentage: row.refund_percentage ?? null,
+  retained_amount_including_vat:
+    row.retained_amount == null ? null : Number(row.retained_amount),
+  paid_amount_including_vat:
+    row.retained_amount == null
+      ? null
+      : Number(MathBN.add(row.amount as string, row.retained_amount as string)),
   last_attempted_at: iso(row.last_attempted_at),
   succeeded_at: iso(row.succeeded_at),
 })
@@ -113,6 +128,8 @@ export async function refundOutcomesOf(
           "status",
           "amount",
           "currency_code",
+          "refund_percentage",
+          "retained_amount",
           "last_attempted_at",
           "succeeded_at",
         ],

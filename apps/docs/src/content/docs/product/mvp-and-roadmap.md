@@ -19,7 +19,7 @@ The [agreed Feature backlog](/MTGO/product/feature-backlog-proposal/) links fift
 - Native apps, telephone ordering and scheduled orders are outside the MVP.
 - Agent release and reassignment, before and after pickup, are outside the MVP by team choice.
 - Dish options, meal customization, promotions and tips are outside the MVP.
-- Partial refunds, actual bank transfers, tax invoicing and payroll integration are outside the MVP.
+- Partial refunds other than the operator's Cancel with partial refund (ADR-0025), actual bank transfers, tax invoicing and payroll integration are outside the MVP.
 - Complaint management remains outside the current project.
 
 These boundaries are recorded in [ADR-0004](/MTGO/architecture/decisions/0004-website-mvp-with-mocked-external-services/) and [ADR-0005](/MTGO/architecture/decisions/0005-single-restaurant-orders-and-historical-facts/). Inclusion of a journey does not commit every proposed detail to Must have scope.

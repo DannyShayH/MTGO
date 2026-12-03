@@ -10,10 +10,12 @@ import type {
 } from "../../modules/order-operation/models/order-operation"
 import { endDeliveryForOrder } from "../delivery/terminal"
 import { commitAcceptedCancellation } from "./accepted-cancellation"
+import { owedRefund } from "./cancellation"
 import { orderOperationLock } from "./locks"
 import {
   decideOperatorCancellation,
   type OperatorCancellationDecision,
+  type RefundPercentage,
 } from "./operator-cancellation-rules"
 
 export type OperatorCancellationRequest = {
@@ -22,6 +24,8 @@ export type OperatorCancellationRequest = {
   operator_id: string
   /** The required reason, already cleaned and bounded by the validator. */
   reason: string
+  /** Cancel with partial refund (#293); a Full refund when left out. */
+  refund_percentage?: RefundPercentage | null
   now: Date
 }
 
@@ -50,11 +54,13 @@ type GuardedRecord = {
  * Order and its delivery and decides with the shared rule. In one
  * transaction, before any provider is contacted, it commits the cancellation
  * by the operator with `operator_cancelled` and the reason, the Customer's
- * full-refund obligation and, when preparation had started, the one
- * MTOGO-funded prepared-food credit (#162's calculation). Still under the
- * guard, the delivery ends as `cancelled` through the shared terminal
- * boundary: the agent is freed, earlier milestones stay and attention is
- * resolved. There is no compensation (ADR-0021); settlement follows.
+ * Full refund obligation, or the chosen Partial refund (#293; ADR-0025,
+ * only for prepared food), and, when preparation had started, the one
+ * MTOGO-funded prepared-food credit (#162's calculation). A Partial refund
+ * with nothing captured left to refund is refused with `nothing_to_refund`.
+ * Still under the guard, the delivery ends as `cancelled` through the shared
+ * terminal boundary: the agent is freed, earlier milestones stay and attention
+ * is resolved. There is no compensation (ADR-0021); settlement follows.
  */
 export async function commitOperatorCancellation(
   container: MedusaContainer,
@@ -87,7 +93,11 @@ export async function commitOperatorCancellation(
       { order_id: request.order_id },
       { select: ["terminal_outcome"], take: 1 },
     )
-  const decision = decideOperatorCancellation(record, delivery ?? null)
+  const decision = decideOperatorCancellation(
+    record,
+    delivery ?? null,
+    request.refund_percentage,
+  )
   // A repeat finishes what an interrupted cancellation left: work that has
   // not ended yet ends as cancelled by the recorded actor, so no agent stays
   // bound to a cancelled Order. Work that already ended keeps its outcome;
@@ -100,6 +110,13 @@ export async function commitOperatorCancellation(
       now: request.now,
     })
   if (decision.outcome !== "cancel") return decision
+  // A Partial refund of nothing would cancel without any refund, which stays
+  // refused (ADR-0025), and would silently drop the chosen share.
+  if (
+    request.refund_percentage &&
+    !(await owedRefund(container, request.order_id))
+  )
+    return { outcome: "refused", code: "nothing_to_refund" }
   const commit = await commitAcceptedCancellation(container, {
     record,
     order_id: request.order_id,
@@ -109,6 +126,7 @@ export async function commitOperatorCancellation(
     note: request.reason,
     // Any preparation recorded before this cancellation is prepared food.
     prepared_before: request.now,
+    refund_percentage: request.refund_percentage,
   })
   if (!commit.committed) return { outcome: "changed" }
   return { outcome: "cancelled", cancelled_by: request.operator_id }

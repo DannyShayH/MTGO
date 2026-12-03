@@ -135,6 +135,10 @@ medusaIntegrationTestRunner({
             status: "succeeded",
             amount_including_vat: expect.any(Number),
             currency_code: "dkk",
+            // A Full refund: no share, nothing retained (#293).
+            refund_percentage: null,
+            retained_amount_including_vat: null,
+            paid_amount_including_vat: null,
             last_attempted_at: expect.any(String),
             succeeded_at: expect.any(String),
           },

@@ -14,6 +14,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useId, type ReactNode } from "react"
 import { useSearchParams } from "react-router-dom"
 import { CountBarChart } from "../../components/count-bar-chart"
+import { OpenOrdersTable } from "../../components/open-orders-table"
 import { OperationsSkeleton } from "../../components/operations-skeleton"
 import { SectionDefinitions } from "../../components/section-definitions"
 import {
@@ -511,6 +512,7 @@ const OperationsPage = () => {
             >
               <WorkWaitingFigures figures={figures} />
               <OpenOrdersCard figures={figures} />
+              <OpenOrdersTable />
             </PeriodSection>
 
             <PeriodSection

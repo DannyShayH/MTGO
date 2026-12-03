@@ -29,6 +29,8 @@ type Refund = {
   order_reference: number
   restaurant: { id: string; name: string | null }
   amount: number
+  /** A Partial refund's share (#293); null for a Full refund. */
+  refund_percentage: number | null
   currency_code: string
   status: "failed" | "pending" | "succeeded"
   failure_code: string | null
@@ -254,6 +256,11 @@ function RefundRow({
           <Text size="small" leading="compact" weight="plus">
             {money(refund.amount, refund.currency_code)}
           </Text>
+          {refund.refund_percentage !== null && (
+            <Text size="small" leading="compact" className="text-ui-fg-subtle">
+              Partial refund, {refund.refund_percentage}%
+            </Text>
+          )}
           <Text size="small" leading="compact" className="text-ui-fg-subtle">
             {refund.attempt_count === 1
               ? "1 attempt"
@@ -336,9 +343,9 @@ const RefundsPage = () => {
             )}
           </div>
           <Text size="small" leading="compact" className="text-ui-fg-subtle">
-            Customers still owed a full refund: failed refunds first, then
-            refunds in progress, longest owed first. A refund leaves this page
-            only when the payment provider confirms it.
+            Customers still owed a refund: failed refunds first, then refunds in
+            progress, longest owed first. A refund leaves this page only when
+            the payment provider confirms it.
           </Text>
         </div>
         <Button

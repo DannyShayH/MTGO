@@ -3,12 +3,19 @@ import type {
   OrderOperationState,
 } from "../../modules/order-operation/models/order-operation"
 import type { TerminalOutcome } from "../../modules/delivery/models/intended-delivery"
+import { MathBN } from "@medusajs/framework/utils"
 import { isActiveOrderState } from "../delivery/assignment-rules"
+
+import type { RefundPercentage } from "./refund-percentages"
+
+export { REFUND_PERCENTAGES, type RefundPercentage } from "./refund-percentages"
 
 /** Refusals of an Operator cancellation because of the Order (`NOT_ALLOWED`, 400). */
 export const OPERATOR_CANCELLATION_REFUSALS = [
   "order_not_accepted",
   "order_delivered",
+  "preparation_not_started",
+  "nothing_to_refund",
 ] as const
 export type OperatorCancellationRefusal =
   (typeof OPERATOR_CANCELLATION_REFUSALS)[number]
@@ -21,6 +28,8 @@ export type OperatorCancellationDecision =
 type OrderFacts = {
   state: OrderOperationState
   accepted_at: Date | string | null | undefined
+  /** Read only for a partial refund: the Customer shares a prepared-food loss. */
+  preparation_started_at?: Date | string | null
   delivery_outcome?: DeliveryOutcome | null
 }
 
@@ -38,10 +47,15 @@ export type OperatorCancellationDeliveryFacts = {
  * already committed on the delivery makes the Order delivered even before the
  * Order has copied it (#204), so a delivered Order is never cancelled. A
  * recorded cancellation is the current outcome for a repeat.
+ *
+ * With a partial refund (#293; ADR-0025) the Customer bears part of the loss
+ * of food already prepared, so an Order whose preparation had not started is
+ * refused with `preparation_not_started`; a Full refund stays the way.
  */
 export function decideOperatorCancellation(
   order: OrderFacts,
   delivery: OperatorCancellationDeliveryFacts,
+  refund_percentage?: RefundPercentage | null,
 ): OperatorCancellationDecision {
   if (order.state === "cancelled") return { outcome: "already_cancelled" }
   if (
@@ -51,5 +65,30 @@ export function decideOperatorCancellation(
     return { outcome: "refused", code: "order_delivered" }
   if (!order.accepted_at || !isActiveOrderState(order.state))
     return { outcome: "refused", code: "order_not_accepted" }
+  if (refund_percentage && !order.preparation_started_at)
+    return { outcome: "refused", code: "preparation_not_started" }
   return { outcome: "cancel", category: "operator_cancelled" }
+}
+
+type OwedRefund = { payment_id: string; amount: string; currency_code: string }
+
+/**
+ * The refund an operator's percentage owes (#293; ADR-0025): that share of
+ * everything still refundable, VAT included, rounded once to two decimals
+ * with halves away from zero. The retained amount is the rest, so the refund
+ * and the retained amount always add up to what the Customer paid.
+ */
+export function partialRefund(owed: OwedRefund, percentage: RefundPercentage) {
+  // bignumber.js ROUND_HALF_UP (4) rounds halves away from zero.
+  const amount = MathBN.div(
+    MathBN.mult(owed.amount, percentage),
+    100,
+  ).decimalPlaces(2, 4)
+  return {
+    payment_id: owed.payment_id,
+    currency_code: owed.currency_code,
+    amount: amount.toString(),
+    retained_amount: MathBN.sub(owed.amount, amount).toString(),
+    refund_percentage: percentage,
+  }
 }

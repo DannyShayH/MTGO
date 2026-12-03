@@ -547,6 +547,384 @@ medusaIntegrationTestRunner({
       })
     })
 
+    describe("Cancel with partial refund (#293; ADR-0025)", () => {
+      // The seeded first dish costs DKK 95.00 including VAT; one is ordered.
+      const paid = 95
+      const preview = (order_id: string, query = "") =>
+        api.get(`/admin/orders/${order_id}/operator-cancel${query}`, {
+          headers: operator.headers,
+          validateStatus: () => true,
+        })
+
+      it.each([
+        {
+          percentage: 25,
+          refunded: 23.75,
+          retained: 71.25,
+          stage: "preparing",
+          reason: "EP: 25% while the food is prepared",
+        },
+        {
+          percentage: 50,
+          refunded: 47.5,
+          retained: 47.5,
+          stage: "ready",
+          reason: "EP: 50% of ready food",
+        },
+        {
+          percentage: 75,
+          refunded: 71.25,
+          retained: 23.75,
+          stage: "picked_up",
+          reason: "EP: 75% of food an agent picked up",
+        },
+      ] as const)(
+        "refunds $percentage% once and keeps the prepared-food credit ($reason)",
+        async ({ percentage, refunded, retained, stage }) => {
+          const { order, agent } = await orderAt(stage)
+          const provider = providerRefunds()
+
+          const response = await cancel(order.id, {
+            reason: "Customer gave a wrong address",
+            refund_percentage: percentage,
+          })
+
+          expect(response.status).toBe(200)
+          expect(response.data.cancellation).toMatchObject({
+            cancelled_now: true,
+            cancellation: {
+              category: "operator_cancelled",
+              cancelled_by: operator.id,
+              reason: "Customer gave a wrong address",
+            },
+            delivery: { outcome: "cancelled" },
+            refund: {
+              status: "succeeded",
+              amount_including_vat: refunded,
+              refund_percentage: percentage,
+              retained_amount_including_vat: retained,
+            },
+            food_credit: { funded_by: "mtogo" },
+          })
+          expect(provider).toHaveBeenCalledTimes(1)
+          const native = await nativeRefunds(order.id)
+          expect(native.refunds).toHaveLength(1)
+          expect(Number(native.refunds[0].amount)).toBe(refunded)
+          // The Restaurant's credit is the full food value, whatever the share.
+          const [credit] = await creditsOf(order.id)
+          expect(credit).toMatchObject({
+            funded_by: "mtogo",
+            reason: "operator_cancelled",
+          })
+          expect(Number(credit.amount)).toBe(76)
+          if (agent) expect(await current(agent)).toBeNull()
+
+          // The Customer sees what was refunded of what they paid, no reason.
+          const shown = (await progress(customer, order.id)).data.progress
+          expect(shown.refund).toMatchObject({
+            status: "succeeded",
+            amount_including_vat: refunded,
+            paid_amount_including_vat: paid,
+          })
+          expect(JSON.stringify(shown)).not.toContain("wrong address")
+        },
+      )
+
+      it("shows the refund, the amount paid and the amount retained before anything is committed", async () => {
+        const { order } = await orderAt("preparing")
+
+        const shown = await preview(order.id, "?refund_percentage=25")
+
+        expect(shown.status).toBe(200)
+        expect(shown.data.preview).toEqual({
+          order_id: order.id,
+          refund: {
+            amount_including_vat: 23.75,
+            currency_code: "dkk",
+            refund_percentage: 25,
+            retained_amount_including_vat: 71.25,
+            paid_amount_including_vat: paid,
+          },
+        })
+        expect((await recordOf(order.id)).state).toBe("preparing")
+        expect((await preview(order.id, "?refund_percentage=40")).status).toBe(
+          400,
+        )
+      })
+
+      it.each([
+        { stage: "accepted", reason: "EP: accepted, nothing prepared" },
+        {
+          stage: "assigned",
+          reason: "EP: an agent assigned, nothing prepared",
+        },
+      ] as const)(
+        "refuses preparation_not_started without effects ($reason)",
+        async ({ stage }) => {
+          const { order } = await orderAt(stage)
+
+          const response = await cancel(order.id, {
+            reason: "Customer unreachable",
+            refund_percentage: 50,
+          })
+
+          expect(response.status).toBe(400)
+          expect(response.data.code).toBe("preparation_not_started")
+          expect((await recordOf(order.id)).state).toBe("accepted")
+          expect(await obligationOf(order.id)).toBeUndefined()
+          expect((await deliveryOf(order.id)).terminal_outcome).toBeNull()
+        },
+      )
+
+      it.each([
+        { refund_percentage: 0, reason: "BVA: no refund at all" },
+        { refund_percentage: 100, reason: "BVA: that is a Full refund" },
+        { refund_percentage: 33, reason: "EP: not an agreed share" },
+        { refund_percentage: "50", reason: "EP: not a number" },
+        { refund_percentage: null, reason: "EP: null" },
+      ])(
+        "refuses an invalid percentage ($reason)",
+        async ({ refund_percentage }) => {
+          const { order } = await orderAt("preparing")
+
+          const response = await cancel(order.id, {
+            reason: "Customer unreachable",
+            refund_percentage,
+          })
+
+          expect(response.status).toBe(400)
+          expect(response.data.message).toContain("refund_percentage_invalid")
+          expect((await recordOf(order.id)).state).toBe("preparing")
+        },
+      )
+
+      it("refuses a partial refund before acceptance and after delivery without effects", async () => {
+        const awaiting = await placePaidOrder(pizzeriaId)
+        const early = await cancel(awaiting.id, {
+          reason: "Customer unreachable",
+          refund_percentage: 50,
+        })
+        expect(early.status).toBe(400)
+        expect(early.data.code).toBe("order_not_accepted")
+
+        const { order, agent } = await orderAt("picked_up")
+        expect((await deliver(agent!, order.id)).status).toBe(200)
+        const late = await cancel(order.id, {
+          reason: "Customer complained",
+          refund_percentage: 50,
+        })
+        expect(late.status).toBe(400)
+        expect(late.data.code).toBe("order_delivered")
+        expect(await obligationOf(order.id)).toBeUndefined()
+      })
+
+      it("refuses nothing_to_refund without effects when no captured payment is left", async () => {
+        const { order } = await orderAt("preparing")
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({
+            entity: "order",
+            fields: [
+              "payment_collections.payments.id",
+              "payment_collections.payments.amount",
+            ],
+            filters: { id: order.id },
+          })
+        const [payment] = (
+          data[0] as unknown as {
+            payment_collections: {
+              payments: { id: string; amount: number }[]
+            }[]
+          }
+        ).payment_collections[0].payments
+        // Everything captured was already refunded some other way.
+        await getContainer().resolve(Modules.PAYMENT).refundPayment({
+          payment_id: payment.id,
+          amount: payment.amount,
+          created_by: "user_elsewhere",
+        })
+        const provider = providerRefunds()
+
+        const shown = await preview(order.id, "?refund_percentage=50")
+        expect(shown.status).toBe(200)
+        expect(shown.data.preview.refund).toBeNull()
+
+        const response = await cancel(order.id, {
+          reason: "Customer gave a wrong address",
+          refund_percentage: 50,
+        })
+
+        expect(response.status).toBe(400)
+        expect(response.data.code).toBe("nothing_to_refund")
+        expect((await recordOf(order.id)).state).toBe("preparing")
+        expect(await obligationOf(order.id)).toBeUndefined()
+        expect(await creditsOf(order.id)).toHaveLength(0)
+        expect((await deliveryOf(order.id)).terminal_outcome).toBeNull()
+        expect(provider).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        { reason: "EP: Restaurant staff", caller: () => staff },
+        {
+          reason: "EP: a Delivery agent",
+          caller: () => ({
+            authorization: tokenFor("agent_cancel_test", "delivery_agent"),
+          }),
+        },
+        { reason: "EP: a signed-out caller", caller: () => ({}) },
+      ])(
+        "refuses a partial refund by $reason without effects",
+        async ({ caller }) => {
+          const { order } = await orderAt("preparing")
+
+          const response = await cancel(
+            order.id,
+            { reason: "Customer unreachable", refund_percentage: 50 },
+            caller(),
+          )
+
+          expect(response.status).toBe(401)
+          expect((await recordOf(order.id)).state).toBe("preparing")
+        },
+      )
+
+      it("returns the first recorded outcome for a repeat with another percentage, refunding once", async () => {
+        const { order } = await orderAt("ready")
+        const provider = providerRefunds()
+
+        const [first, second] = await Promise.all([
+          cancel(order.id, { reason: "First", refund_percentage: 25 }),
+          cancel(order.id, { reason: "Second", refund_percentage: 75 }),
+        ])
+        const repeat = await cancel(order.id, { reason: "Full" })
+
+        const outcomes = [first, second, repeat]
+        expect(outcomes.map(({ status }) => status)).toEqual([200, 200, 200])
+        expect(
+          outcomes.filter(({ data }) => data.cancellation.cancelled_now),
+        ).toHaveLength(1)
+        const recorded = await obligationOf(order.id)
+        expect([25, 75]).toContain(recorded.refund_percentage)
+        expect(repeat.data.cancellation.refund.refund_percentage).toBe(
+          recorded.refund_percentage,
+        )
+        expect(provider).toHaveBeenCalledTimes(1)
+        expect((await nativeRefunds(order.id)).refunds).toHaveLength(1)
+      })
+
+      it("lists a failed partial refund with its percentage and retries the stored amount once", async () => {
+        const { order } = await orderAt("preparing")
+        jest
+          .spyOn(SystemProviderService.prototype, "refundPayment")
+          .mockRejectedValueOnce(new Error("mock provider declined"))
+
+        const response = await cancel(order.id, {
+          reason: "Customer refused the food at the door",
+          refund_percentage: 50,
+        })
+        expect(response.data.cancellation.refund).toMatchObject({
+          status: "failed",
+          refund_percentage: 50,
+        })
+
+        const listed = (
+          await api.get("/admin/refunds", { headers: operator.headers })
+        ).data.refunds.find(
+          (refund: { order_id: string }) => refund.order_id === order.id,
+        )
+        expect(listed).toMatchObject({
+          status: "failed",
+          amount: 47.5,
+          refund_percentage: 50,
+        })
+
+        const retried = await post(
+          `/admin/refunds/${order.id}/retry`,
+          operator.headers,
+          {},
+        )
+
+        expect(retried.status).toBe(200)
+        const native = await nativeRefunds(order.id)
+        expect(native.refunds).toHaveLength(1)
+        expect(Number(native.refunds[0].amount)).toBe(47.5)
+      })
+    })
+
+    describe("GET /admin/operations/open-orders (#293)", () => {
+      const openOrders = (query = "", headers: Headers = operator.headers) =>
+        api.get(`/admin/operations/open-orders${query}`, {
+          headers,
+          validateStatus: () => true,
+        })
+
+      it("lists accepted, unfinished Orders oldest acceptance first, offering the action once preparation started", async () => {
+        await placePaidOrder(pizzeriaId) // awaiting acceptance: not listed
+        const accepted = await orderAt("accepted")
+        const preparing = await orderAt("preparing")
+        const pickedUp = await orderAt("picked_up")
+        const cancelled = await orderAt("ready")
+        expect((await cancel(cancelled.order.id)).status).toBe(200)
+        const delivered = await orderAt("picked_up")
+        expect(
+          (await deliver(delivered.agent!, delivered.order.id)).status,
+        ).toBe(200)
+
+        const response = await openOrders()
+
+        expect(response.status).toBe(200)
+        expect(response.data).toMatchObject({ count: 3, limit: 20, offset: 0 })
+        expect(response.data.open_orders).toEqual([
+          {
+            order_id: accepted.order.id,
+            order_reference: accepted.order.display_id,
+            restaurant: { id: pizzeriaId, name: "Pizzeria Nørrebro" },
+            stage: "accepted_or_preparing",
+            accepted_at: expect.any(String),
+            preparation_started_at: null,
+            total: { amount_including_vat: 95, currency_code: "dkk" },
+            available_actions: [],
+          },
+          expect.objectContaining({
+            order_id: preparing.order.id,
+            stage: "accepted_or_preparing",
+            preparation_started_at: expect.any(String),
+            available_actions: ["cancel_with_partial_refund"],
+          }),
+          expect.objectContaining({
+            order_id: pickedUp.order.id,
+            stage: "picked_up",
+            available_actions: ["cancel_with_partial_refund"],
+          }),
+        ])
+      })
+
+      it("pages the list and refuses anyone but an operator", async () => {
+        const first = await orderAt("accepted")
+        const second = await orderAt("accepted")
+
+        const page = await openOrders("?limit=1&offset=1")
+
+        expect(page.data.count).toBe(2)
+        expect(
+          page.data.open_orders.map(
+            ({ order_id }: { order_id: string }) => order_id,
+          ),
+        ).toEqual([second.order.id])
+        expect(first.order.id).not.toBe(second.order.id)
+        expect((await openOrders("?limit=0")).status).toBe(400)
+        expect((await openOrders("", staff)).status).toBe(401)
+        expect(
+          (
+            await openOrders("", {
+              authorization: tokenFor("agent_open_orders", "delivery_agent"),
+            })
+          ).status,
+        ).toBe(401)
+        expect((await openOrders("", {})).status).toBe(401)
+      })
+    })
+
     describe("races under the Order's guard", () => {
       it("gives one consistent outcome when a cancellation races the handover", async () => {
         for (let round = 0; round < 3; round++) {

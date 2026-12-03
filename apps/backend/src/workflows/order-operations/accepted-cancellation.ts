@@ -9,6 +9,10 @@ import { endDeliveryForOrder } from "../delivery/terminal"
 import { owedRefund, purchasedFood } from "./cancellation"
 import { logOrderCancelled } from "./cancellation-log"
 import { preparedFoodCredit } from "./unassigned-cancellation-rules"
+import {
+  partialRefund,
+  type RefundPercentage,
+} from "./operator-cancellation-rules"
 
 /** The guarded record as both cancellations after acceptance re-read it. */
 export type AcceptedOrderRecord = {
@@ -29,14 +33,16 @@ export type AcceptedCancellation = {
   note: string | null
   /** Preparation started before this moment is prepared food. */
   prepared_before: Date | string
+  /** An operator's Partial refund (#293); a Full refund when left out. */
+  refund_percentage?: RefundPercentage | null
 }
 
 /**
  * The commit shared by every cancellation after Restaurant acceptance: the
  * unassigned deadline (#162) and the operator's Cancel with full refund
- * (#199). Run under the Order's guard once the caller's rule decided
+ * (#199) or with partial refund (#293). Run under the Order's guard once the caller's rule decided
  * `cancel`. In one transaction, before any provider is contacted, it records
- * the cancellation, the Customer's full-refund obligation and, when
+ * the cancellation, the Customer's Full or Partial refund obligation and, when
  * preparation had started, the one MTOGO-funded prepared-food credit. Still
  * under the guard, the delivery ends as `cancelled` by the same actor through
  * the shared terminal boundary (#161). There is no compensation (ADR-0021);
@@ -57,6 +63,8 @@ export async function commitAcceptedCancellation(
     food.currency_code,
     cancellation.prepared_before,
   )
+  const owed = await owedRefund(container, order_id)
+  const percentage = cancellation.refund_percentage
   const committed = await container
     .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
     .cancelWithRefundObligation({
@@ -68,7 +76,7 @@ export async function commitAcceptedCancellation(
       cancelled_by: cancellation.cancelled_by,
       category: cancellation.category,
       note: cancellation.note,
-      refund: await owedRefund(container, order_id),
+      refund: owed && percentage ? partialRefund(owed, percentage) : owed,
       food_credit: credit && { ...credit, reason: cancellation.category },
     })
   if (!committed) return { committed: false }

@@ -21,3 +21,5 @@ The exercise assumes 25% VAT on menu prices; this is a project calculation assum
 | Customer changes their mind or causes failed handover after preparation | Full food value from retained payment | None              |
 
 An operator-granted goodwill refund identifies who bears the loss. Monthly Restaurant statements show food credits, commission, service fees, adjustments and the resulting balance, excluding VAT. Actual bank transfers, tax invoicing and payroll integration are outside the MVP; the statement balance must not be presented as a completed bank payout or a tax invoice. Customer refunds return the full amount actually paid.
+
+On 3 December 2026 issue #293 added one exception ([ADR-0025](0025-operator-cancellation-with-a-partial-refund.md)): an operator may cancel an Order the Customer shares a prepared-food loss for with a Partial refund of 25, 50 or 75%. This supersedes "Customer refunds return the full amount actually paid" and the exclusion of partial refunds for that case only. The Restaurant's credit for it stays the full food value funded by MTOGO.

@@ -1186,7 +1186,7 @@ once and both get `200`.
 | `400`  | `invalid_data`      | The body has any field.                                     |
 | `404`  | `refund_not_found`  | The Order owes no full refund (unknown or never cancelled). |
 
-## Operator cancellation (#199)
+## Operator cancellation (#199, #293)
 
 ### GET /admin/orders/{id}/operator-cancel
 
@@ -1196,13 +1196,24 @@ cancellation commits. Read-only.
 
 **Actor:** MTOGO operator (admin user), as below.
 
+| Query               | Type   | Required | Rules                                                                                   |
+| ------------------- | ------ | -------- | --------------------------------------------------------------------------------------- |
+| `refund_percentage` | number | no       | `25`, `50` or `75` for Cancel with partial refund (#293); left out for the Full refund. |
+
 **Success:** `200` with
 `{ "preview": { "order_id": "order_01...", "refund": { "amount_including_vat": 190, "currency_code": "dkk" } } }`;
-`refund` is `null` when nothing captured is left to refund.
+`refund` is `null` when nothing captured is left to refund. With
+`refund_percentage=50` the refund also carries the share, what the Customer
+paid and what MTOGO retains:
+`{ "amount_including_vat": 95, "currency_code": "dkk", "refund_percentage": 50, "retained_amount_including_vat": 95, "paid_amount_including_vat": 190 }`.
+The refund is the share of the refundable amount rounded once to two
+decimals, halves away from zero; refund and retained amount add up to what
+was paid.
 
-| Status | `code`            | When                        |
-| ------ | ----------------- | --------------------------- |
-| `404`  | `order_not_found` | No paid Order with this id. |
+| Status | `code`            | When                                                                   |
+| ------ | ----------------- | ---------------------------------------------------------------------- |
+| `400`  | `invalid_data`    | `refund_percentage` is not 25, 50 or 75 (`refund_percentage_invalid`). |
+| `404`  | `order_not_found` | No paid Order with this id.                                            |
 
 ### POST /admin/orders/{id}/operator-cancel
 
@@ -1214,13 +1225,26 @@ assigned or picked up.
 Delivery agents and signed-out callers get `401` from Medusa's `/admin`
 authentication, without effects.
 
-| Field    | Type   | Required | Rules                                                                                                                   |
-| -------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `reason` | string | yes      | Control characters removed and trimmed; must not be empty afterwards; at most 1000 characters. Kept for operators only. |
+| Field               | Type   | Required | Rules                                                                                                                              |
+| ------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `reason`            | string | yes      | Control characters removed and trimmed; must not be empty afterwards; at most 1000 characters. Kept for operators only.            |
+| `refund_percentage` | number | no       | `25`, `50` or `75`: Cancel with partial refund (#293; ADR-0025), only once preparation started. Left out: Cancel with full refund. |
 
 ```json
 { "reason": "Restaurant lost power" }
 ```
+
+With `refund_percentage` the obligation owes that share of the refundable
+amount, rounded as in the preview, and records `refund_percentage` and
+`retained_amount`. The Restaurant's prepared-food credit is the same as for a
+Full refund: full food value excluding VAT, no commission, funded by MTOGO.
+A repeat with another percentage, or none, returns the first recorded
+outcome. The response's `refund` then also carries `refund_percentage`,
+`retained_amount_including_vat` and `paid_amount_including_vat`; all three
+are `null` for a Full refund. `GET /admin/refunds` lists the
+`refund_percentage` of each refund, and the Customer's
+`GET /store/orders/{id}/progress` carries `paid_amount_including_vat`, never
+the reason.
 
 Under the Order's guard, the cancellation (`operator_cancelled`, the operator
 as actor, the reason), the full-refund obligation and, when preparation had
@@ -1271,14 +1295,17 @@ cancelled and the refund is listed by `GET /admin/refunds` for a retry.
 `food_credit` is `null` when preparation had not started. `reason` is `null`
 for a cancellation by anyone else.
 
-| Status | `code`               | When                                                                                                                     |
-| ------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `400`  | `order_not_accepted` | The Order is still awaiting Restaurant acceptance.                                                                       |
-| `400`  | `order_delivered`    | The handover was confirmed.                                                                                              |
-| `400`  | `invalid_data`       | `reason` is missing, blank, not text or another field was sent (`operator_cancellation_reason_required` in the message). |
-| `400`  | `invalid_data`       | `reason` is longer than 1000 characters (`field_too_long`).                                                              |
-| `404`  | `order_not_found`    | No paid Order with this id.                                                                                              |
-| `409`  | `order_changed`      | Another change to the Order won the guarded write; read it again.                                                        |
+| Status | `code`                    | When                                                                                                                     |
+| ------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `400`  | `order_not_accepted`      | The Order is still awaiting Restaurant acceptance.                                                                       |
+| `400`  | `order_delivered`         | The handover was confirmed.                                                                                              |
+| `400`  | `preparation_not_started` | `refund_percentage` was sent but the Restaurant had not started preparing: cancel with a full refund instead.            |
+| `400`  | `nothing_to_refund`       | `refund_percentage` was sent but no captured payment is left to refund: cancel with a full refund instead.               |
+| `400`  | `invalid_data`            | `reason` is missing, blank, not text or another field was sent (`operator_cancellation_reason_required` in the message). |
+| `400`  | `invalid_data`            | `refund_percentage` is not 25, 50 or 75 (`refund_percentage_invalid`).                                                   |
+| `400`  | `invalid_data`            | `reason` is longer than 1000 characters (`field_too_long`).                                                              |
+| `404`  | `order_not_found`         | No paid Order with this id.                                                                                              |
+| `409`  | `order_changed`           | Another change to the Order won the guarded write; read it again.                                                        |
 
 ## Supported HTTP methods
 
@@ -1923,6 +1950,49 @@ curl "http://localhost:9000/admin/restaurants/$RESTAURANT_ID/statements/2026-11?
 | `400`  | `{month}` is not a real `YYYY-MM` month, or `limit`/`offset` is outside 1–50 / 0+                      |
 | `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                                    |
 | `404`  | `code: "statement_not_found"`: unknown Restaurant, a future month or one before the Restaurant existed |
+
+### GET /admin/operations/open-orders
+
+**Actor:** MTOGO operator (`user`, session or bearer); anyone else gets `401`.
+The Operations page's Open Orders table (#293): every accepted Order that is
+not cancelled and has no delivery outcome, across all Restaurants, oldest
+acceptance first.
+
+| Query    | Type   | Required | Rules                 |
+| -------- | ------ | -------- | --------------------- |
+| `limit`  | number | no       | 1–50, default 20.     |
+| `offset` | number | no       | 0 or more, default 0. |
+
+**Success:** `200`
+
+```json
+{
+  "open_orders": [
+    {
+      "order_id": "order_01...",
+      "order_reference": 1042,
+      "restaurant": { "id": "rest_01...", "name": "Pizzeria Nørrebro" },
+      "stage": "accepted_or_preparing",
+      "accepted_at": "2026-12-03T11:02:00.000Z",
+      "preparation_started_at": "2026-12-03T11:04:00.000Z",
+      "total": { "amount_including_vat": 95, "currency_code": "dkk" },
+      "available_actions": ["cancel_with_partial_refund"]
+    }
+  ],
+  "count": 1,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+`stage` follows the Open Orders by stage rule (#259). `available_actions` is
+empty until preparation started; it is a hint, and
+`POST /admin/orders/{id}/operator-cancel` decides under the Order's guard.
+
+| Status | `code`         | When                                                           |
+| ------ | -------------- | -------------------------------------------------------------- |
+| `400`  | `invalid_data` | `limit` outside 1–50, a negative `offset` or an unknown field. |
+| `401`  | -              | Not signed in as an operator (staff, agents, signed out).      |
 
 ### GET /admin/operations
 

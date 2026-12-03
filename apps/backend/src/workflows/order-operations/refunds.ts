@@ -44,6 +44,8 @@ export type OperatorRefund = {
   restaurant: { id: string; name: string | null }
   amount: number
   currency_code: string
+  /** A Partial refund's share (#293); null for a Full refund. */
+  refund_percentage: number | null
   status: RefundOutcome
   /** The safe failure class, never provider text. */
   failure_code: RefundFailureCode | null
@@ -72,6 +74,7 @@ type ObligationRow = {
   order_id: string
   raw_amount: { value: string }
   currency_code: string
+  refund_percentage: number | null
   status: RefundOutcome
   failure_code: RefundFailureCode | null
   attempt_count: number
@@ -211,6 +214,7 @@ async function describeRefunds(
       },
       amount: Number(obligation.raw_amount.value),
       currency_code: obligation.currency_code,
+      refund_percentage: obligation.refund_percentage ?? null,
       status: obligation.status,
       failure_code: obligation.failure_code,
       attempt_count: obligation.attempt_count,
@@ -245,6 +249,7 @@ const OBLIGATION_FIELDS = [
   "amount",
   "raw_amount",
   "currency_code",
+  "refund_percentage",
   "status",
   "failure_code",
   "attempt_count",

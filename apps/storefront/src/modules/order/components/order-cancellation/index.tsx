@@ -49,6 +49,16 @@ export default function OrderCancellation({
   const time = cancellation
     ? TIME_FORMAT[locale].format(new Date(cancellation.effective_at))
     : null
+  // A Partial refund (#293) names what was refunded of what was paid, and
+  // never promises the full amount back.
+  const paid = refund?.paid_amount_including_vat ?? null
+  const partial = paid === null ? "" : "_partial"
+  const format = (amount: number) =>
+    convertToLocale({
+      amount,
+      currency_code: refund?.currency_code ?? "dkk",
+      locale: locale === "da" ? "da-DK" : "en-GB",
+    })
   return (
     <section
       aria-labelledby="order-cancellation-heading"
@@ -65,7 +75,12 @@ export default function OrderCancellation({
       </div>
       {cancellation && time && (
         <p className="mt-3 max-w-prose text-sm leading-6">
-          {formatText(text[`cancelled_${cancellation.category}`], { time })}
+          {formatText(
+            cancellation.category === "operator_cancelled"
+              ? text[`cancelled_operator_cancelled${partial}`]
+              : text[`cancelled_${cancellation.category}`],
+            { time },
+          )}
         </p>
       )}
       {refund && (
@@ -73,12 +88,9 @@ export default function OrderCancellation({
           role="status"
           className={`mt-4 max-w-prose rounded-lg border p-4 text-sm leading-6 ${REFUND_TONE[refund.status]}`}
         >
-          {formatText(text[`refund_${refund.status}`], {
-            amount: convertToLocale({
-              amount: refund.amount_including_vat,
-              currency_code: refund.currency_code,
-              locale: locale === "da" ? "da-DK" : "en-GB",
-            }),
+          {formatText(text[`refund_${refund.status}${partial}`], {
+            amount: format(refund.amount_including_vat),
+            ...(paid !== null && { paid: format(paid) }),
           })}
         </p>
       )}

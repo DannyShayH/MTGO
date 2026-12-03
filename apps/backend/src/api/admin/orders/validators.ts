@@ -3,6 +3,19 @@ import {
   REJECTION_REASON_MAX_LENGTH,
   rejectionNote,
 } from "../../../workflows/order-operations/rules"
+import { REFUND_PERCENTAGES } from "../../../workflows/order-operations/operator-cancellation-rules"
+
+/**
+ * Cancel with partial refund (#293; ADR-0025): 25, 50 or 75; left out means
+ * Cancel with full refund. Anything else carries `refund_percentage_invalid`.
+ */
+const refundPercentage = z
+  .custom<(typeof REFUND_PERCENTAGES)[number]>(
+    (value) =>
+      REFUND_PERCENTAGES.includes(value as (typeof REFUND_PERCENTAGES)[number]),
+    "refund_percentage:refund_percentage_invalid",
+  )
+  .optional()
 
 // Medusa keeps the message only of a custom issue, so a missing, blank or
 // non-text reason is one custom check that carries the agreed code, and the
@@ -23,7 +36,19 @@ export const PostAdminOperatorCancelSchema = z.strictObject({
       (reason) => reason.length <= REJECTION_REASON_MAX_LENGTH,
       "reason:field_too_long",
     ),
+  refund_percentage: refundPercentage,
 })
 export type PostAdminOperatorCancelBody = z.infer<
   typeof PostAdminOperatorCancelSchema
+>
+
+/** The preview of the same cancellation (#293): `?refund_percentage=50`. */
+export const GetAdminOperatorCancelSchema = z.strictObject({
+  refund_percentage: z.preprocess(
+    (value) => (typeof value === "string" ? Number(value) : value),
+    refundPercentage,
+  ),
+})
+export type GetAdminOperatorCancelQuery = z.infer<
+  typeof GetAdminOperatorCancelSchema
 >

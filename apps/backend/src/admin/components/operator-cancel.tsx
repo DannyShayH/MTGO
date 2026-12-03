@@ -7,7 +7,7 @@ import { Link } from "react-router-dom"
 import { DEACTIVATION_REASON_MAX_LENGTH as REASON_MAX_LENGTH } from "../../workflows/restaurants/deactivation-reason"
 import { sdk } from "../lib/restaurant-api"
 
-type CancellationResult = {
+export type CancellationResult = {
   cancelled_now: boolean
   cancellation: { category: string } | null
   delivery: { outcome: "delivered" | "cancelled" | "failed" | null } | null
@@ -15,6 +15,8 @@ type CancellationResult = {
     status: "pending" | "failed" | "succeeded"
     amount_including_vat: number
     currency_code: string
+    /** Set for a Partial refund (#293): what the Customer paid. */
+    paid_amount_including_vat?: number | null
   } | null
 }
 
@@ -27,7 +29,7 @@ type Preview = {
 /** What the page is told after an Operator cancellation. */
 export type OnCancelled = (message: string, refundFailed: boolean) => void
 
-const REFUSALS: Record<string, string> = {
+export const REFUSALS: Record<string, string> = {
   order_not_accepted:
     "The Restaurant has not accepted this Order yet. Before acceptance the Customer and the Restaurant cancel it themselves.",
   order_delivered: "This Order was already delivered and cannot be cancelled.",
@@ -36,15 +38,20 @@ const REFUSALS: Record<string, string> = {
   order_not_found: "This Order no longer exists.",
   operator_cancellation_reason_required: "Enter a reason for the cancellation.",
   field_too_long: `The reason can be at most ${REASON_MAX_LENGTH} characters.`,
+  preparation_not_started:
+    "The Restaurant has not started preparing this Order, so there is no prepared food for the Customer to share the cost of. Cancel it with a full refund instead.",
+  nothing_to_refund:
+    "No captured payment is left to refund, so there is nothing to share. Cancel it with a full refund instead.",
+  refund_percentage_invalid: "Choose 25%, 50% or 75%.",
 }
 
-const money = (amount: number, currency: string) =>
+export const money = (amount: number, currency: string) =>
   new Intl.NumberFormat("en-GB", {
     style: "currency",
     currency: currency.toUpperCase(),
   }).format(amount)
 
-const refusalOf = (error: { message?: string } | null) => {
+export const refusalOf = (error: { message?: string } | null) => {
   if (!error) return null
   const code = Object.keys(REFUSALS).find((key) =>
     (error.message ?? "").includes(key),
@@ -55,10 +62,13 @@ const refusalOf = (error: { message?: string } | null) => {
 }
 
 /** One sentence about what happened to the Customer's money. */
-const describeRefund = (result: CancellationResult) => {
+export const describeRefund = (result: CancellationResult) => {
   const refund = result.refund
   if (!refund) return "No payment was captured, so nothing is refunded."
-  const amount = money(refund.amount_including_vat, refund.currency_code)
+  const refunded = money(refund.amount_including_vat, refund.currency_code)
+  const amount = refund.paid_amount_including_vat
+    ? `${refunded} of ${money(refund.paid_amount_including_vat, refund.currency_code)}`
+    : refunded
   if (refund.status === "succeeded") return `${amount} was refunded.`
   if (refund.status === "pending")
     return `The refund of ${amount} is still in progress.`

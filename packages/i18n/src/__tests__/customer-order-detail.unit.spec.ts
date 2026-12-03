@@ -245,3 +245,18 @@ test("delivery outcome decisions retain only recorded milestones", () => {
     assert.deepEqual(step && [step.key, step.status, step.at], last, reason)
   }
 })
+
+test("a Partial refund names the amount refunded of the amount paid and never promises the full amount (#293)", () => {
+  for (const locale of ["da", "en"] as const) {
+    const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
+    for (const status of ["pending", "failed", "succeeded"] as const) {
+      const sentence = text[`refund_${status}_partial`]
+      assert.match(sentence, /\{amount\}/, `${locale} ${status}`)
+      assert.match(sentence, /\{paid\}/, `${locale} ${status}`)
+    }
+    assert.doesNotMatch(
+      text.cancelled_operator_cancelled_partial,
+      /hele beløbet|full amount/,
+    )
+  }
+})

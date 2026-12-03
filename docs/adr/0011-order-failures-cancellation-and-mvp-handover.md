@@ -15,3 +15,5 @@ On 18 November 2026 the team extended the unassigned claim and cancellation dead
 ## Discovery #196 revision
 
 On 22 November 2026 the team kept Feature #49 deliberately small. Operators get one Operator cancellation, always with a Full refund and a required reason, for accepted, unfinished Orders; when preparation had started, MTOGO funds the prepared-food credit as for unassigned cancellation. Operators can see and retry failed full refunds, and every attempt records who triggered it. Delivery agents can file one Problem report per active delivery, which only raises operator attention. Corrections of recorded mistakes, goodwill refunds with a recorded loss bearer, cancellation without refund and the five-minute uncertain-payment attention are deferred from the MVP. The rules above still describe the business; the MVP implements only part of them.
+
+On 3 December 2026 issue #293 ([ADR-0025](0025-operator-cancellation-with-a-partial-refund.md)) let an Operator cancellation carry a Partial refund of 25, 50 or 75% once preparation has started, when the Customer shares the loss. This supersedes "always with a Full refund" for that case only.

@@ -89,7 +89,10 @@ import {
   GetAdminAgentBonusMonthSchema,
 } from "./admin/agent-bonuses/validators"
 import { GetFeedbackStatisticsSchema } from "./admin/feedback/statistics/validators"
-import { GetAdminOperationsSchema } from "./admin/operations/validators"
+import {
+  GetAdminOpenOrdersSchema,
+  GetAdminOperationsSchema,
+} from "./admin/operations/validators"
 import OpeningHoursFeatureFlag from "../feature-flags/opening-hours"
 import {
   GetAdminEarningsMonthSchema,
@@ -128,7 +131,10 @@ import {
   GetAdminRefundsSchema,
   PostAdminRetryRefundSchema,
 } from "./admin/refunds/validators"
-import { PostAdminOperatorCancelSchema } from "./admin/orders/validators"
+import {
+  GetAdminOperatorCancelSchema,
+  PostAdminOperatorCancelSchema,
+} from "./admin/orders/validators"
 import { recordSessionExpiry } from "./session-expiry"
 
 /** Medusa has no path-parameter validator, so the postal code in the path is checked here. */
@@ -195,6 +201,13 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/operator-cancel",
       method: "POST",
       middlewares: [validateAndTransformBody(PostAdminOperatorCancelSchema)],
+    },
+    {
+      matcher: "/admin/orders/:id/operator-cancel",
+      method: "GET",
+      middlewares: [
+        validateAndTransformQuery(GetAdminOperatorCancelSchema, {}),
+      ],
     },
     {
       matcher: "/admin/deliveries/:id/assign",
@@ -786,6 +799,11 @@ export default defineMiddlewares({
       matcher: "/admin/operations",
       method: "GET",
       middlewares: [validateAndTransformQuery(GetAdminOperationsSchema, {})],
+    },
+    {
+      matcher: "/admin/operations/open-orders",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(GetAdminOpenOrdersSchema, {})],
     },
     {
       matcher: "/admin/agent-bonuses",

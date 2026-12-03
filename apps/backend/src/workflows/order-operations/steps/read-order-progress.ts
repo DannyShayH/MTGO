@@ -212,6 +212,7 @@ export const readOrderTrackingStep = createStep(
         const customerRefund = refund && {
           status: refund.status,
           amount_including_vat: refund.amount_including_vat,
+          paid_amount_including_vat: refund.paid_amount_including_vat,
           currency_code: refund.currency_code,
           succeeded_at: refund.succeeded_at,
         }

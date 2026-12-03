@@ -40,6 +40,8 @@ import {
   listOpenRefundsStep,
   retryFullRefundStep,
 } from "./steps/operator-refunds"
+import { listOpenAcceptedOrdersStep } from "./steps/open-orders"
+import type { ListOpenOrdersInput } from "./open-orders"
 import type { ListOpenRefundsInput } from "./refunds"
 import {
   commitOperatorCancellationStep,
@@ -47,6 +49,7 @@ import {
   readOperatorCancellationStep,
 } from "./steps/cancel-accepted-order"
 import type { OperatorCancellationRequest } from "./operator-cancellation"
+import type { RefundPercentage } from "./operator-cancellation-rules"
 import { recordDeliveryEndOnOrderStep } from "../delivery/order-outcome"
 import {
   recoverOrderOperationsStep,
@@ -420,6 +423,18 @@ export const listOpenRefundsWorkflow = createWorkflow(
 )
 
 /**
+ * The Operations page's Open Orders table (#293): accepted, unfinished Orders
+ * oldest acceptance first, with Cancel with partial refund once preparation
+ * started.
+ */
+export const listOpenAcceptedOrdersWorkflow = createWorkflow(
+  "list-open-accepted-orders",
+  function (input: ListOpenOrdersInput) {
+    return new WorkflowResponse(listOpenAcceptedOrdersStep(input))
+  },
+)
+
+/**
  * An operator retries a failed full refund (#198) through the one existing
  * attempt, under the Order's settlement lock, as the attempt's actor.
  */
@@ -476,7 +491,10 @@ export const cancelAcceptedOrderWorkflow = createWorkflow(
 /** The amount the operator's confirmation shows before cancelling (#199). */
 export const previewOperatorCancellationWorkflow = createWorkflow(
   "preview-operator-cancellation",
-  function (input: { order_id: string }) {
+  function (input: {
+    order_id: string
+    refund_percentage?: RefundPercentage | null
+  }) {
     return new WorkflowResponse(previewOperatorCancellationStep(input))
   },
 )

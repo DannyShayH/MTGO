@@ -11,3 +11,10 @@ export const GetAdminOperationsSchema = z.strictObject({
 })
 
 export type GetAdminOperationsQuery = z.infer<typeof GetAdminOperationsSchema>
+
+/** The Open Orders table (#293): 20 per page by default, like the Refunds page. */
+export const GetAdminOpenOrdersSchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+})
+export type GetAdminOpenOrdersQuery = z.infer<typeof GetAdminOpenOrdersSchema>

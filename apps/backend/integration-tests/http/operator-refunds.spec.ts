@@ -151,6 +151,8 @@ medusaIntegrationTestRunner({
           restaurant: { id: pizzeriaId, name: "Pizzeria Nørrebro" },
           amount: expect.any(Number),
           currency_code: "dkk",
+          // A Full refund carries no share (#293).
+          refund_percentage: null,
           status: "failed",
           failure_code: "refund_provider_failed",
           attempt_count: 1,

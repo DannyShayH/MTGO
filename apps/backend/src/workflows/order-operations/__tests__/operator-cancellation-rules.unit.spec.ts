@@ -1,4 +1,7 @@
-import { decideOperatorCancellation } from "../operator-cancellation-rules"
+import {
+  decideOperatorCancellation,
+  partialRefund,
+} from "../operator-cancellation-rules"
 
 const acceptedAt = new Date("2026-11-24T12:00:00.000Z")
 const cancel = { outcome: "cancel", category: "operator_cancelled" }
@@ -81,6 +84,168 @@ describe("The Operator cancellation decision (#199)", () => {
     "decides $expected.outcome ($reason)",
     ({ order, delivery, expected }) => {
       expect(decideOperatorCancellation(order, delivery)).toEqual(expected)
+    },
+  )
+})
+
+/**
+ * Decision table for Cancel with partial refund (#293; ADR-0025): the same
+ * rules as R1-R4, and the Customer bears part of the loss only for prepared
+ * food.
+ *
+ * | Rule | Cancelled? | Delivered? | Accepted? | Preparation started? | Result                            |
+ * | ---- | ---------- | ---------- | --------- | -------------------- | --------------------------------- |
+ * | P1   | Yes        | -          | -         | -                    | already_cancelled                 |
+ * | P2   | No         | Yes        | -         | -                    | refused (order_delivered)         |
+ * | P3   | No         | No         | No        | -                    | refused (order_not_accepted)      |
+ * | P4   | No         | No         | Yes       | No                   | refused (preparation_not_started) |
+ * | P5   | No         | No         | Yes       | Yes                  | cancel (operator_cancelled)       |
+ */
+describe("The Cancel with partial refund decision (#293)", () => {
+  const startedAt = new Date("2026-11-24T12:05:00.000Z")
+  it.each([
+    {
+      order: {
+        state: "cancelled",
+        accepted_at: acceptedAt,
+        preparation_started_at: null,
+      },
+      delivery: null,
+      expected: { outcome: "already_cancelled" },
+      reason: "DT P1: a repeat returns the recorded cancellation",
+    },
+    {
+      order: {
+        state: "ready",
+        accepted_at: acceptedAt,
+        preparation_started_at: startedAt,
+        delivery_outcome: "delivered",
+      },
+      delivery: { terminal_outcome: "delivered" },
+      expected: { outcome: "refused", code: "order_delivered" },
+      reason: "DT P2: delivered food is never cancelled",
+    },
+    {
+      order: {
+        state: "awaiting_acceptance",
+        accepted_at: null,
+        preparation_started_at: null,
+      },
+      delivery: null,
+      expected: { outcome: "refused", code: "order_not_accepted" },
+      reason: "DT P3: before acceptance",
+    },
+    {
+      order: {
+        state: "accepted",
+        accepted_at: acceptedAt,
+        preparation_started_at: null,
+      },
+      delivery: unended,
+      expected: { outcome: "refused", code: "preparation_not_started" },
+      reason: "DT P4: no prepared food, so no loss for the Customer to share",
+    },
+    {
+      order: {
+        state: "preparing",
+        accepted_at: acceptedAt,
+        preparation_started_at: startedAt,
+      },
+      delivery: unended,
+      expected: cancel,
+      reason: "DT P5: food in preparation",
+    },
+    {
+      order: {
+        state: "ready",
+        accepted_at: acceptedAt,
+        preparation_started_at: startedAt,
+      },
+      delivery: { terminal_outcome: null },
+      expected: cancel,
+      reason: "DT P5: food ready or picked up",
+    },
+  ] as const)(
+    "decides $expected.outcome ($reason)",
+    ({ order, delivery, expected }) => {
+      expect(decideOperatorCancellation(order, delivery, 50)).toEqual(expected)
+    },
+  )
+
+  it("still allows a Full refund before preparation (R4 unchanged)", () => {
+    expect(
+      decideOperatorCancellation(
+        {
+          state: "accepted",
+          accepted_at: acceptedAt,
+          preparation_started_at: null,
+        },
+        unended,
+      ),
+    ).toEqual(cancel)
+  })
+})
+
+describe("The partial refund amount (#293; ADR-0025)", () => {
+  const owed = (amount: string) => ({
+    payment_id: "pay_1",
+    amount,
+    currency_code: "dkk",
+  })
+
+  it.each([
+    {
+      amount: "199.95",
+      percentage: 50,
+      refund: "99.98",
+      retained: "99.97",
+      reason: "Worked example from the grill: half a øre rounds away from zero",
+    },
+    {
+      amount: "199.95",
+      percentage: 25,
+      refund: "49.99",
+      retained: "149.96",
+      reason: "EP: 25% of an odd amount rounds up at the third decimal",
+    },
+    {
+      amount: "199.95",
+      percentage: 75,
+      refund: "149.96",
+      retained: "49.99",
+      reason: "EP: 75% leaves the complement of the 25% refund",
+    },
+    {
+      amount: "100",
+      percentage: 75,
+      refund: "75",
+      retained: "25",
+      reason: "EP: a whole amount needs no rounding",
+    },
+    {
+      amount: "0.02",
+      percentage: 25,
+      refund: "0.01",
+      retained: "0.01",
+      reason: "BVA: the smallest amount that splits into two øre",
+    },
+    {
+      amount: "0.01",
+      percentage: 50,
+      refund: "0.01",
+      retained: "0",
+      reason: "BVA: one øre rounds up, so nothing is retained",
+    },
+  ] as const)(
+    "refunds $refund and retains $retained of $amount at $percentage% ($reason)",
+    ({ amount, percentage, refund, retained }) => {
+      expect(partialRefund(owed(amount), percentage)).toEqual({
+        payment_id: "pay_1",
+        currency_code: "dkk",
+        amount: refund,
+        retained_amount: retained,
+        refund_percentage: percentage,
+      })
     },
   )
 })

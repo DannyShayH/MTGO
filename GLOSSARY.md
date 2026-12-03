@@ -114,11 +114,15 @@ _Avoid_: Complaint, agent rating (when referring to the whole assessment)
 
 **Full refund**:
 The return of everything a Customer paid for a cancelled Order. It stays unresolved until the payment provider confirms success, however many attempts that takes.
-_Avoid_: Partial refund, goodwill payment, chargeback
+_Avoid_: goodwill payment, chargeback
 
 **Operator cancellation**:
-An MTOGO operator's cancellation of an accepted, unfinished Order, always with a Full refund and a recorded reason.
+An MTOGO operator's cancellation of an accepted, unfinished Order, with a Full refund or a Partial refund and a recorded reason.
 _Avoid_: Customer cancellation, rejection, release (of a Delivery)
+
+**Partial refund**:
+The return of 25, 50 or 75% of what a Customer paid when an operator cancels an Order the Customer is partly responsible for after its food was prepared; MTOGO retains the rest. Like a Full refund, it stays unresolved until the payment provider confirms success.
+_Avoid_: goodwill payment, discount, compensation
 
 **Problem report**:
 A Delivery agent's notice to MTOGO operators that their active Delivery has a problem, with a category and an optional note. It asks for operator attention and changes nothing about the Delivery.

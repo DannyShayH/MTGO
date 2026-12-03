@@ -110,12 +110,15 @@ export type CancellationCommand = {
   cancelled_by: string
   category: CancellationCategory
   note: string | null
-  /** The full refund owed, or null when nothing was captured. */
+  /** The refund owed, or null when nothing was captured. */
   refund: {
     payment_id: string
     /** Medusa monetary value as a decimal string, never float arithmetic. */
     amount: string
     currency_code: string
+    /** A Partial refund's share and what the Customer paid beyond it (#293). */
+    refund_percentage?: number
+    retained_amount?: string
   } | null
   /** The prepared-food credit owed with this cancellation (#162), if any. */
   food_credit?: {
@@ -547,6 +550,12 @@ class OrderOperationModuleService extends MedusaService({
           // bigNumber property stores a BigNumber without float rounding.
           amount: new BigNumber(command.refund.amount) as unknown as number,
           currency_code: command.refund.currency_code,
+          ...(command.refund.retained_amount !== undefined && {
+            refund_percentage: command.refund.refund_percentage,
+            retained_amount: new BigNumber(
+              command.refund.retained_amount,
+            ) as unknown as number,
+          }),
           // Stable for the Order's one obligation: every attempt sends it.
           idempotency_key: `mtogo-full-refund:${command.order_id}`,
         },
