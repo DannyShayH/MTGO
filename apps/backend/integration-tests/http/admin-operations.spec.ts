@@ -4,14 +4,12 @@ import {
   generateJwtToken,
   Modules,
 } from "@medusajs/framework/utils"
-import type { FlagRouter } from "@medusajs/framework/utils"
 import type { SettingsTypes } from "@medusajs/framework/types"
 import SystemProviderService from "@medusajs/payment/dist/providers/system"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
 import { FEEDBACK_MODULE } from "../../src/modules/feedback"
 import type FeedbackModuleService from "../../src/modules/feedback/service"
-import OperationsMonitoringFeatureFlag from "../../src/feature-flags/operations-monitoring"
 import syncOperationsNavigation from "../../src/jobs/sync-operations-navigation"
 import { recoverDeliveryAttentionWorkflow } from "../../src/workflows/delivery/attention"
 import { readOperationsWorkflow } from "../../src/workflows/operations-monitoring"
@@ -29,9 +27,9 @@ type Stage = { stage: string; count: number }
 
 /**
  * #259: MTOGO operators see Open Orders by stage on the Admin Operations
- * page, behind the default-off `operations_monitoring` flag (ADR-0022). An
- * Open Order is not cancelled and has no delivery outcome; its stage comes
- * from the kitchen state, the copied assignment and the copied pickup.
+ * page. An Open Order is not cancelled and has no delivery outcome; its
+ * stage comes from the kitchen state, the copied assignment and the copied
+ * pickup.
  */
 medusaIntegrationTestRunner({
   dbName: "medusa_ci_admin_operations_http",
@@ -52,11 +50,6 @@ medusaIntegrationTestRunner({
     let pizzeriaId: string
     let staff: Record<string, string>
 
-    const setFlag = (isReleased: boolean) =>
-      getContainer()
-        .resolve<FlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
-        .setFlag(OperationsMonitoringFeatureFlag.key, isReleased)
-
     beforeEach(async () => {
       ;({ admin, customer, pizzeriaId } = harness.seeded())
       staff = (
@@ -65,7 +58,6 @@ medusaIntegrationTestRunner({
           `admin-operations-${Date.now()}@example.test`,
         )
       ).headers
-      setFlag(true)
     })
 
     const delivery = () =>
@@ -1736,18 +1728,6 @@ medusaIntegrationTestRunner({
           expect(JSON.stringify(response.data)).not.toMatch(/open_orders/)
         },
       )
-
-      it("answers 404 before authentication and hides the partner link while the flag is off", async () => {
-        const on = await api.get("/partner/me", { headers: staff })
-        expect(on.data.features).toMatchObject({ operations_monitoring: true })
-        setFlag(false)
-        for (const headers of [staff, {}])
-          expect((await staffRead(headers)).status).toBe(404)
-        const off = await api.get("/partner/me", { headers: staff })
-        expect(off.data.features).toMatchObject({
-          operations_monitoring: false,
-        })
-      })
     })
 
     it("narrows unassigned deliveries, attention and Full refunds to one Restaurant", async () => {
@@ -1802,16 +1782,7 @@ medusaIntegrationTestRunner({
       expect(JSON.stringify(response.data)).not.toMatch(/open_orders/)
     })
 
-    it("answers 404 while the flag is off", async () => {
-      await placePaidOrder(pizzeriaId)
-      setFlag(false)
-
-      const response = await read()
-      expect(response.status).toBe(404)
-      expect(JSON.stringify(response.data)).not.toMatch(/open_orders/)
-    })
-
-    it("hides Operations in the shared sidebar while the flag is off and shows it first under Search once released", async () => {
+    it("restores Operations in the shared sidebar first under Search and keeps other preferences", async () => {
       const settings = () =>
         getContainer().resolve<SettingsTypes.ISettingsModuleService>(
           Modules.SETTINGS,
@@ -1819,16 +1790,15 @@ medusaIntegrationTestRunner({
       const operationsNav = async () =>
         (await settings().getSystemDefaultLayoutConfiguration("sidebar"))
           ?.configuration.widgets["core:nav:/operations"]
+      // The state the flag left behind where it was off.
       await settings().setSystemDefaultLayoutConfiguration("sidebar", {
-        widgets: { "core:nav:/products": { order: 2 } },
+        widgets: {
+          "core:nav:/products": { order: 2 },
+          "core:nav:/operations": { hidden: true },
+        },
       })
 
-      setFlag(false)
       await syncOperationsNavigation(getContainer())
-      await syncOperationsNavigation(getContainer())
-      expect(await operationsNav()).toEqual({ hidden: true })
-
-      setFlag(true)
       await syncOperationsNavigation(getContainer())
       expect(await operationsNav()).toEqual({ hidden: false, order: -1 })
       expect(

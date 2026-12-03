@@ -5,7 +5,6 @@ import {
 import { retrieveAuthorizedStaffWorkflow } from "../../../workflows/restaurant-staff"
 import { isFeatureReleased } from "../../feature-flag"
 import OpeningHoursFeatureFlag from "../../../feature-flags/opening-hours"
-import OperationsMonitoringFeatureFlag from "../../../feature-flags/operations-monitoring"
 
 /**
  * The signed-in staff member and their Restaurant, with the backend-owned
@@ -22,10 +21,6 @@ export async function GET(
     ...result,
     features: {
       opening_hours: isFeatureReleased(req.scope, OpeningHoursFeatureFlag.key),
-      operations_monitoring: isFeatureReleased(
-        req.scope,
-        OperationsMonitoringFeatureFlag.key,
-      ),
     },
   })
 }

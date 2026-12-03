@@ -48,7 +48,6 @@ import {
   type OperationsRange,
 } from "../../lib/operations-api"
 import { operationsDefinitions } from "../../lib/operations-definitions"
-import { useFeatureFlag } from "../../lib/use-feature-flag"
 
 /** Open Orders by stage: the total in the header, the stages as bars. */
 function OpenOrdersCard({ figures }: Readonly<{ figures: Operations }>) {
@@ -358,10 +357,8 @@ const recalculatingPart = (
  * the placements and times per period look back over, 7 days by default or
  * 30 days, 12 weeks or 12 months, chosen in the Previous 7 days heading;
  * #269 adds Busy hours over the four complete ISO weeks before this one.
- * Shown only while the backend releases the Feature.
  */
 const OperationsPage = () => {
-  const flags = useFeatureFlag("operations_monitoring")
   const [restaurantId, chooseRestaurant] = useRestaurantChoice()
   const [range, chooseRange] = useRangeChoice()
   const restaurants = useQuery({
@@ -371,7 +368,6 @@ const OperationsPage = () => {
         "/admin/restaurants",
         { query: { limit: 100 } },
       ),
-    enabled: flags.isReleased,
     select: ({ restaurants }) =>
       [...restaurants].sort((a, b) => a.name.localeCompare(b.name, "da")),
   })
@@ -381,33 +377,11 @@ const OperationsPage = () => {
       sdk.client.fetch<Operations>("/admin/operations", {
         query: operationsQuery(restaurantId, range),
       }),
-    enabled: flags.isReleased,
     // The previous figures stay, dimmed, while another choice calculates.
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
-
-  if (flags.error)
-    return (
-      <Container className="flex flex-col items-start gap-3">
-        <Alert variant="error">Could not load Feature flags.</Alert>
-        <Button
-          size="small"
-          variant="secondary"
-          onClick={() => void flags.refetch()}
-        >
-          Try again
-        </Button>
-      </Container>
-    )
-  if (!flags.isLoading && !flags.isReleased)
-    return (
-      <Container>
-        <Heading>Operations</Heading>
-        <Text>Operations monitoring is not released yet.</Text>
-      </Container>
-    )
 
   const figures = operations.data
   const calculatedAt = figures ? formatCalculatedAt(figures.as_of) : null
@@ -448,7 +422,7 @@ const OperationsPage = () => {
             restaurants={restaurants.data ?? []}
             value={restaurantId}
             onChange={chooseRestaurant}
-            disabled={!flags.isReleased || !restaurants.data}
+            disabled={!restaurants.data}
           />
           <Text
             size="small"
@@ -476,7 +450,7 @@ const OperationsPage = () => {
             variant="secondary"
             onClick={() => void operations.refetch()}
             isLoading={operations.isFetching}
-            disabled={!flags.isReleased || operations.isFetching}
+            disabled={operations.isFetching}
           >
             <ArrowPath />
             Refresh
@@ -491,7 +465,7 @@ const OperationsPage = () => {
         </Alert>
       )}
 
-      {/* The flags and the first calculation both show the page's shape. */}
+      {/* The first calculation shows the page's shape. */}
       {!figures && !operations.error && <OperationsSkeleton />}
 
       {isUnknownRestaurant && (

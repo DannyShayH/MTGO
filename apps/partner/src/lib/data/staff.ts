@@ -22,10 +22,7 @@ export type CurrentStaff = {
   }
   restaurant: { id: string; name: string }
   /** Backend-owned Features the app shows navigation for (ADR-0022). */
-  features?: {
-    opening_hours?: boolean
-    operations_monitoring?: boolean
-  }
+  features?: { opening_hours?: boolean }
 }
 
 export { SESSION_ENDED_CODES, type SessionEndedCode }

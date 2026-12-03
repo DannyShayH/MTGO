@@ -1927,10 +1927,11 @@ curl "http://localhost:9000/admin/restaurants/$RESTAURANT_ID/statements/2026-11?
 ### GET /admin/operations
 
 **Actor:** MTOGO operator (`user`, session or bearer). How the platform is
-doing right now (#54), behind the default-off `operations_monitoring` flag
-(ADR-0022). The route runs `readOperationsWorkflow` with the platform scope
-and the server's time as `now`; every figure is calculated for that one
-moment, which the response returns as `as_of`. #259 adds Open Orders by
+doing right now (#54). The default-off Feature flag that hid it was removed
+after #54 was accepted (#282, ADR-0022). The route runs
+`readOperationsWorkflow` with the platform scope and the server's time as
+`now`; every figure is calculated for that one moment, which the response
+returns as `as_of`. #259 adds Open Orders by
 stage, #260 unassigned deliveries, attention and unresolved Full refunds,
 the Order volume comes from #261, Order processing time and Delivery
 transit time from #262, and the Unfulfilled Order rate and the Customer
@@ -2079,11 +2080,11 @@ last 30 days, the figure `GET /admin/feedback/statistics` returns as
 Restaurant scope, whose food rating stays on the Ratings page. The `feedback`
 flag that once hid it was removed with #255, so it is always shown.
 
-| Status | When                                                                                                                                                                            |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `restaurant_id` is empty, `range` is not one of the four, or the query has another parameter                                                                                    |
-| `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                                                                                                             |
-| `404`  | The `operations_monitoring` flag is off; a signed-in operator gets `404` as for a path that never existed, a signed-out caller `401`; or no Restaurant has that `restaurant_id` |
+| Status | When                                                                                         |
+| ------ | -------------------------------------------------------------------------------------------- |
+| `400`  | `restaurant_id` is empty, `range` is not one of the four, or the query has another parameter |
+| `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                          |
+| `404`  | No Restaurant has that `restaurant_id`                                                       |
 
 ### GET /admin/earnings and GET /admin/earnings/{month}
 
@@ -2312,13 +2313,14 @@ curl http://localhost:9000/partner/me -H "Authorization: Bearer $TOKEN"
     "restaurant_id": "res_01..."
   },
   "restaurant": { "id": "res_01...", "name": "Pizzeria Nørrebro" },
-  "features": { "operations_monitoring": false }
+  "features": { "opening_hours": false }
 }
 ```
 
 `features` names the backend-owned Feature flags (ADR-0022) whose navigation
-the partner app shows, including `operations_monitoring`. The
-Ratings page (#249) has no flag since #255, so the partner app always shows it.
+the partner app shows, such as `opening_hours`. The Ratings page (#249) has no
+flag since #255, and Operations (#264) none since #282, so the partner app
+always shows them.
 
 | Status | When                                                                                                       |
 | ------ | ---------------------------------------------------------------------------------------------------------- |
@@ -2477,9 +2479,8 @@ Orders count by handover time. `delivered_orders` includes unrated Orders;
 
 **Actor:** Restaurant staff (`restaurant_staff`, bearer token only) of that
 very Restaurant, also after it is deactivated. The Restaurant's own
-operations (#264), behind the default-off `operations_monitoring` flag
-(ADR-0022), which is checked before authentication. `GET /partner/me`
-reports it as `features.operations_monitoring`.
+operations (#264). The default-off Feature flag that hid it was removed
+after #54 was accepted (#282, ADR-0022).
 
 ```bash
 curl "http://localhost:9000/partner/restaurants/$RESTAURANT_ID/operations?range=12_weeks" \

@@ -2,9 +2,8 @@
  * Times the operations reads (#264; spec #54 testing decision
  * "Performance") under twenty simultaneous journeys. Run from apps/backend
  * with the backend running (MEDUSA_BACKEND_URL, default
- * http://localhost:9000), started with MTOGO_FF_OPERATIONS_MONITORING=true,
- * on a database holding the 100-Customer, 500-Order verification population
- * with the demo world loaded:
+ * http://localhost:9000), on a database holding the 100-Customer, 500-Order
+ * verification population with the demo world loaded:
  *
  *   npx medusa exec ./src/scripts/check-operations-performance.ts
  *

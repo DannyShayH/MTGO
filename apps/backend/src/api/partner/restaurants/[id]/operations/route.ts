@@ -9,7 +9,7 @@ import type { GetPartnerRestaurantOperationsQuery } from "../../../validators"
  * @oas [get] /partner/restaurants/{id}/operations
  * operationId: GetPartnerRestaurantOperations
  * summary: Get the own Restaurant's operations figures
- * description: Returns, for the signed-in staff member's own Restaurant and with the same definitions operators see for it, the moment the figures were calculated for, the Open Orders as a total and by stage, the Orders placed in the last 24 hours with those now cancelled by category, placements in each of the 24 Copenhagen clock hours ending with the current one, placements in each complete Copenhagen period of the chosen range (the previous 7 days by default, or 30 days, 12 ISO weeks from Monday or 12 calendar months) with their average per period, the average Order processing time for the Orders handed over in the last 24 hours with its exclusions and change from the previous seven days, the processing time per day, ISO week or month over the same range, and the Unfulfilled Order rate by cause with the Orders still open shown apart. Never Full refunds, attention items, unassigned deliveries, Delivery transit time or the Customer rating. Readable after the Restaurant is deactivated. Behind the operations_monitoring flag.
+ * description: Returns, for the signed-in staff member's own Restaurant and with the same definitions operators see for it, the moment the figures were calculated for, the Open Orders as a total and by stage, the Orders placed in the last 24 hours with those now cancelled by category, placements in each of the 24 Copenhagen clock hours ending with the current one, placements in each complete Copenhagen period of the chosen range (the previous 7 days by default, or 30 days, 12 ISO weeks from Monday or 12 calendar months) with their average per period, the average Order processing time for the Orders handed over in the last 24 hours with its exclusions and change from the previous seven days, the processing time per day, ISO week or month over the same range, and the Unfulfilled Order rate by cause with the Orders still open shown apart. Never Full refunds, attention items, unassigned deliveries, Delivery transit time or the Customer rating. Readable after the Restaurant is deactivated.
  * x-authenticated: true
  * parameters:
  *   - name: id
@@ -35,7 +35,7 @@ import type { GetPartnerRestaurantOperationsQuery } from "../../../validators"
  *   "403":
  *     description: The staff member's access was revoked
  *   "404":
- *     description: Another Restaurant, or the operations_monitoring flag is off
+ *     description: Another Restaurant
  */
 export async function GET(
   req: AuthenticatedMedusaRequest<unknown, GetPartnerRestaurantOperationsQuery>,

@@ -142,10 +142,7 @@ medusaIntegrationTestRunner({
         ...response.data,
         // Backend-owned Feature flags (#227, ADR-0022); their values are
         // covered by the Feature's own specs.
-        features: {
-          opening_hours: expect.any(Boolean),
-          operations_monitoring: expect.any(Boolean),
-        },
+        features: { opening_hours: expect.any(Boolean) },
       })
 
       const restaurant = await adminStaff()

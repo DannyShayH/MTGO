@@ -52,7 +52,7 @@ export const configureOperatorProductLayoutWorkflow = createWorkflow(
 /** Custom Admin navigation for Earnings (#256). */
 export const STATEMENT_NAVIGATION = ["core:nav:/earnings"] as const
 
-/** Custom Admin routes the `operations_monitoring` flag releases (#259). */
+/** Custom Admin navigation for Operations (#259). */
 export const OPERATIONS_NAVIGATION = ["core:nav:/operations"] as const
 
 /** Custom Admin navigation for Agent bonuses (#241). */

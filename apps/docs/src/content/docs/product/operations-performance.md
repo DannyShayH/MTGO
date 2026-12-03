@@ -18,8 +18,7 @@ target.
 
 From `apps/backend`, on a local, disposable (`medusa_ci_*`) or staging
 database that holds both seeds (`seed-statement-population.ts` and
-`seed-demo-world.ts`), start the backend with
-`MTOGO_FF_OPERATIONS_MONITORING=true` and run:
+`seed-demo-world.ts`), start the backend and run:
 
 ```bash
 npx medusa exec ./src/scripts/check-operations-performance.ts

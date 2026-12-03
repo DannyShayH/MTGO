@@ -501,18 +501,18 @@ partner app's React 19 staff view, install `recharts` and `react-is@19` in
 `apps/partner` so both resolve beside its own React copy, then run
 `npm run check:react`.
 
-The `sync-operations-navigation` job keeps `core:nav:/operations` hidden in the
-shared default sidebar while `operations_monitoring` is off, the same way
-`sync-statement-navigation` does for Earnings (both run
-`syncFlaggedNavigationWorkflow` with their own entries). Once released it also
-pins Operations directly under Search (`core:Searchbar` order `-2`,
-`core:nav:/operations` order `-1`; core entries default to `0`), as the
-operator's first stop. Medusa always lands on Orders after sign-in
+The `sync-operations-navigation` job keeps `core:nav:/operations` visible in
+the shared default sidebar, the same way `sync-statement-navigation` does for
+Earnings (both run `syncFlaggedNavigationWorkflow` with their own entries),
+and writes only on a change, preserving other sidebar preferences. The
+Feature flag that hid the page was removed after Feature #54 was accepted
+(#282). The job also pins Operations directly under Search (`core:Searchbar`
+order `-2`, `core:nav:/operations` order `-1`; core entries default to `0`),
+as the operator's first stop. Medusa always lands on Orders after sign-in
 (`DEFAULT_LANDING_ROUTES` in `@medusajs/dashboard`, with no setting), so the
-sidebar position is the supported way to put Operations first. The direct URL says
-operations monitoring is not released, and the API answers `404`.
+sidebar position is the supported way to put Operations first.
 `integration-tests/http/admin-operations.spec.ts` proves the counts, the
-refusals, the `404` and the sidebar job.
+refusals, the `404` for an unknown Restaurant and the sidebar job.
 
 `components/volume-figures.tsx` shows the Order volume (#261). Under **Last
 24 hours**, **Orders placed** (the total, then "Cancelled" with its count and one row per

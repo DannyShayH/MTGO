@@ -19,7 +19,7 @@ Restaurant staff get a **Drift / Operations** page in the partner app, in Danish
 
 A realistic demo world on staging, with Scarpetta as the prime Restaurant, gives the team three months of coherent activity to demonstrate Features #51 to #54 together.
 
-Everything sits behind a default-off feature flag until the team releases it.
+Everything sat behind a default-off feature flag until #282 removed it after this Feature was accepted.
 
 ## User Stories
 
@@ -154,7 +154,7 @@ Everything sits behind a default-off feature flag until the team releases it.
 
 ### 6. Feature flag
 
-- A new default-off flag with key `operations_monitoring` and environment variable `MTOGO_FF_OPERATIONS_MONITORING` (ADR-0022). With it off, both endpoints answer `404`, the Admin route and partner link are hidden and nothing else changes.
+- Added one default-off backend flag (ADR-0022). With it off, both endpoints answered `404`, the Admin route and partner link were hidden and nothing else changed. #282 removed the flag after #54 was accepted, so both pages and their APIs are always available.
 
 ### 7. Demo world
 
@@ -176,8 +176,8 @@ Everything sits behind a default-off feature flag until the team releases it.
 
 - Good tests check external behaviour: counts, averages, rates, periods, exclusions and who can read what. They do not check query shapes, internal step order or chart rendering. Every acceptance example on the discovery page is traced to at least one test.
 - **Read workflow unit specs with an explicit `now`** cover the period rules: the 24-hour edges at the exact second, the seven complete Copenhagen days, hour buckets on 29 March and 25 October 2026, the "so far" hour, empty hours, the Unfulfilled rate with still-open Orders left out, and averages with exclusions. Prior art: the statement reads and Feedback statistics, which already take `now`, and the delivery arrival rules unit specs.
-- **HTTP integration specs on the Admin endpoint** create Orders through the real workflows and place their recorded times relative to now. They cover Open Orders by stage adding up, legacy Orders, placements and cancellations by category, processing and transit time with exclusions, unassigned and overdue counts, the attention overlap, pending and failed refunds, the rating (the `feedback` flag it was to be hidden behind no longer exists, #255), the Restaurant filter, refusal for non-operators and `404` with the flag off. Prior art: the operator Feedback statistics and operator refunds HTTP specs.
-- **HTTP integration specs on the partner endpoint** cover the staff subset only, other Restaurants' staff getting `404`, access after deactivation, refusal after revocation and for agents, Customers and signed-out callers, and `404` with the flag off. Prior art: the partner Restaurant statements and Feedback statistics specs.
+- **HTTP integration specs on the Admin endpoint** create Orders through the real workflows and place their recorded times relative to now. They cover Open Orders by stage adding up, legacy Orders, placements and cancellations by category, processing and transit time with exclusions, unassigned and overdue counts, the attention overlap, pending and failed refunds, the rating (the `feedback` flag it was to be hidden behind no longer exists, #255), the Restaurant filter, refusal for non-operators and, until #282 removed the flag, `404` with the flag off. Prior art: the operator Feedback statistics and operator refunds HTTP specs.
+- **HTTP integration specs on the partner endpoint** cover the staff subset only, other Restaurants' staff getting `404`, access after deactivation, refusal after revocation and for agents, Customers and signed-out callers, and, until #282 removed the flag, `404` with the flag off. Prior art: the partner Restaurant statements and Feedback statistics specs.
 - **Demo-world plan unit specs** check the plan's size, peaks, unfulfilled share, early and late pickups, part-month deactivation, legacy Orders, missing pickup times, the "now" additions, that every email is on the team domain and that reruns plan nothing new. Prior art: the Feedback demo plan and statement population plan unit specs. A check script verifies a finished run, as the statement population check does.
 - **Performance:** measure both reads under twenty simultaneous journeys on the 100-Customer, 500-Order population with the demo world loaded, report whether 95% complete within two seconds with the workload, environment and timings, and attach the query plans.
 - Check the Admin page in English and the partner page in Danish and English by hand: narrow and wide widths, keyboard focus, chart tables with a screen reader, long Restaurant names and empty periods. Use the existing browser verification flow; add no Playwright specs.

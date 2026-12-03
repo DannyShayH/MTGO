@@ -779,9 +779,8 @@ the same way. No browser runtime errors were seen.
 ## Operations (#264)
 
 **Drift** / **Operations** (`/operations`) appears in the navigation, after
-Ratings, only while `GET /partner/me` reports `features.operations_monitoring`,
-the backend's default-off Feature flag (ADR-0022); otherwise the page is not
-found and the backend answers `404` before authentication. It reads
+Ratings, for every staff member. The backend's default-off Feature flag that
+hid it was removed after Feature #54 was accepted (#282, ADR-0022). It reads
 `GET /partner/restaurants/{id}/operations` for the staff member's own
 Restaurant: the operator's definitions, cut to what staff see. Full refunds,
 attention items, unassigned deliveries, Delivery transit time and the

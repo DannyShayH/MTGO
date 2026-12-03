@@ -61,14 +61,12 @@ export function Sidebar({
   staffName,
   restaurantName,
   isOpeningHoursReleased = false,
-  isOperationsReleased = false,
 }: {
   locale: Locale
   text: Messages["text"]
   staffName: string
   restaurantName: string
   isOpeningHoursReleased?: boolean
-  isOperationsReleased?: boolean
 }) {
   const pathname = usePathname()
   const navigation = [
@@ -76,7 +74,7 @@ export function Sidebar({
     ...(isOpeningHoursReleased ? [OPENING_HOURS] : []),
     STATEMENTS,
     RATINGS,
-    ...(isOperationsReleased ? [OPERATIONS] : []),
+    OPERATIONS,
   ]
   return (
     <aside className="bg-ui-bg-base border-ui-border-base flex w-full flex-col border-b md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-b-0 md:border-r">

@@ -83,7 +83,7 @@ import {
   PostStoreCancelOrderSchema,
   PostStoreOrderFeedbackSchema,
 } from "./store/orders/validators"
-import { requireFeatureFlag, requireFeatureFlagFor } from "./feature-flag"
+import { requireFeatureFlagFor } from "./feature-flag"
 import {
   GetAdminAgentBonusesSchema,
   GetAdminAgentBonusMonthSchema,
@@ -91,7 +91,6 @@ import {
 import { GetFeedbackStatisticsSchema } from "./admin/feedback/statistics/validators"
 import { GetAdminOperationsSchema } from "./admin/operations/validators"
 import OpeningHoursFeatureFlag from "../feature-flags/opening-hours"
-import OperationsMonitoringFeatureFlag from "../feature-flags/operations-monitoring"
 import {
   GetAdminEarningsMonthSchema,
   GetAdminEarningsSchema,
@@ -780,18 +779,8 @@ export default defineMiddlewares({
           OpeningHoursFeatureFlag.key,
           /^\/partner\/restaurants\/[^/]+\/opening-hours(\/|$)/,
         ),
-        // The staff operations view (#264) has its own flag.
-        requireFeatureFlagFor(
-          OperationsMonitoringFeatureFlag.key,
-          /^\/partner\/restaurants\/[^/]+\/operations(\/|$)/,
-        ),
         authenticate(RESTAURANT_STAFF_ACTOR, "bearer"),
       ],
-    },
-    {
-      // Operations monitoring (#54) is withheld while its flag is off.
-      matcher: "/admin/operations*",
-      middlewares: [requireFeatureFlag(OperationsMonitoringFeatureFlag.key)],
     },
     {
       matcher: "/admin/operations",

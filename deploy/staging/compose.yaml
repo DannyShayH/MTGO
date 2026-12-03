@@ -47,8 +47,6 @@ x-backend-environment: &backend-environment
   ORS_API_KEY: ${ORS_API_KEY:-}
   # Feature flags (ADR-0022): off unless the Droplet .env switches them on;
   # set one to false and restart the backend to withhold it again.
-  # Operations monitoring (#54).
-  MTOGO_FF_OPERATIONS_MONITORING: ${MTOGO_FF_OPERATIONS_MONITORING:-false}
   # Restaurant opening hours (#55).
   MTOGO_FF_OPENING_HOURS: ${MTOGO_FF_OPENING_HOURS:-false}
   STOREFRONT_PUBLIC_URL: ${STAGING_STOREFRONT_URL:?}

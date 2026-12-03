@@ -54,10 +54,9 @@ type FiguresProps = {
 /**
  * Drift / Operations (#264): the Restaurant's own Open Orders, volume,
  * Order processing time and Unfulfilled Orders, with the definitions MTOGO
- * operators see for it. Shown only while the backend releases the Feature.
- * The food rating stays on the Ratings page. Placements and processing
- * time per period follow the range in the address (#268), the previous
- * seven days by default. Busy hours (#269) shows a usual week, hour by
+ * operators see for it. The food rating stays on the Ratings page.
+ * Placements and processing time per period follow the range in the address
+ * (#268), the previous seven days by default. Busy hours (#269) shows a usual week, hour by
  * hour, over the four complete ISO weeks before this one.
  */
 export default async function OperationsPage({
@@ -66,7 +65,6 @@ export default async function OperationsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const current = await requireCurrentStaff()
-  if (!current.features?.operations_monitoring) notFound()
   const { locale } = await getMessages()
   const text = RESTAURANT_OPERATIONS_TEXT[locale]
   const range = parseOperationsRange(await searchParams)
