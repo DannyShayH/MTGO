@@ -63,8 +63,7 @@ on a database it would finalize.
 
 ## The journey
 
-Turn on the flag: `MTOGO_FF_AGENT_BONUS=true` for the backend. The partner
-app and the Admin follow it. The seed's last log lines name the months, each
+The seed's last log lines name the months, each
 month's pool or Carried loss, and a Delivery agent to sign in as: the
 largest award in the latest finalized month among agents with an early or
 late pickup that month. The log names the agent but not their email; find

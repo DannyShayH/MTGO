@@ -8,8 +8,6 @@ export type CurrentAgent = {
   postal_codes: string[]
   /** The approved codes with their register town names. */
   areas: { postal_code: string; name: string | null }[]
-  /** Backend-owned Features the workspace shows navigation for (ADR-0022). */
-  features?: { agent_bonus?: boolean }
 }
 
 export type AgentRead =

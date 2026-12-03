@@ -4,7 +4,6 @@ import {
   generateJwtToken,
   Modules,
 } from "@medusajs/framework/utils"
-import type { FlagRouter } from "@medusajs/framework/utils"
 import type { SettingsTypes } from "@medusajs/framework/types"
 import syncAgentBonusNavigation from "../../src/jobs/sync-agent-bonus-navigation"
 import { AGENT_BONUS_MODULE } from "../../src/modules/agent-bonus"
@@ -87,13 +86,6 @@ medusaIntegrationTestRunner({
         await signInAsStaffOf(pizzeriaId, "admin-bonus-staff@example.test")
       ).headers
     })
-
-    const flags = () =>
-      getContainer().resolve<FlagRouter>(
-        ContainerRegistrationKeys.FEATURE_FLAG_ROUTER,
-      )
-    const setFlag = (value: boolean) => flags().setFlag("agent_bonus", value)
-    afterEach(() => setFlag(false))
 
     const delivery = () =>
       getContainer().resolve<DeliveryModuleService>(DELIVERY_MODULE)
@@ -250,7 +242,6 @@ medusaIntegrationTestRunner({
       await finalize(eighth)
       const [stored] = await bonus().listBonusMonths({ month })
       const storedAwards = await bonus().listBonusAwards({ month })
-      setFlag(true)
 
       const later = new Date(eighth.getTime() + 3600000)
       const { months, detail } = await atClock(later, async () => ({
@@ -341,7 +332,6 @@ medusaIntegrationTestRunner({
       await handOver(other)
       // Commission DKK 500.00: pool 100.
       await recordFact(month, { kind: "delivered_order", commission: "490.88" })
-      setFlag(true)
 
       const [months, detail, estimate] = await Promise.all([
         get("/admin/agent-bonuses"),
@@ -392,7 +382,6 @@ medusaIntegrationTestRunner({
       await handOver(other)
       // Commission DKK 500.00: pool 100.
       await recordFact(month, { kind: "delivered_order", commission: "490.88" })
-      setFlag(true)
       const withoutTime = ({
         calculated_at,
         ...figures
@@ -454,7 +443,6 @@ medusaIntegrationTestRunner({
       await handOver(alpha)
       // A fact from last month makes it the first bonus month.
       await recordFact(previous, { kind: "delivered_order", commission: "50" })
-      setFlag(true)
 
       const months = await get("/admin/agent-bonuses")
       expect(
@@ -487,7 +475,6 @@ medusaIntegrationTestRunner({
       })
       const eighth = eighthAfter(month)
       await finalize(eighth)
-      setFlag(true)
 
       const detail = await atClock(new Date(eighth.getTime() + 3600000), () =>
         get(`/admin/agent-bonuses/${month}`),
@@ -518,7 +505,6 @@ medusaIntegrationTestRunner({
         food_credit: "300",
         funded_by: "mtogo",
       })
-      setFlag(true)
 
       const detail = await get(`/admin/agent-bonuses/${month}`)
       expect(detail.data.month).toMatchObject({
@@ -538,7 +524,6 @@ medusaIntegrationTestRunner({
     })
 
     it("answers 404 for a month that is neither finalized nor provisional, and 400 for a malformed month", async () => {
-      setFlag(true)
       const missing = await get("/admin/agent-bonuses/2020-01")
       expect(missing.status).toBe(404)
       expect(missing.data.code).toBe("agent_bonus_month_not_found")
@@ -549,7 +534,6 @@ medusaIntegrationTestRunner({
 
     it("refuses signed-out callers and Delivery agents, and offers no write", async () => {
       const agent = await agentFor()
-      setFlag(true)
       const month = MONTH
       for (const path of [
         "/admin/agent-bonuses",
@@ -570,27 +554,10 @@ medusaIntegrationTestRunner({
       expect(await bonus().listBonusMonths({})).toEqual([])
     })
 
-    // Medusa authenticates every /admin route first, as for Earnings, so a
-    // signed-out caller is refused with 401 whatever the flag.
-    it("answers 404 on both routes to operators while the flag is off", async () => {
-      const month = MONTH
-      await recordFact(month, { kind: "delivered_order", commission: "100" })
-      setFlag(false)
-      for (const path of [
-        "/admin/agent-bonuses",
-        `/admin/agent-bonuses/${month}`,
-      ]) {
-        const response = await get(path)
-        expect(response.status).toBe(404)
-        expect(JSON.stringify(response.data)).not.toMatch(/commission/)
-      }
-    })
-
     it("pages months newest first, provisional months before finalized ones", async () => {
       const month = MONTH
       await recordFact(month, { kind: "delivered_order", commission: "100" })
       await finalize(eighthAfter(month))
-      setFlag(true)
       const after = monthAfter(month)
       type Page = { status: number; data: any }
       const page = (query: string): Promise<Page> =>
@@ -630,7 +597,6 @@ medusaIntegrationTestRunner({
       const month = MONTH
       await recordFact(month, { kind: "delivered_order", commission: "100" })
       await finalize(eighthAfter(month))
-      setFlag(true)
       const after = monthAfter(month)
       const current = monthAfter(after)
       // The 1st to the 7th: last month is still provisional, as is this one.
@@ -676,7 +642,6 @@ medusaIntegrationTestRunner({
       await rate(await handOver(ida), ida, 5)
       // With five handovers' DKK 4.56 each, commission DKK 500.00: pool 100.
       await recordFact(month, { kind: "delivered_order", commission: "477.2" })
-      setFlag(true)
       const read = (query: string) =>
         get(`/admin/agent-bonuses/${month}?${query}`)
       const namesOf = (response: { data: any }) =>
@@ -721,7 +686,6 @@ medusaIntegrationTestRunner({
       ${`/admin/agent-bonuses/${MONTH}?page=2`}     | ${400} | ${"EP: unknown query parameter"}
     `("answers $status for $path: $reason", async ({ path, status }) => {
       await recordFact(MONTH, { kind: "delivered_order", commission: "100" })
-      setFlag(true)
       expect((await get(path)).status).toBe(status)
     })
 
@@ -735,11 +699,10 @@ medusaIntegrationTestRunner({
       ${"offset=-1"}     | ${400} | ${"BVA: just below the offset lower bound"}
       ${"month=2026-11"} | ${400} | ${"EP: unknown query parameter"}
     `("answers $status for $query: $reason", async ({ query, status }) => {
-      setFlag(true)
       expect((await get(`/admin/agent-bonuses?${query}`)).status).toBe(status)
     })
 
-    it("hides Agent bonuses in the shared sidebar while the flag is off and shows it once released", async () => {
+    it("restores Agent bonuses in the shared sidebar and keeps other preferences", async () => {
       const settings = () =>
         getContainer().resolve<SettingsTypes.ISettingsModuleService>(
           Modules.SETTINGS,
@@ -748,14 +711,21 @@ medusaIntegrationTestRunner({
         (await settings().getSystemDefaultLayoutConfiguration("sidebar"))
           ?.configuration.widgets["core:nav:/agent-bonuses"]
 
-      setFlag(false)
-      await syncAgentBonusNavigation(getContainer())
-      await syncAgentBonusNavigation(getContainer())
-      expect(await navEntry()).toEqual({ hidden: true })
+      // As the flag left it on an environment where it was off.
+      await settings().setSystemDefaultLayoutConfiguration("sidebar", {
+        widgets: {
+          "core:nav:/products": { order: 2 },
+          "core:nav:/agent-bonuses": { hidden: true },
+        },
+      })
 
-      setFlag(true)
+      await syncAgentBonusNavigation(getContainer())
       await syncAgentBonusNavigation(getContainer())
       expect(await navEntry()).toEqual({ hidden: false })
+      expect(
+        (await settings().getSystemDefaultLayoutConfiguration("sidebar"))
+          ?.configuration.widgets["core:nav:/products"],
+      ).toEqual({ order: 2 })
     })
   },
 })

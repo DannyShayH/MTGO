@@ -84,7 +84,6 @@ import {
   PostStoreOrderFeedbackSchema,
 } from "./store/orders/validators"
 import { requireFeatureFlag, requireFeatureFlagFor } from "./feature-flag"
-import AgentBonusFeatureFlag from "../feature-flags/agent-bonus"
 import {
   GetAdminAgentBonusesSchema,
   GetAdminAgentBonusMonthSchema,
@@ -701,10 +700,7 @@ export default defineMiddlewares({
     {
       matcher: "/partner/delivery-agent/bonus",
       method: "GET",
-      middlewares: [
-        requireFeatureFlag(AgentBonusFeatureFlag.key),
-        authenticate(DELIVERY_AGENT_ACTOR, "bearer"),
-      ],
+      middlewares: [authenticate(DELIVERY_AGENT_ACTOR, "bearer")],
     },
     {
       matcher: "/partner/delivery-agent/history*",
@@ -801,11 +797,6 @@ export default defineMiddlewares({
       matcher: "/admin/operations",
       method: "GET",
       middlewares: [validateAndTransformQuery(GetAdminOperationsSchema, {})],
-    },
-    {
-      // Agent bonuses (#241) are withheld while their flag is off.
-      matcher: "/admin/agent-bonuses*",
-      middlewares: [requireFeatureFlag(AgentBonusFeatureFlag.key)],
     },
     {
       matcher: "/admin/agent-bonuses",

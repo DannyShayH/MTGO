@@ -32,8 +32,6 @@ export default async function DeliveryHistory({
   const agent = await requireDeliveryAgent()
   const { locale } = await getMessages()
   const copy = DELIVERY_AGENT_TEXT[locale]
-  // From the session, so the hidden Bonus route is not asked on every render (#252).
-  const hasBonus = agent.features?.agent_bonus === true
   const rawPage = Number((await searchParams).page ?? "1")
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1
   const history = await getCompletedDeliveries(
@@ -59,7 +57,6 @@ export default async function DeliveryHistory({
         agentName={agent.agent.name}
         copy={copy}
         signOut={signOutDeliveryAgent}
-        hasBonus={hasBonus}
       />
       <Link
         prefetch={false}
@@ -73,11 +70,9 @@ export default async function DeliveryHistory({
         {copy.history}
       </h1>
       <p className="text-mtogo-text-secondary text-sm">{copy.historyPrivacy}</p>
-      {hasBonus && (
-        <Link prefetch={false} href="/delivery/bonus" className={LINK}>
-          {copy.bonus}
-        </Link>
-      )}
+      <Link prefetch={false} href="/delivery/bonus" className={LINK}>
+        {copy.bonus}
+      </Link>
       {!history ? (
         message(copy.historyFailed, true)
       ) : history.deliveries.length ? (

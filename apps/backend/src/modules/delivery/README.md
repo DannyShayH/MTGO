@@ -588,19 +588,18 @@ sequentially instead of through the index, which it found cheaper there
 
 ### Agent Bonus points (#236)
 
-`GET /partner/delivery-agent/bonus` is available when the backend-owned
-`agent_bonus` flag is on (`MTOGO_FF_AGENT_BONUS=true`). It authenticates the
-Delivery agent and rechecks authorization on every request. The workflow reads
+`GET /partner/delivery-agent/bonus` authenticates the Delivery agent and
+rechecks authorization on every request. The workflow reads
 only that agent's successfully delivered work in the current Copenhagen month,
 using the recorded handover and pickup, the purchased financial basis and the
 agent Feedback rating. It returns the month, calculation time, provisional
 status and each delivery's reference, milestone times, exact food value and
 points, and time/rating multiplier flags. If the purchase basis or pickup is
 unavailable, the calculation is null. No Customer data, ratings or other agents'
-figures are returned. Flag off returns 404; signed-out and other roles are
-refused, and revoked agents receive 403. `GET /partner/delivery-agent/me`
-answers `features.agent_bonus`, so the partner workspace shows the Bonus link
-without asking this route on every render (#252). No points or provisional results are
+figures are returned. Signed-out callers and other roles are refused, and
+revoked agents receive 403. The Feature flag that once hid the route was
+removed after #53 was accepted (#283), so the partner workspace always shows
+the Bonus link. No points or provisional results are
 persisted, and cancellation after pickup never earns points.
 
 The estimate (#237) is calculated when read and never stored. Funding reads

@@ -55,7 +55,7 @@ export const STATEMENT_NAVIGATION = ["core:nav:/earnings"] as const
 /** Custom Admin routes the `operations_monitoring` flag releases (#259). */
 export const OPERATIONS_NAVIGATION = ["core:nav:/operations"] as const
 
-/** Custom Admin routes the `agent_bonus` flag releases (#241). */
+/** Custom Admin navigation for Agent bonuses (#241). */
 export const AGENT_BONUS_NAVIGATION = ["core:nav:/agent-bonuses"] as const
 
 /**

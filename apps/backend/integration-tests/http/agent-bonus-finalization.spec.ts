@@ -3,7 +3,6 @@ import {
   ContainerRegistrationKeys,
   generateJwtToken,
 } from "@medusajs/framework/utils"
-import type { FlagRouter } from "@medusajs/framework/utils"
 import { AGENT_BONUS_MODULE } from "../../src/modules/agent-bonus"
 import type AgentBonusModuleService from "../../src/modules/agent-bonus/service"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
@@ -235,13 +234,8 @@ medusaIntegrationTestRunner({
     /** A stored bigNumber's exact decimal string. */
     const exact = (raw: Record<string, unknown> | null | undefined) =>
       (raw?.value as string | undefined) ?? null
-    const agentBonusFlag = () =>
-      getContainer()
-        .resolve<FlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
-        .isFeatureEnabled("agent_bonus")
 
-    it("finalizes nothing before 00:00 Copenhagen on the 8th, then the previous month once with its funding, pool and awards, while the flag is off", async () => {
-      expect(agentBonusFlag()).toBe(false)
+    it("finalizes nothing before 00:00 Copenhagen on the 8th, then the previous month once with its funding, pool and awards", async () => {
       const month = copenhagenMonthOf(new Date())
       const eighth = eighthAfter(month)
       const rated = await agentFor()
@@ -669,22 +663,14 @@ medusaIntegrationTestRunner({
     })
 
     describe("GET /partner/delivery-agent/bonus finalized months", () => {
-      /** The agent's Bonus read with the `agent_bonus` flag on, at `at`; signed out without one. */
+      /** The agent's Bonus read at `at`; signed out without one. */
       const readBonus = (agent: Agent | null, at: Date) =>
         atClock(at, async () => {
-          const flags = getContainer().resolve<FlagRouter>(
-            ContainerRegistrationKeys.FEATURE_FLAG_ROUTER,
-          )
-          flags.setFlag("agent_bonus", true)
-          try {
-            // Signed at the clock's time, so the token is valid then.
-            return await api.get("/partner/delivery-agent/bonus", {
-              headers: agent ? { authorization: tokenFor(agent.id) } : {},
-              validateStatus: () => true,
-            })
-          } finally {
-            flags.setFlag("agent_bonus", false)
-          }
+          // Signed at the clock's time, so the token is valid then.
+          return await api.get("/partner/delivery-agent/bonus", {
+            headers: agent ? { authorization: tokenFor(agent.id) } : {},
+            validateStatus: () => true,
+          })
         })
 
       it("shows a finalized award without approximation and each delivery's amount from the stored rate, unchanged by later Feedback and funding", async () => {

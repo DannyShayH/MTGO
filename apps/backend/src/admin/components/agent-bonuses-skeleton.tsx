@@ -1,5 +1,4 @@
 import { Container } from "@medusajs/ui"
-import { TrendSkeleton } from "./earnings-skeleton"
 import { Block, SkeletonStatus } from "./skeleton-parts"
 
 /** The months table's shape: toolbar, header and a few rows. */
@@ -114,31 +113,6 @@ export function BonusMonthSkeleton({ label }: Readonly<{ label?: string }>) {
         </div>
         <AgentsSkeletonParts />
       </Container>
-    </SkeletonStatus>
-  )
-}
-
-/**
- * The Agent bonuses page's shape while the Feature flags load: the header
- * card with the trend and the months table, then the month, so the page
- * forms in place instead of growing in jumps (#289).
- */
-export function AgentBonusesSkeleton() {
-  return (
-    <SkeletonStatus
-      label="Loading Agent bonuses…"
-      className="flex flex-col gap-y-3"
-    >
-      <Container className="divide-y p-0">
-        <div className="space-y-2 px-6 py-4">
-          <Block className="h-6 w-36" />
-          <Block className="h-3 w-[32rem] max-w-full" />
-          <Block className="h-3 w-[28rem] max-w-full" />
-        </div>
-        <TrendSkeleton />
-        <MonthsTableSkeleton />
-      </Container>
-      <BonusMonthSkeleton />
     </SkeletonStatus>
   )
 }

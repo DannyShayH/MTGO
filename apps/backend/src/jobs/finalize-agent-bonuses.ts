@@ -5,8 +5,7 @@ import { finalizeAgentBonusesWorkflow } from "../workflows/agent-bonus/finalize"
  * The daily Bonus finalization (spec #53 §4): every month whose 8th has
  * passed at 00:00 Copenhagen time is finalized once, oldest first, so a
  * missed day is caught up on the next run; later runs return the stored
- * result. It runs whether or not the `agent_bonus` flag is on, so
- * release timing never changes earned awards (ADR-0022).
+ * result.
  */
 export default async function finalizeAgentBonuses(container: MedusaContainer) {
   await finalizeAgentBonusesWorkflow(container).run({

@@ -100,8 +100,7 @@ they still belong to the previous month, and the estimate uses no Carried
 loss.
 
 The job `finalize-agent-bonuses` runs it daily at 00:05 UTC (01:05 or 02:05 in
-Copenhagen), whether or not the `agent_bonus` flag is on (ADR-0022), so
-release timing never changes earned awards. A repeat, concurrent or
+Copenhagen). A repeat, concurrent or
 post-restart run returns the stored months. The result lists the months it
 touched, oldest first:
 

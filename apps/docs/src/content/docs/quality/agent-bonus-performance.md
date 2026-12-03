@@ -16,8 +16,7 @@ the assignment's growth target.
 ## Running it
 
 From `apps/backend`, on a disposable (`medusa_ci_*`) or staging database
-that holds `seed-statement-population.ts`, start the backend with
-`MTOGO_FF_AGENT_BONUS=true` and run:
+that holds `seed-statement-population.ts`, start the backend and run:
 
 ```bash
 npx medusa exec ./src/scripts/check-bonus-population.ts

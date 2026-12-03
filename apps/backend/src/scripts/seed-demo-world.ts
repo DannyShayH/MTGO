@@ -1170,7 +1170,7 @@ async function finalizeBonusMonths(context: Context) {
   const agent = top && plan.agents[context.agents.indexOf(top.agent_id)]
   const dkk = (value: unknown) => `DKK ${Number(value ?? 0).toFixed(2)}`
   return [
-    `Agent bonuses (MTOGO_FF_AGENT_BONUS=true): finalized ${result.finalized.filter(({ outcome }) => outcome === "finalized").length} months this run.`,
+    `Agent bonuses: finalized ${result.finalized.filter(({ outcome }) => outcome === "finalized").length} months this run.`,
     ...months.map((month) =>
       month.pool === null
         ? `  ${month.month}: no pool, Carried loss ${dkk(month.carried_loss_out)} (the storm of ${plan.storm_dates[0]} to ${plan.storm_dates.at(-1)})`

@@ -3,8 +3,7 @@
  * the statement verification population (#243; spec #53 user story 43 and
  * testing decisions), and one finalization run. Run from apps/backend after
  * `seed-statement-population.ts`, with the backend running
- * (MEDUSA_BACKEND_URL, default http://localhost:9000) and started with
- * MTOGO_FF_AGENT_BONUS=true:
+ * (MEDUSA_BACKEND_URL, default http://localhost:9000):
  *
  *   npx medusa exec ./src/scripts/check-bonus-population.ts
  *
@@ -212,7 +211,7 @@ export default async function checkBonusPopulation({ container }: ExecArgs) {
     if (refused)
       throw new MedusaError(
         MedusaError.Types.NOT_ALLOWED,
-        `${refused.read} answered ${refused.status}; start the backend with MTOGO_FF_AGENT_BONUS=true`,
+        `${refused.read} answered ${refused.status}`,
       )
     const timings: Timed[] = []
     for (let round = 0; round < rounds; round++)

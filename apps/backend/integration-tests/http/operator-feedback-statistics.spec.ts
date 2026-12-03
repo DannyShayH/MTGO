@@ -44,7 +44,8 @@ medusaIntegrationTestRunner({
       expect(listed.data.feature_flags).not.toHaveProperty(
         "restaurant" + "_statements",
       )
-      expect(listed.data.feature_flags).toHaveProperty("agent_bonus")
+      expect(listed.data.feature_flags).not.toHaveProperty("agent" + "_bonus")
+      expect(listed.data.feature_flags).toHaveProperty("operations_monitoring")
     })
 
     it("separates food, agent and experience ratings and counts unrated deliveries", async () => {

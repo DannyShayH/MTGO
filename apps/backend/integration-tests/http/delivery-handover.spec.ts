@@ -4,7 +4,6 @@ import {
   ContainerRegistrationKeys,
   generateJwtToken,
 } from "@medusajs/framework/utils"
-import type { FlagRouter } from "@medusajs/framework/utils"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import { ORDER_OPERATION_MODULE } from "../../src/modules/order-operation"
 import type OrderOperationModuleService from "../../src/modules/order-operation/service"
@@ -423,128 +422,108 @@ medusaIntegrationTestRunner({
     })
 
     describe("GET /partner/delivery-agent/bonus", () => {
-      it("limits provisional points to authorized agents' own delivered Orders and hides the route when disabled", async () => {
-        const flags = getContainer().resolve<FlagRouter>(
-          ContainerRegistrationKeys.FEATURE_FLAG_ROUTER,
-        )
+      it("limits provisional points to authorized agents' own delivered Orders", async () => {
         const agent = await agentFor()
         const other = await agentFor()
         const request = (headers: Record<string, string>) =>
           get("/partner/delivery-agent/bonus", headers)
-        // The workspace shows the Bonus link from the session, so it never
-        // asks the hidden route on every render (#252).
-        const bonusFeature = async () =>
-          (await get("/partner/delivery-agent/me", agent.headers)).data.features
-        flags.setFlag("agent_bonus", false)
-        expect((await request(agent.headers)).status).toBe(404)
-        expect(await bonusFeature()).toEqual({ agent_bonus: false })
-        flags.setFlag("agent_bonus", true)
-        try {
-          expect(await bonusFeature()).toEqual({ agent_bonus: true })
-          expect((await request(agent.headers)).data.deliveries).toEqual([])
-          const first = await collectedOrder(agent)
-          expect((await deliver(agent.headers, first.order.id)).status).toBe(
-            200,
+        expect((await request(agent.headers)).data.deliveries).toEqual([])
+        const first = await collectedOrder(agent)
+        expect((await deliver(agent.headers, first.order.id)).status).toBe(200)
+        const operationService =
+          getContainer().resolve<OrderOperationModuleService>(
+            ORDER_OPERATION_MODULE,
           )
-          const operationService =
-            getContainer().resolve<OrderOperationModuleService>(
-              ORDER_OPERATION_MODULE,
-            )
-          const [operation] = await operationService.listOrderOperations({
-            order_id: first.order.id,
-          })
-          await operationService.updateOrderOperations({
-            id: operation.id,
-            financial_basis: {
-              basis_version: 1,
-              currency_code: "dkk",
-              order_version: 1,
-              terms: {
-                terms_version: "common_mvp_v1",
-                agreement_id: "agreement_1",
-                agreed_at: new Date().toISOString(),
-                prices_include_vat: true,
-                vat_rate: "0.25",
-                commission_tiers: [],
-                monthly_service_fee: { amount: "100", currency_code: "dkk" },
+        const [operation] = await operationService.listOrderOperations({
+          order_id: first.order.id,
+        })
+        await operationService.updateOrderOperations({
+          id: operation.id,
+          financial_basis: {
+            basis_version: 1,
+            currency_code: "dkk",
+            order_version: 1,
+            terms: {
+              terms_version: "common_mvp_v1",
+              agreement_id: "agreement_1",
+              agreed_at: new Date().toISOString(),
+              prices_include_vat: true,
+              vat_rate: "0.25",
+              commission_tiers: [],
+              monthly_service_fee: { amount: "100", currency_code: "dkk" },
+            },
+            lines: [
+              {
+                line_item_id: "line_1",
+                variant_id: null,
+                quantity: "1",
+                unit_price_including_vat: "250",
               },
-              lines: [
-                {
-                  line_item_id: "line_1",
-                  variant_id: null,
-                  quantity: "1",
-                  unit_price_including_vat: "250",
-                },
-              ],
-            },
-          })
-          await getContainer()
-            .resolve<FeedbackModuleService>(FEEDBACK_MODULE)
-            .createFeedbacks({
-              order_id: first.order.id,
-              customer_id: harness.seeded().customerId,
-              restaurant_id: pizzeriaId,
-              agent_id: agent.id,
-              delivered_at: new Date(),
-              food_rating: 1,
-              experience_rating: 2,
-              agent_rating: 5,
-            })
-          const second = await collectedOrder(other)
-          expect((await deliver(other.headers, second.order.id)).status).toBe(
-            200,
-          )
-          const [firstBasis] = await operationService.listOrderOperations({
+            ],
+          },
+        })
+        await getContainer()
+          .resolve<FeedbackModuleService>(FEEDBACK_MODULE)
+          .createFeedbacks({
             order_id: first.order.id,
+            customer_id: harness.seeded().customerId,
+            restaurant_id: pizzeriaId,
+            agent_id: agent.id,
+            delivered_at: new Date(),
+            food_rating: 1,
+            experience_rating: 2,
+            agent_rating: 5,
           })
-          const [secondBasis] = await operationService.listOrderOperations({
-            order_id: second.order.id,
-          })
-          await operationService.updateOrderOperations({
-            id: secondBasis.id,
-            financial_basis: firstBasis.financial_basis,
-          })
-          const otherResponse = await request(other.headers)
-          expect(
-            otherResponse.data.deliveries[0].calculation.rating_bonus,
-          ).toBe(false)
-          const cancelled = await collectedOrder(agent)
-          await endDeliveryWorkflow(getContainer()).run({
-            input: {
-              order_id: cancelled.order.id,
-              outcome: "cancelled",
-              actor_id: "system",
-            },
-          })
-          const response = await request(agent.headers)
-          expect(response.status).toBe(200)
-          expect(response.data.status).toBe("provisional")
-          expect(response.data.deliveries).toHaveLength(1)
-          expect(response.data.deliveries[0].calculation).toMatchObject({
-            food_value: "200",
-            rating_bonus: true,
-            points: expect.stringMatching(/^(220|275)$/),
-          })
-          expect(JSON.stringify(response.data)).not.toMatch(
-            /customer|agent_rating|food_rating|experience_rating/,
-          )
-          await operationService.updateOrderOperations({
-            id: operation.id,
-            financial_basis: null,
-          })
-          expect(
-            (await request(agent.headers)).data.deliveries[0].calculation,
-          ).toBeNull()
-          expect((await request({})).status).toBe(401)
-          expect((await request(staff)).status).toBe(401)
-          await delivery().updateDeliveryAgents({
-            id: agent.id,
-            status: "revoked",
-          })
-          expect((await request(agent.headers)).status).toBe(403)
-        } finally {
-          flags.setFlag("agent_bonus", false)
-        }
+        const second = await collectedOrder(other)
+        expect((await deliver(other.headers, second.order.id)).status).toBe(200)
+        const [firstBasis] = await operationService.listOrderOperations({
+          order_id: first.order.id,
+        })
+        const [secondBasis] = await operationService.listOrderOperations({
+          order_id: second.order.id,
+        })
+        await operationService.updateOrderOperations({
+          id: secondBasis.id,
+          financial_basis: firstBasis.financial_basis,
+        })
+        const otherResponse = await request(other.headers)
+        expect(otherResponse.data.deliveries[0].calculation.rating_bonus).toBe(
+          false,
+        )
+        const cancelled = await collectedOrder(agent)
+        await endDeliveryWorkflow(getContainer()).run({
+          input: {
+            order_id: cancelled.order.id,
+            outcome: "cancelled",
+            actor_id: "system",
+          },
+        })
+        const response = await request(agent.headers)
+        expect(response.status).toBe(200)
+        expect(response.data.status).toBe("provisional")
+        expect(response.data.deliveries).toHaveLength(1)
+        expect(response.data.deliveries[0].calculation).toMatchObject({
+          food_value: "200",
+          rating_bonus: true,
+          points: expect.stringMatching(/^(220|275)$/),
+        })
+        expect(JSON.stringify(response.data)).not.toMatch(
+          /customer|agent_rating|food_rating|experience_rating/,
+        )
+        await operationService.updateOrderOperations({
+          id: operation.id,
+          financial_basis: null,
+        })
+        expect(
+          (await request(agent.headers)).data.deliveries[0].calculation,
+        ).toBeNull()
+        expect((await request({})).status).toBe(401)
+        expect((await request(staff)).status).toBe(401)
+        await delivery().updateDeliveryAgents({
+          id: agent.id,
+          status: "revoked",
+        })
+        expect((await request(agent.headers)).status).toBe(403)
       })
     })
 
@@ -599,18 +578,6 @@ medusaIntegrationTestRunner({
 
       const request = (headers: Record<string, string>) =>
         get("/partner/delivery-agent/bonus", headers)
-      /** Runs a test with the default-off `agent_bonus` flag on. */
-      const withBonusFlag = async (test: () => Promise<void>) => {
-        const flags = getContainer().resolve<FlagRouter>(
-          ContainerRegistrationKeys.FEATURE_FLAG_ROUTER,
-        )
-        flags.setFlag("agent_bonus", true)
-        try {
-          await test()
-        } finally {
-          flags.setFlag("agent_bonus", false)
-        }
-      }
       const handOver = async (responsible: Agent) => {
         const { order } = await collectedOrder(responsible)
         expect((await deliver(responsible.headers, order.id)).status).toBe(200)
@@ -620,198 +587,190 @@ medusaIntegrationTestRunner({
         const month = copenhagenMonthOf(new Date())
         const agent = await agentFor()
         const other = await agentFor()
-        await withBonusFlag(async () => {
-          // MTOGO-funded compensation; a refund obligation is never read.
-          await recordFact(month, {
-            kind: "prepared_food_compensation",
-            food_credit: "300",
-            funded_by: "mtogo",
-          })
-          for (const responsible of [agent, other]) await handOver(responsible)
-          // Each handover booked its own commission of DKK 4.56 (#227).
-          const booked = await finance().listFinanceJournalEntries({
-            kind: "delivered_order",
-            original_month: month,
-          })
-          expect(booked.map((entry) => entry.commission)).toEqual([4.56, 4.56])
+        // MTOGO-funded compensation; a refund obligation is never read.
+        await recordFact(month, {
+          kind: "prepared_food_compensation",
+          food_credit: "300",
+          funded_by: "mtogo",
+        })
+        for (const responsible of [agent, other]) await handOver(responsible)
+        // Each handover booked its own commission of DKK 4.56 (#227).
+        const booked = await finance().listFinanceJournalEntries({
+          kind: "delivered_order",
+          original_month: month,
+        })
+        expect(booked.map((entry) => entry.commission)).toEqual([4.56, 4.56])
 
-          const unfunded = await request(agent.headers)
-          expect(unfunded.status).toBe(200)
-          expect(unfunded.data).toMatchObject({
-            pool: "none",
-            estimate: null,
-            deliveries: [expect.objectContaining({ amount: null })],
-          })
+        const unfunded = await request(agent.headers)
+        expect(unfunded.status).toBe(200)
+        expect(unfunded.data).toMatchObject({
+          pool: "none",
+          estimate: null,
+          deliveries: [expect.objectContaining({ amount: null })],
+        })
 
-          // Commission to DKK 1,100.01, a DKK 100 reversal and facts that never
-          // fund: a service fee and an earlier month's commission.
-          await recordFact(month, {
-            kind: "delivered_order",
-            food_credit: "18000",
-            commission: "1090.89",
-          })
-          await recordFact(month, {
-            kind: "delivered_order",
-            commission: "-100",
-          })
-          await recordFact(month, {
-            kind: "service_fee_difference",
-            service_fee: "100",
-          })
-          await recordFact("2020-01", {
-            kind: "delivered_order",
-            commission: "5000",
-          })
+        // Commission to DKK 1,100.01, a DKK 100 reversal and facts that never
+        // fund: a service fee and an earlier month's commission.
+        await recordFact(month, {
+          kind: "delivered_order",
+          food_credit: "18000",
+          commission: "1090.89",
+        })
+        await recordFact(month, {
+          kind: "delivered_order",
+          commission: "-100",
+        })
+        await recordFact(month, {
+          kind: "service_fee_difference",
+          service_fee: "100",
+        })
+        await recordFact("2020-01", {
+          kind: "delivered_order",
+          commission: "5000",
+        })
 
-          // Balance DKK 700.01, pool DKK 140.002 shared by two equal agents:
-          // 70.001 each, rounded down.
-          const funded = await request(agent.headers)
-          expect(funded.data).toMatchObject({
-            status: "provisional",
-            pool: "funded",
-            estimate: { amount: "70", delivery_count: 1 },
-            deliveries: [
-              expect.objectContaining({
-                calculation: expect.objectContaining({ food_value: "76" }),
-                amount: "70",
-              }),
-            ],
-          })
-          expect(funded.data.calculated_at).toEqual(expect.any(String))
-          expect(JSON.stringify(funded.data)).not.toMatch(
-            /commission|compensation|reversal|balance|"140|all_points|agent_id/,
-          )
-          expect((await request(other.headers)).data.estimate).toEqual({
-            amount: "70",
-            delivery_count: 1,
-          })
+        // Balance DKK 700.01, pool DKK 140.002 shared by two equal agents:
+        // 70.001 each, rounded down.
+        const funded = await request(agent.headers)
+        expect(funded.data).toMatchObject({
+          status: "provisional",
+          pool: "funded",
+          estimate: { amount: "70", delivery_count: 1 },
+          deliveries: [
+            expect.objectContaining({
+              calculation: expect.objectContaining({ food_value: "76" }),
+              amount: "70",
+            }),
+          ],
+        })
+        expect(funded.data.calculated_at).toEqual(expect.any(String))
+        expect(JSON.stringify(funded.data)).not.toMatch(
+          /commission|compensation|reversal|balance|"140|all_points|agent_id/,
+        )
+        expect((await request(other.headers)).data.estimate).toEqual({
+          amount: "70",
+          delivery_count: 1,
         })
       })
 
       it("lowers funding by a cancelled Order's MTOGO-funded credit only, never by the refund still owed to the Customer", async () => {
         const month = copenhagenMonthOf(new Date())
         const agent = await agentFor()
-        await withBonusFlag(async () => {
-          await handOver(agent)
-          // The handover's DKK 4.56 brings commission to DKK 1,000.00: pool 200.
-          await recordFact(month, {
-            kind: "delivered_order",
-            commission: "995.44",
-          })
-          expect((await request(agent.headers)).data.estimate).toEqual({
-            amount: "200",
-            delivery_count: 1,
-          })
+        await handOver(agent)
+        // The handover's DKK 4.56 brings commission to DKK 1,000.00: pool 200.
+        await recordFact(month, {
+          kind: "delivered_order",
+          commission: "995.44",
+        })
+        expect((await request(agent.headers)).data.estimate).toEqual({
+          amount: "200",
+          delivery_count: 1,
+        })
 
-          // An operator cancels prepared food; the Customer's refund fails
-          // and stays owed.
-          const order = await placePaidOrder(pizzeriaId)
-          expect((await accept(staff, order.id)).status).toBe(200)
-          expect((await startPreparation(staff, order.id)).status).toBe(200)
-          const declined = jest
-            .spyOn(SystemProviderService.prototype, "refundPayment")
-            .mockRejectedValue(new Error("mock provider declined"))
-          try {
-            const cancelled = await post(
-              `/admin/orders/${order.id}/operator-cancel`,
-              harness.seeded().admin,
-              { reason: "Restaurant lost power" },
-            )
-            expect(cancelled.status).toBe(200)
-          } finally {
-            declined.mockRestore()
-          }
-          const [owed] = await harness
-            .operations()
-            .listRefundObligations({ order_id: order.id })
-          expect(owed.status).toBe("failed")
-          expect(Number(owed.amount)).toBeGreaterThan(76)
-          const credits = await finance().listFinanceJournalEntries({
-            kind: "prepared_food_compensation",
-            original_month: month,
-          })
-          expect(
-            credits.map(({ food_credit, funded_by }) => ({
-              food_credit,
-              funded_by,
-            })),
-          ).toEqual([{ food_credit: 76, funded_by: "mtogo" }])
+        // An operator cancels prepared food; the Customer's refund fails
+        // and stays owed.
+        const order = await placePaidOrder(pizzeriaId)
+        expect((await accept(staff, order.id)).status).toBe(200)
+        expect((await startPreparation(staff, order.id)).status).toBe(200)
+        const declined = jest
+          .spyOn(SystemProviderService.prototype, "refundPayment")
+          .mockRejectedValue(new Error("mock provider declined"))
+        try {
+          const cancelled = await post(
+            `/admin/orders/${order.id}/operator-cancel`,
+            harness.seeded().admin,
+            { reason: "Restaurant lost power" },
+          )
+          expect(cancelled.status).toBe(200)
+        } finally {
+          declined.mockRestore()
+        }
+        const [owed] = await harness
+          .operations()
+          .listRefundObligations({ order_id: order.id })
+        expect(owed.status).toBe("failed")
+        expect(Number(owed.amount)).toBeGreaterThan(76)
+        const credits = await finance().listFinanceJournalEntries({
+          kind: "prepared_food_compensation",
+          original_month: month,
+        })
+        expect(
+          credits.map(({ food_credit, funded_by }) => ({
+            food_credit,
+            funded_by,
+          })),
+        ).toEqual([{ food_credit: 76, funded_by: "mtogo" }])
 
-          // Balance 1,000 - 76 = 924, pool 184.80: the owed refund never counts.
-          expect((await request(agent.headers)).data.estimate).toEqual({
-            amount: "184.8",
-            delivery_count: 1,
-          })
+        // Balance 1,000 - 76 = 924, pool 184.80: the owed refund never counts.
+        expect((await request(agent.headers)).data.estimate).toEqual({
+          amount: "184.8",
+          delivery_count: 1,
         })
       })
 
       it("shares a DKK 100.00 pool between three equal agents as DKK 33.33 each", async () => {
         const month = copenhagenMonthOf(new Date())
         const trio = [await agentFor(), await agentFor(), await agentFor()]
-        await withBonusFlag(async () => {
-          for (const responsible of trio) await handOver(responsible)
-          // Three handovers booked DKK 13.68; commission DKK 500.00, pool 100.
-          await recordFact(month, {
-            kind: "delivered_order",
-            commission: "486.32",
-          })
-          // MTOGO retains the 0.01 that rounding down leaves.
-          for (const { headers } of trio)
-            expect((await request(headers)).data.estimate).toEqual({
-              amount: "33.33",
-              delivery_count: 1,
-            })
+        for (const responsible of trio) await handOver(responsible)
+        // Three handovers booked DKK 13.68; commission DKK 500.00, pool 100.
+        await recordFact(month, {
+          kind: "delivered_order",
+          commission: "486.32",
         })
+        // MTOGO retains the 0.01 that rounding down leaves.
+        for (const { headers } of trio)
+          expect((await request(headers)).data.estimate).toEqual({
+            amount: "33.33",
+            delivery_count: 1,
+          })
       })
 
       it("counts last month's Carried loss and late facts only once last month is finalized", async () => {
         const month = copenhagenMonthOf(new Date())
         const lastMonth = previousMonth(month)
         const agent = await agentFor()
-        await withBonusFlag(async () => {
-          await handOver(agent)
-          // The handover's DKK 4.56 brings commission to DKK 1,000.00.
-          await recordFact(month, {
-            kind: "delivered_order",
-            commission: "995.44",
-          })
-          // Last month's compensation, recorded after its cut-off below.
-          await recordFact(lastMonth, {
-            kind: "prepared_food_compensation",
-            food_credit: "100",
-            funded_by: "mtogo",
-          })
-          // Until its 8th, last month's facts and loss stay there: pool 200.
-          expect((await request(agent.headers)).data.estimate).toEqual({
-            amount: "200",
-            delivery_count: 1,
-          })
+        await handOver(agent)
+        // The handover's DKK 4.56 brings commission to DKK 1,000.00.
+        await recordFact(month, {
+          kind: "delivered_order",
+          commission: "995.44",
+        })
+        // Last month's compensation, recorded after its cut-off below.
+        await recordFact(lastMonth, {
+          kind: "prepared_food_compensation",
+          food_credit: "100",
+          funded_by: "mtogo",
+        })
+        // Until its 8th, last month's facts and loss stay there: pool 200.
+        expect((await request(agent.headers)).data.estimate).toEqual({
+          amount: "200",
+          delivery_count: 1,
+        })
 
-          await getContainer()
-            .resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
-            .finalizeMonth({
-              month: lastMonth,
-              cut_off_at: copenhagenMonthPeriod(month).starts_at,
-              commission: "100",
-              reversals: "0",
-              compensation: "500",
-              carried_loss_in: "0",
-              balance: "-400",
-              pool: null,
-              all_points: "0",
-              dkk_per_point: null,
-              total_awarded: "0",
-              retained_remainder: "0",
-              carried_loss_out: "400",
-              evidence_warning: null,
-              awards: [],
-            })
-          // Balance 1,000 - 100 late compensation - 400 Carried loss = 500,
-          // pool 100.
-          expect((await request(agent.headers)).data.estimate).toEqual({
-            amount: "100",
-            delivery_count: 1,
+        await getContainer()
+          .resolve<AgentBonusModuleService>(AGENT_BONUS_MODULE)
+          .finalizeMonth({
+            month: lastMonth,
+            cut_off_at: copenhagenMonthPeriod(month).starts_at,
+            commission: "100",
+            reversals: "0",
+            compensation: "500",
+            carried_loss_in: "0",
+            balance: "-400",
+            pool: null,
+            all_points: "0",
+            dkk_per_point: null,
+            total_awarded: "0",
+            retained_remainder: "0",
+            carried_loss_out: "400",
+            evidence_warning: null,
+            awards: [],
           })
+        // Balance 1,000 - 100 late compensation - 400 Carried loss = 500,
+        // pool 100.
+        expect((await request(agent.headers)).data.estimate).toEqual({
+          amount: "100",
+          delivery_count: 1,
         })
       })
     })

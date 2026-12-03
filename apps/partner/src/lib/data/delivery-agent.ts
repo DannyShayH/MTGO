@@ -1007,8 +1007,7 @@ export type AgentBonus = AgentBonusProvisionalMonth & {
 
 /**
  * The current provisional month's Bonus points, the earlier months not yet
- * finalized, the finalized months and this year's final awards, or null when
- * the backend flag is off.
+ * finalized, the finalized months and this year's final awards.
  */
 export async function getAgentBonus() {
   const bearer = (await cookies()).get(PARTNER_TOKEN_COOKIE)?.value
@@ -1026,7 +1025,6 @@ export async function getAgentBonus() {
       },
     )
   } catch (error) {
-    if (error instanceof FetchError && error.status === 404) return null
     if (error instanceof FetchError && error.status === 403)
       redirect(AGENT_ACCESS_ENDED_PATH)
     if (error instanceof FetchError && error.status === 401)

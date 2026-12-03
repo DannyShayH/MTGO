@@ -277,8 +277,7 @@ History (2 reads) and Bonus (2 reads) were already single renders.
 `/delivery` and `/delivery/history` start with `DeliveryHeader`
 (`src/modules/delivery/delivery-header.tsx`): the MTOGO Partner logo and a
 burger button that opens a menu with **Your current delivery**, **Available
-deliveries**, **Completed deliveries**, **Bonus points** (when the feature is
-on) and **Sign out**. It is a disclosure
+deliveries**, **Completed deliveries**, **Bonus points** and **Sign out**. It is a disclosure
 with `aria-expanded`, closes on Escape or after choosing an item, and uses
 44 px touch targets.
 
@@ -1073,7 +1072,7 @@ its existing storefront skeleton style. Both stop pulsing with reduced motion.
 
 ### Bonus points (#236)
 
-When `MTOGO_FF_AGENT_BONUS=true`, authorized Delivery agents can open Bonus
+Authorized Delivery agents can open Bonus
 points from the header menu and the history page; the workspace itself keeps
 to the active work (#270). The current Copenhagen month
 shows delivered Orders only, with their recorded handover and pickup, the

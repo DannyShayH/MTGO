@@ -733,25 +733,29 @@ Back returns to the earlier month.
   `status`, `q`, `earned` and `min_deliveries`, which stay for other
   callers. A footnote explains the rounding down and the retained
   remainder.
-- **Loading**: `components/agent-bonuses-skeleton.tsx` gives the page's
-  shape while it loads and a skeleton for the month while another month
-  loads; paging, sorting or searching a table needs no read.
+- **Loading**: `TrendSkeleton` (shared with Earnings) and
+  `components/agent-bonuses-skeleton.tsx` give the trend, the months table
+  and the month their shapes while they load, and a skeleton for the month
+  while another month loads; paging, sorting or searching a table needs no
+  read.
 - **No cell tooltips**: the agents table's columns set `truncateTooltip:
 false`, as on Feedback (#290). Names wrap and the figures are short, so
   DataTable's per-cell truncation tooltip only cost render time.
 
-The `sync-agent-bonus-navigation` job keeps `core:nav:/agent-bonuses` hidden in
-the shared default sidebar while `agent_bonus` is off, the using the shared sidebar workflow. The direct URL then says agent
-bonuses are not released, and both API routes answer `404`.
+The `sync-agent-bonus-navigation` job keeps `core:nav:/agent-bonuses` visible
+in Medusa's shared default `sidebar` layout, like `sync-statement-navigation`
+for Earnings. It writes only on a change and preserves other sidebar
+preferences. The Feature flag that hid the page was removed after
+Feature #53 was accepted (#283).
 `integration-tests/http/admin-agent-bonuses.spec.ts` proves the evidence
 matches the stored finalization, the provisional month matches the agent's
-estimate, operator-only access, that no write route exists, the `404` and the
-sidebar job.
+estimate, operator-only access, that no write route exists and the sidebar
+job.
 
 Inspection evidence (30 November 2026): checked in the running Admin
 (`medusa develop` on the dev database, migrated, after finalizing October
 once with the finalization workflow) in headless Chromium at 1280px, 400px
-and 320px. With the flag on, the sidebar showed Agent bonuses with its icon.
+and 320px. The sidebar showed Agent bonuses with its icon.
 November 2026 was provisional (commission DKK 1,092.60, compensation
 DKK 1,064.00, balance DKK 28.60, pool DKK 5.72, DKK 5.70 awarded) and October
 2026 finalized late on 30 November (commission DKK 1,290.48, pool
@@ -762,9 +766,7 @@ response with a 96-character agent name, a seven-digit estimate and two
 evidence problems: the warning listed both, the name wrapped and nothing
 overflowed. The page itself never scrolled sideways at 400px or 320px. The
 "Finalized late" badge first wrapped inside its row and now stays on one
-line. With the flag off, the sidebar hid the entry, the URL said agent
-bonuses are not released and `GET /admin/agent-bonuses` answered `404`. No
-runtime errors came from the page.
+line. No runtime errors came from the page.
 
 ## Feedback tables (#290)
 

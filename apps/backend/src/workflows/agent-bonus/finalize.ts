@@ -219,8 +219,7 @@ const finalizeAgentBonusesStep = createStep(
  * Finalizes every Copenhagen month whose 8th has passed at 00:00, oldest
  * first from the first bonus month, so a missed day or a fresh environment
  * catches up on the next run (spec #53 §4). The current time is input, so
- * tests and the daily job decide when "now" is; it is also the cut-off. It
- * runs whether or not the `agent_bonus` flag is on.
+ * tests and the daily job decide when "now" is; it is also the cut-off.
  */
 export const finalizeAgentBonusesWorkflow = createWorkflow(
   "finalize-agent-bonuses",

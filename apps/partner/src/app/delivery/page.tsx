@@ -59,8 +59,6 @@ export default async function DeliveryPage({
   const agent = await requireDeliveryAgent()
   const { locale } = await getMessages()
   const copy = DELIVERY_AGENT_TEXT[locale]
-  // From the session, so the hidden Bonus route is not asked on every render (#252).
-  const hasBonus = agent.features?.agent_bonus === true
   const selected = await getDeliveryFilter(agent.agent.id, agent.postal_codes)
   const params = await searchParams
   const rawPage = Number(params.page ?? "1")
@@ -133,7 +131,6 @@ export default async function DeliveryPage({
         agentName={agent.agent.name}
         copy={copy}
         signOut={signOutDeliveryAgent}
-        hasBonus={hasBonus}
       />
       <h1 className="text-mtogo-text-primary -mt-4 break-words text-2xl font-semibold leading-tight tracking-tight">
         {agent.agent.name}

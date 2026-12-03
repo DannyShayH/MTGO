@@ -13,7 +13,7 @@ MTOGO must keep the scheme financially sustainable. Bonuses must never spend ref
 
 Calculate Bonus points for every delivered Order from its food value excluding VAT, with the agreed pickup-hour and agent-rating multipliers, credited to the delivering agent in the Copenhagen month of handover. Fund a monthly Bonus pool of 20% of the positive balance of commission minus reversals, MTOGO-funded food compensation and any Carried loss, read from Feature #52's finance journal. Share it proportionally, round each award down to DKK 0.01 and let MTOGO retain the remainder.
 
-A daily job finalizes each month once, from the 8th of the following month, oldest first, with a recorded cut-off. Delivery agents get a Danish and English Bonus page in the partner app showing each delivery's points, multipliers and approximate amount, a provisional current month, finalized months and their final awards this year. Operators get a read-only Admin page with each month's funding evidence, awards and status. Everything sits behind the default-off `agent_bonus` flag. The agreed [discovery](/MTGO/product/agent-bonuses/) contains Q1–Q29, examples and the worked fairness example.
+A daily job finalizes each month once, from the 8th of the following month, oldest first, with a recorded cut-off. Delivery agents get a Danish and English Bonus page in the partner app showing each delivery's points, multipliers and approximate amount, a provisional current month, finalized months and their final awards this year. Operators get a read-only Admin page with each month's funding evidence, awards and status. Everything sat behind a default-off Feature flag until #283 removed it after this Feature was accepted. The agreed [discovery](/MTGO/product/agent-bonuses/) contains Q1–Q29, examples and the worked fairness example.
 
 ## User Stories
 
@@ -56,7 +56,7 @@ A daily job finalizes each month once, from the 8th of the following month, olde
 37. As MTOGO, I want the rounding remainder retained, so that rounding never pays more than the pool.
 38. As MTOGO, I want each month finalized exactly once, even with repeated, concurrent or late runs, so that awards are never duplicated.
 39. As MTOGO, I want months finalized oldest first, so that each month's carried loss is known when the next month finalizes.
-40. As MTOGO, I want the finalization job and stored awards to keep running while the flag is off, so that release timing does not change earned facts.
+40. As MTOGO, I want the finalization job and stored awards to keep running while the flag was off, so that release timing does not change earned facts.
 41. As a maintainer, I want the calculation verified against every agreed example, including daylight-saving nights, so that the money rules are proven.
 42. As a maintainer, I want demonstration data with a carried-loss month, a finalized month and a provisional month, so that both journeys can be shown on any date.
 43. As a maintainer, I want the Bonus page and Admin page measured on the 500-Order baseline under twenty simultaneous journeys, so that performance has evidence.
@@ -107,7 +107,7 @@ A daily job finalizes each month once, from the 8th of the following month, olde
 
 ### 7. Feature flag and demonstration
 
-- Add one backend flag, `agent_bonus`, environment key `MTOGO_FF_AGENT_BONUS`, default off, following the existing `feedback` flag. It returns 404 from both reads; the partner and Admin pages follow the backend. The finalization job runs regardless of the flag.
+- Added one default-off backend flag, following the existing `feedback` flag. It returned 404 from both reads; the partner and Admin pages followed the backend. The finalization job ran regardless of the flag. #283 removed the flag after #53 was accepted (ADR-0022), so both reads and pages are always available.
 - A demonstration seed builds on #220's rated Orders and #52's finance facts. It covers two past months and the current month: early, late and normal pickups; 4–5 and lower agent ratings; missing Feedback; and one month whose compensation produces a carried loss. Its Customers, Restaurants and Orders follow #52's realism rules.
 
 ### 8. Dependencies
@@ -120,8 +120,8 @@ A daily job finalizes each month once, from the 8th of the following month, olde
 - Good tests check external behaviour: points, amounts, statuses and what each role can read. They do not check internal step order or query shapes. Every acceptance example on the discovery page is traced to at least one test.
 - **Calculation unit specs** cover pickup windows at each boundary second and on both daylight-saving nights, exact points, both multipliers, funding balance, carried loss, the 20% pool, shares, rounding down, the remainder, DKK per point, zero funding and zero points. Prior art: the delivery arrival rules and unassigned-cancellation rules unit specs.
 - **A bonus module integration spec** using the module test runner proves the storage guarantees: one month record, one award per agent per month, DKK 0.00 rows accepted, and no update or delete path for finalized rows. This is the first module integration spec in the repository, so keep it narrow.
-- **Finalization workflow HTTP integration specs** run the workflow with an explicit current time, as the delivery attention spec does. They cover finalization from the 8th, nothing before it, catch-up oldest first, the cut-off, late facts moving to the next month not yet finalized, carried loss across months, repeated and concurrent runs, restart and the flag-off case.
-- **HTTP read specs** cover the agent's own figures only, refusal for other agents and signed-out or revoked agents, the 404 when the flag is off, provisional versus final labels, per-delivery amounts, the year total, no hidden Feedback details and the operator's read-only evidence. Prior art: the Customer Feedback and operator refunds HTTP specs.
+- **Finalization workflow HTTP integration specs** run the workflow with an explicit current time, as the delivery attention spec does. They cover finalization from the 8th, nothing before it, catch-up oldest first, the cut-off, late facts moving to the next month not yet finalized, carried loss across months, repeated and concurrent runs, restart and, until #283 removed the flag, the flag-off case.
+- **HTTP read specs** cover the agent's own figures only, refusal for other agents and signed-out or revoked agents, the 404 while the flag was off (until #283), provisional versus final labels, per-delivery amounts, the year total, no hidden Feedback details and the operator's read-only evidence. Prior art: the Customer Feedback and operator refunds HTTP specs.
 - Until #227 and #229 are delivered, tests create finance facts through the finance module's own recording API, never by faking its tables.
 - Performance: measure the agent and Admin reads on the 100-Customer, 500-Order baseline under twenty simultaneous journeys, 95% within two seconds, and show one month's finalization completing in one job run. Report workload and timings.
 - Manually check the partner page in Danish and English, narrow and wide widths, keyboard focus and long values, and the Admin page in English. Use the existing browser verification flow; add no Playwright specs. Money changes need a second reviewer.

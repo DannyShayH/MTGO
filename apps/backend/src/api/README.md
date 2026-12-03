@@ -2192,7 +2192,8 @@ Copenhagen month and how each Delivery agent's award was reached (#241, spec
 [Sustainable agent bonuses](/MTGO/product/agent-bonuses-spec/) §6). Read-only:
 there is no route that triggers, re-runs or edits a finalization, and no
 salary, payroll, payout or profitability figure. Amounts are exact decimal
-strings in DKK; points are exact and never rounded.
+strings in DKK; points are exact and never rounded. Agent bonuses have no
+Feature flag since #53 was accepted (#283, ADR-0022).
 
 Each month is `{ month, status, cut_off_at, finalized_at, calculated_at,
 commission, reversals, compensation, carried_loss_in, balance, pool,
@@ -2264,12 +2265,11 @@ curl "http://localhost:9000/admin/agent-bonuses/2026-10" \
 }
 ```
 
-| Status | When                                                                                                                                                              |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `{month}` is not a real `YYYY-MM` month (`agent_bonus_month_invalid`), or `limit`/`offset` is outside 1–24 / 0+, or the query has another parameter               |
-| `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                                                                                               |
-| `404`  | `code: "agent_bonus_month_not_found"`: a month neither finalized nor provisional (before the first bonus month, or in the future)                                 |
-| `404`  | The `agent_bonus` flag is off. A signed-in operator gets `404` as for a path that never existed (ADR-0022); a signed-out caller gets `401` as on every Admin path |
+| Status | When                                                                                                                                                |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `{month}` is not a real `YYYY-MM` month (`agent_bonus_month_invalid`), or `limit`/`offset` is outside 1–24 / 0+, or the query has another parameter |
+| `401`  | Signed out, or a Customer, Restaurant staff or Delivery agent token                                                                                 |
+| `404`  | `code: "agent_bonus_month_not_found"`: a month neither finalized nor provisional (before the first bonus month, or in the future)                   |
 
 ## Partner app: Restaurant staff
 

@@ -28,7 +28,6 @@ import { useMemo, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router-dom"
 import { CountBarChart } from "../../components/count-bar-chart"
 import {
-  AgentBonusesSkeleton,
   AgentsSkeleton,
   BonusMonthSkeleton,
   MonthsTableSkeleton,
@@ -61,7 +60,6 @@ import {
   type AgentBonusMonths,
 } from "../../lib/agent-bonus-api"
 import { viewAgents, viewMonths } from "../../lib/agent-bonus-table"
-import { useFeatureFlag } from "../../lib/use-feature-flag"
 import { useTableState, type TableState } from "../../lib/use-table-state"
 
 function Retry({
@@ -929,13 +927,11 @@ const ALL_MONTHS_QUERY = {
  * The Bonus pool per Copenhagen month and how each award was reached
  * (#241), for operators: a trend, the months and one month at a time with
  * its agents (#289). Read-only: no figure here can be changed, and it shows
- * no salary, payroll, payout or profitability figure. Shown only while the
- * backend releases agent bonuses.
+ * no salary, payroll, payout or profitability figure.
  */
 const AgentBonusesPage = () => {
   const [params, setParams] = useSearchParams()
   const requested = params.get("month")
-  const flags = useFeatureFlag("agent_bonus")
   const monthsTable = useTableState(DEFAULT_MONTH_SORTING, MONTHS_PAGE_SIZE)
   // The latest twelve months, newest first: the trend, and the default month.
   const trend = useQuery({
@@ -944,7 +940,6 @@ const AgentBonusesPage = () => {
       sdk.client.fetch<AgentBonusMonths>("/admin/agent-bonuses", {
         query: ALL_MONTHS_QUERY,
       }),
-    enabled: flags.isReleased,
   })
   const newest = trend.data?.months[0]?.month ?? null
   const selected = isStatementMonth(requested) ? requested : newest
@@ -962,21 +957,6 @@ const AgentBonusesPage = () => {
       }))
   }
 
-  if (flags.isLoading) return <AgentBonusesSkeleton />
-  if (flags.error)
-    return (
-      <Retry
-        message="Could not load Feature flags."
-        onRetry={() => void flags.refetch()}
-      />
-    )
-  if (!flags.isReleased)
-    return (
-      <Container>
-        <Heading>Agent bonuses</Heading>
-        <Text>Agent bonuses are not released yet.</Text>
-      </Container>
-    )
   return (
     <div className="flex flex-col gap-y-3">
       <Container className="divide-y p-0">

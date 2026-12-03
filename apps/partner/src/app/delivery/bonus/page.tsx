@@ -1,6 +1,6 @@
 import { Suspense } from "react"
 import Link from "next/link"
-import { notFound, unstable_rethrow } from "next/navigation"
+import { unstable_rethrow } from "next/navigation"
 import { ArrowLeftMini } from "@medusajs/icons"
 import { DELIVERY_AGENT_TEXT, type Locale } from "@dtc/i18n"
 import { getMessages } from "@lib/i18n"
@@ -39,7 +39,6 @@ export default async function BonusPage() {
         agentName={agent.agent.name}
         copy={copy}
         signOut={signOutDeliveryAgent}
-        hasBonus
       />
       <Link
         prefetch={false}
@@ -71,7 +70,6 @@ async function BonusMonth({
     unstable_rethrow(error)
     return undefined
   })
-  if (bonus === null) notFound()
   if (bonus === undefined)
     return (
       <p
