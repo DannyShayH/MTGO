@@ -14,6 +14,7 @@ import {
   AcceptanceDeadline,
   DELIVERY_OUTCOME_COLORS,
   OrderStatusBadge,
+  RequestedDelivery,
 } from "./order-status"
 import { pickPurchasedName } from "./purchased-food"
 import { REFUND_COLORS } from "./cancellation-outcome"
@@ -130,6 +131,11 @@ export function OrderCard({
               </Text>
             )}
           </div>
+          <RequestedDelivery
+            order={order}
+            locale={locale}
+            serverTime={serverTime}
+          />
           {view === "awaiting" ? (
             <>
               {placed}

@@ -432,7 +432,15 @@ Awaiting row leads with the deadline line in larger type, since every Order in
 that view awaits acceptance, then the placement time and each purchased dish
 with its quantity on its own line. In progress rows show the state badge (**Collected by the agent** once the
 agent picked the food up, #254) and the dishes on one wrapping line next to
-the placement time. An Order leaves
+the placement time. In progress lists as soon as possible Orders first, oldest
+placement first, then Scheduled Orders by Requested delivery time (#302). A Scheduled
+Order's row, and its detail page below the header, carry a clock icon and
+"Ønsket levering: i dag kl. 18:30" / "Requested delivery: today 18:30"
+(`formatRequestedDeliveryLine` in `@dtc/i18n`, relative to the backend's
+day), in every view and before acceptance. It is never worded as an arrival
+or preparation time, and nothing waits for it; as soon as possible Orders show
+no line. An accepted Order stays In progress when staff close the Restaurant.
+An Order leaves
 In progress once its delivery ends (#204), on the next live update. History
 holds cancelled Orders and Orders whose delivery ended. Its rows show the date
 and time of placement (or of cancellation for an Order placed before

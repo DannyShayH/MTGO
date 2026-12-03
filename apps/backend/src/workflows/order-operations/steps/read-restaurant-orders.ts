@@ -39,6 +39,7 @@ type OperationRow = {
   state: OrderOperationState
   placed_at: Date | string | null
   acceptance_deadline: Date | string | null
+  requested_delivery_at: Date | string | null
   purchased_items?: unknown
   accepted_at: Date | string | null
   preparation_started_at: Date | string | null
@@ -76,6 +77,11 @@ export type RestaurantOrder = {
   placed_at: string | null
   acceptance_deadline: string | null
   acceptance_window: AcceptanceWindow
+  /**
+   * When the Customer wants a Scheduled Order delivered; null for as soon as
+   * possible (#302). Fixed at placement, and never a preparation deadline.
+   */
+  requested_delivery_at: string | null
   accepted_at: string | null
   /** The kitchen milestones (#146); actors stay in the record. */
   preparation_started_at: string | null
@@ -127,6 +133,7 @@ const OPERATION_FIELDS = [
   "state",
   "placed_at",
   "acceptance_deadline",
+  "requested_delivery_at",
   "purchased_items",
   "accepted_at",
   "preparation_started_at",
@@ -176,6 +183,7 @@ function toRestaurantOrder(
       operation.state === "awaiting_acceptance"
         ? acceptanceWindow(operation.acceptance_deadline, now)
         : "unavailable",
+    requested_delivery_at: iso(operation.requested_delivery_at),
     accepted_at: iso(operation.accepted_at),
     preparation_started_at: iso(operation.preparation_started_at),
     ready_at: iso(operation.ready_at),

@@ -2834,11 +2834,11 @@ member's own Restaurant's Orders, so another Restaurant's Order with that
 number is never found. Legacy Orders without a recorded placement never match a
 placement window. Anything else is refused with `400`.
 
-| View       | Orders                                                                | Order                                                                      |
-| ---------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `awaiting` | `awaiting_acceptance`                                                 | Earliest `acceptance_deadline` first, then `id`; no deadline (legacy) last |
-| `active`   | `accepted`, `preparing` or `ready`, and the delivery has not ended    | Oldest `placed_at` first, then `id`                                        |
-| `history`  | `cancelled`, or the delivery ended (delivered or not delivered, #204) | Newest `placed_at` first, then `id`                                        |
+| View       | Orders                                                                | Order                                                                                                                         |
+| ---------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `awaiting` | `awaiting_acceptance`                                                 | Earliest `acceptance_deadline` first, then `id`; no deadline (legacy) last                                                    |
+| `active`   | `accepted`, `preparing` or `ready`, and the delivery has not ended    | As soon as possible Orders by oldest `placed_at`, then Scheduled Orders by earliest `requested_delivery_at` (#302), then `id` |
+| `history`  | `cancelled`, or the delivery ended (delivered or not delivered, #204) | Newest `placed_at` first, then `id`                                                                                           |
 
 ```bash
 curl "http://localhost:9000/partner/orders?view=awaiting&limit=20" \
@@ -2857,6 +2857,7 @@ curl "http://localhost:9000/partner/orders?view=awaiting&limit=20" \
       "placed_at": "2026-11-18T12:00:00.000Z",
       "acceptance_deadline": "2026-11-18T12:05:00.000Z",
       "acceptance_window": "open",
+      "requested_delivery_at": null,
       "accepted_at": null,
       "preparation_started_at": null,
       "ready_at": null,
@@ -2921,7 +2922,11 @@ curl "http://localhost:9000/partner/orders?view=awaiting&limit=20" \
 the deadline, `elapsed` at or after it, and `unavailable` when the Order has no
 recorded placement time (placed before #140) or is no longer awaiting
 acceptance. It is a display fact only: reading never accepts, cancels or
-expires an Order. `accepted_at`, `preparation_started_at` and `ready_at` are the
+expires an Order. `requested_delivery_at` is when the Customer wants a
+Scheduled Order delivered, fixed at placement, and `null` for an as soon as
+possible Order (#302). It is for staff to plan by, not a preparation deadline:
+every Order, scheduled or not, must still be accepted within five minutes,
+and no action waits for it. `accepted_at`, `preparation_started_at` and `ready_at` are the
 recorded milestone times, `null` until recorded; the actors stay in the record.
 `available_actions` lists what staff may do at `server_time`: `["accept",
 "reject"]` while awaiting and the window is open, `["start_preparation"]` once

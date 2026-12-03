@@ -56,6 +56,7 @@ export type QueueOrder = {
   state: string
   placed_at: string | null
   acceptance_deadline: string | null
+  requested_delivery_at: string | null
   acceptance_window: string
   items: { name: string; quantity: number; unit_price: number }[]
 }

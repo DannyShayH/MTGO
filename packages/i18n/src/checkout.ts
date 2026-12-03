@@ -178,3 +178,14 @@ export function formatRequestedDelivery(
   ).format(date)
   return `${formattedDate} ${locale === "da" ? "kl." : "at"} ${time}`
 }
+
+/**
+ * The line shown for a Scheduled Order, "Requested delivery: today 18:30":
+ * what the Customer asked for, never an arrival or preparation time.
+ */
+export const formatRequestedDeliveryLine = (
+  instant: string,
+  locale: Locale,
+  now: Date = new Date(),
+) =>
+  `${SCHEDULED_DELIVERY_TEXT[locale].label}: ${formatRequestedDelivery(instant, locale, now)}`

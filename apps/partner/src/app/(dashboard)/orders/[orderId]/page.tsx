@@ -14,6 +14,7 @@ import { retrieveOrder } from "@lib/data/orders"
 import {
   AcceptanceDeadline,
   OrderStatusBadge,
+  RequestedDelivery,
 } from "@modules/orders/components/order-status"
 import {
   PurchasedFood,
@@ -105,6 +106,11 @@ export default async function OrderPage({
         </Heading>
         <OrderStatusBadge order={order} locale={locale} />
       </header>
+      <RequestedDelivery
+        order={order}
+        locale={locale}
+        serverTime={result.server_time}
+      />
       <LiveOrders
         locale={locale}
         loaded={formatText(text.checked_at, {

@@ -66,8 +66,13 @@ describe("Restaurant Orders queue views", () => {
         state: ["accepted", "preparing", "ready"],
         delivery_outcome: null,
       },
-      order: { placed_at: "ASC", id: "ASC" },
-      reason: "EP: kitchen work whose delivery has not ended, oldest first",
+      order: {
+        requested_delivery_at: "ASC NULLS FIRST",
+        placed_at: "ASC",
+        id: "ASC",
+      },
+      reason:
+        "EP: kitchen work whose delivery has not ended: as soon as possible Orders oldest first, then Scheduled Orders by Requested delivery time (#302)",
     },
     {
       view: "history" as const,

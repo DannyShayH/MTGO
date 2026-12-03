@@ -138,3 +138,7 @@ time with “today” on the same local date and the actual date thereafter.
 Reviewed checkout version 2 carries the optional
 requested delivery instant; version 1 remains valid for as-soon-as-possible
 Orders.
+`formatRequestedDeliveryLine(instant, locale, now)` gives the partner app's
+line for a Scheduled Order (#302): "Ønsket levering: i dag kl. 18:30" /
+"Requested delivery: today 18:30". It is the Customer's Requested delivery
+time, never worded as an arrival or preparation time.

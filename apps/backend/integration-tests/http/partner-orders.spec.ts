@@ -176,6 +176,121 @@ medusaIntegrationTestRunner({
         expect((await detail(headers, order.id)).status).toBe(200)
       })
 
+      describe("Scheduled Orders (#302)", () => {
+        /**
+         * A Scheduled Order: the Requested delivery time is fixed at paid placement
+         * and never changes, so recording it on the placed Order is the same
+         * as placing it with that time.
+         */
+        const placeScheduled = async (hoursAhead: number) => {
+          const order = await placePaidOrder(pizzeriaId)
+          // Relative to now: a Requested delivery time must lie ahead of the
+          // Order's placement, which the helpers stamp with the real clock.
+          const requested = new Date(Date.now() + hoursAhead * 3_600_000)
+          requested.setSeconds(0, 0)
+          const record = await recordOf(order.id)
+          await operations().updateOrderOperations({
+            id: record.id,
+            requested_delivery_at: requested,
+          })
+          return { ...order, requested_delivery_at: requested.toISOString() }
+        }
+
+        it("shows a Scheduled Order's Requested delivery time in the queue and details before acceptance, and none for an as soon as possible Order", async () => {
+          const scheduled = await placeScheduled(3)
+          const asSoonAsPossible = await placePaidOrder(pizzeriaId)
+          const { headers } = await signInAsStaffOf(
+            pizzeriaId,
+            "mette@pizzeria.example",
+          )
+
+          const awaiting = await queue(headers)
+          expect(awaiting.data.orders).toEqual([
+            expect.objectContaining({
+              id: scheduled.id,
+              state: "awaiting_acceptance",
+              requested_delivery_at: scheduled.requested_delivery_at,
+            }),
+            expect.objectContaining({
+              id: asSoonAsPossible.id,
+              requested_delivery_at: null,
+            }),
+          ])
+          expect(
+            (await detail(headers, scheduled.id)).data.order,
+          ).toMatchObject({
+            requested_delivery_at: scheduled.requested_delivery_at,
+            available_actions: ["accept", "reject"],
+          })
+          expect(
+            (await detail(headers, asSoonAsPossible.id)).data.order
+              .requested_delivery_at,
+          ).toBeNull()
+        })
+
+        it("orders In progress as soon as possible Orders first by placement, then Scheduled Orders by Requested delivery time, while Awaiting keeps the deadline order", async () => {
+          const later = await placeScheduled(3)
+          const firstAsSoonAsPossible = await placePaidOrder(pizzeriaId)
+          const sooner = await placeScheduled(2)
+          const secondAsSoonAsPossible = await placePaidOrder(pizzeriaId)
+          const { headers } = await signInAsStaffOf(
+            pizzeriaId,
+            "mette@pizzeria.example",
+          )
+          const placed = [
+            later,
+            firstAsSoonAsPossible,
+            sooner,
+            secondAsSoonAsPossible,
+          ].map(({ id }) => id)
+          const ids = async (query: string) =>
+            (await queue(headers, query)).data.orders.map(
+              ({ id }: QueueOrder) => id,
+            )
+
+          // Every Order is answered within five minutes of placement,
+          // whatever time it was requested for.
+          expect(await ids("")).toEqual(placed)
+          for (const id of placed)
+            expect((await accept(headers, id)).status).toBe(200)
+
+          expect(await ids("?view=active")).toEqual([
+            firstAsSoonAsPossible.id,
+            secondAsSoonAsPossible.id,
+            sooner.id,
+            later.id,
+          ])
+        })
+
+        it("keeps an accepted Scheduled Order in the In progress view after staff close the Restaurant by hand", async () => {
+          const scheduled = await placeScheduled(2)
+          const { headers } = await signInAsStaffOf(
+            pizzeriaId,
+            "mette@pizzeria.example",
+          )
+          expect((await accept(headers, scheduled.id)).status).toBe(200)
+
+          const closed = await api.post(
+            `/partner/restaurants/${pizzeriaId}/close`,
+            {},
+            { headers, validateStatus: () => true },
+          )
+          expect(closed.status).toBe(200)
+          const [restaurant] = await restaurants().listRestaurants({
+            id: pizzeriaId,
+          })
+          expect(restaurant.is_open).toBe(false)
+
+          expect((await queue(headers, "?view=active")).data.orders).toEqual([
+            expect.objectContaining({
+              id: scheduled.id,
+              state: "accepted",
+              requested_delivery_at: scheduled.requested_delivery_at,
+            }),
+          ])
+        })
+      })
+
       it("shows a legacy Order with unavailable timing instead of an invented deadline", async () => {
         const recent = await placePaidOrder(pizzeriaId)
         const legacy = await placePaidOrder(pizzeriaId)

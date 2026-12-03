@@ -116,6 +116,8 @@ export type RestaurantOrder = {
   placed_at: string | null
   acceptance_deadline: string | null
   acceptance_window: AcceptanceWindow
+  /** When the Customer wants a Scheduled Order delivered; null for as soon as possible. */
+  requested_delivery_at: string | null
   accepted_at: string | null
   preparation_started_at: string | null
   ready_at: string | null

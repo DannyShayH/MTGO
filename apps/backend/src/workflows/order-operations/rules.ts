@@ -277,7 +277,7 @@ export const deliveryOutcomeOf = (
 export const QUEUE_VIEWS = ["awaiting", "active", "history"] as const
 export type QueueView = (typeof QUEUE_VIEWS)[number]
 
-type Direction = "ASC" | "DESC"
+type Direction = "ASC" | "DESC" | "ASC NULLS FIRST"
 
 const VIEWS = {
   // Legacy Orders without a deadline sort last (PostgreSQL puts NULL last in ASC).
@@ -286,13 +286,19 @@ const VIEWS = {
     order: { acceptance_deadline: "ASC", id: "ASC" },
   },
   // Kitchen work leaves when its delivery ends (#204), even though the
-  // kitchen's own state stays `ready`.
+  // kitchen's own state stays `ready`. As soon as possible Orders come
+  // first, oldest first, then Scheduled Orders by Requested delivery time
+  // (#302).
   active: {
     where: {
       state: ["accepted", "preparing", "ready"],
       delivery_outcome: null,
     },
-    order: { placed_at: "ASC", id: "ASC" },
+    order: {
+      requested_delivery_at: "ASC NULLS FIRST",
+      placed_at: "ASC",
+      id: "ASC",
+    },
   },
   history: {
     where: {

@@ -117,7 +117,7 @@ One new pure module, next to the opening-hours schedule rule and reusing it and 
 ### 6. Reads and apps
 
 - The store Order read and progress add `requested_delivery_at`. The storefront confirmation and Order page show it as "Ønsket levering: i dag kl. 18:30" / "Requested delivery: today 18:30", never as an arrival time. The timeline's milestones are unchanged.
-- The partner queue and Order details add `requested_delivery_at`. The queue sorts Scheduled Orders by requested time. The available list and active Delivery add the requested time for Delivery agents.
+- The partner queue and Order details add `requested_delivery_at`. The queue's In progress view lists as soon as possible Orders first, oldest placement first as before, then Scheduled Orders by Requested delivery time (#302). Awaiting still sorts by acceptance deadline and history is unchanged, so as soon as possible Orders keep their order among themselves in every view. A sort by an effective time, `coalesce(requested_delivery_at, placed_at)`, was set aside because the Order operation list read takes no raw order expression. The available list and active Delivery add the requested time for Delivery agents.
 - The Admin Order view shows the requested time, in English.
 - All Danish and English text comes from `packages/i18n`.
 

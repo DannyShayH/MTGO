@@ -4,6 +4,7 @@ import {
   createReviewedCheckout,
   SCHEDULED_DELIVERY_TEXT,
   formatRequestedDelivery,
+  formatRequestedDeliveryLine,
   isReviewedCheckout,
   reviewedCheckoutIsComplete,
   reviewedCheckoutMatchesCart,
@@ -220,6 +221,19 @@ test("formats requested delivery on the Copenhagen date", () => {
   assert.equal(
     formatRequestedDelivery(instant, "en", new Date("2026-12-01T23:30:00Z")),
     "1 Dec 2026 at 18:30",
+  )
+})
+
+test("words a Scheduled Order's line as the requested delivery, never an arrival or preparation time (#302)", () => {
+  const instant = "2026-12-01T17:30:00Z"
+  const now = new Date("2026-12-01T12:00:00Z")
+  assert.equal(
+    formatRequestedDeliveryLine(instant, "da", now),
+    "Ønsket levering: i dag kl. 18:30",
+  )
+  assert.equal(
+    formatRequestedDeliveryLine(instant, "en", now),
+    "Requested delivery: today 18:30",
   )
 })
 

@@ -1,5 +1,12 @@
-import { formatOrderTime, formatText, ORDER_TEXT, type Locale } from "@dtc/i18n"
+import {
+  formatOrderTime,
+  formatRequestedDeliveryLine,
+  formatText,
+  ORDER_TEXT,
+  type Locale,
+} from "@dtc/i18n"
 import { Badge, Text, clx } from "@medusajs/ui"
+import { Clock } from "@medusajs/icons"
 import type { OrderState, RestaurantOrder } from "@lib/data/orders"
 
 const STATE_COLORS: Record<OrderState, "orange" | "blue" | "green" | "grey"> = {
@@ -21,6 +28,37 @@ export function OrderStateBadge({
     <Badge size="small" color={STATE_COLORS[state]}>
       {ORDER_TEXT[locale][`state_${state}`]}
     </Badge>
+  )
+}
+
+/**
+ * When the Customer wants a Scheduled Order delivered (#302), relative to
+ * the backend's day. It is what staff plan by, never a preparation deadline;
+ * an as soon as possible Order shows nothing.
+ */
+export function RequestedDelivery({
+  order,
+  locale,
+  serverTime,
+}: {
+  order: RestaurantOrder
+  locale: Locale
+  serverTime: string
+}) {
+  if (!order.requested_delivery_at) return null
+  return (
+    <Text
+      size="small"
+      weight="plus"
+      className="flex items-center gap-x-1.5 tabular-nums"
+    >
+      <Clock aria-hidden className="text-ui-fg-subtle shrink-0" />
+      {formatRequestedDeliveryLine(
+        order.requested_delivery_at,
+        locale,
+        new Date(serverTime),
+      )}
+    </Text>
   )
 }
 
