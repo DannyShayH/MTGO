@@ -1202,7 +1202,8 @@ cancellation commits. Read-only.
 
 **Success:** `200` with
 `{ "preview": { "order_id": "order_01...", "refund": { "amount_including_vat": 190, "currency_code": "dkk" } } }`;
-`refund` is `null` when nothing captured is left to refund. With
+`refund` is `null` when nothing captured is left to refund (without
+`refund_percentage`). With
 `refund_percentage=50` the refund also carries the share, what the Customer
 paid and what MTOGO retains:
 `{ "amount_including_vat": 95, "currency_code": "dkk", "refund_percentage": 50, "retained_amount_including_vat": 95, "paid_amount_including_vat": 190 }`.
@@ -1210,10 +1211,20 @@ The refund is the share of the refundable amount rounded once to two
 decimals, halves away from zero; refund and retained amount add up to what
 was paid.
 
-| Status | `code`            | When                                                                   |
-| ------ | ----------------- | ---------------------------------------------------------------------- |
-| `400`  | `invalid_data`    | `refund_percentage` is not 25, 50 or 75 (`refund_percentage_invalid`). |
-| `404`  | `order_not_found` | No paid Order with this id.                                            |
+With `refund_percentage` the preview decides with the same rule as the
+cancellation (#311) and refuses what `POST` would refuse, with the same code,
+so the confirmation never shows amounts for a cancellation the server
+refuses. An Order already cancelled is no refusal. Without
+`refund_percentage` nothing is refused but an unknown Order.
+
+| Status | `code`                    | When                                                                       |
+| ------ | ------------------------- | -------------------------------------------------------------------------- |
+| `400`  | `invalid_data`            | `refund_percentage` is not 25, 50 or 75 (`refund_percentage_invalid`).     |
+| `400`  | `order_not_accepted`      | With `refund_percentage`: the Order is not accepted, or no longer active.  |
+| `400`  | `order_delivered`         | With `refund_percentage`: the Order, or its delivery, is delivered.        |
+| `400`  | `preparation_not_started` | With `refund_percentage`: preparation has not started; only a Full refund. |
+| `400`  | `nothing_to_refund`       | With `refund_percentage`: nothing captured is left to refund.              |
+| `404`  | `order_not_found`         | No paid Order with this id.                                                |
 
 ### POST /admin/orders/{id}/operator-cancel
 

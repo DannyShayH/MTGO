@@ -33,7 +33,10 @@ type OrderFacts = {
   delivery_outcome?: DeliveryOutcome | null
 }
 
-/** The Order's delivery, read under the Order's guard; null when it has none. */
+/**
+ * The Order's delivery, read under the Order's guard by the cancellation and
+ * without it by the preview (#311); null when it has none.
+ */
 export type OperatorCancellationDeliveryFacts = {
   terminal_outcome: TerminalOutcome | null
 } | null
@@ -71,6 +74,29 @@ export function decideOperatorCancellation(
 }
 
 type OwedRefund = { payment_id: string; amount: string; currency_code: string }
+
+/**
+ * The Operator cancellation rule with the Full refund the Order owes now,
+ * shared by the cancellation and its preview (#311). A Partial refund of
+ * nothing would cancel without any refund, which stays refused (ADR-0025),
+ * and would silently drop the chosen share: `nothing_to_refund`. Without a
+ * percentage the owed refund is not read.
+ */
+export function decideOperatorCancellationWithOwedRefund(
+  order: OrderFacts,
+  delivery: OperatorCancellationDeliveryFacts,
+  owed: OwedRefund | null,
+  refund_percentage?: RefundPercentage | null,
+): OperatorCancellationDecision {
+  const decision = decideOperatorCancellation(
+    order,
+    delivery,
+    refund_percentage,
+  )
+  if (decision.outcome === "cancel" && refund_percentage && !owed)
+    return { outcome: "refused", code: "nothing_to_refund" }
+  return decision
+}
 
 /**
  * The refund an operator's percentage owes (#293; ADR-0025): that share of

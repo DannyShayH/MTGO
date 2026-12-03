@@ -6,7 +6,6 @@ import { ORDER_OPERATION_MODULE } from "../../../modules/order-operation"
 import type OrderOperationModuleService from "../../../modules/order-operation/service"
 import type { CancellationCategory } from "../../../modules/order-operation/models/order-operation"
 import type { TerminalOutcome } from "../../../modules/delivery/models/intended-delivery"
-import { cancelByOperator } from "../operator-cancellation"
 import {
   cancellationOutcome,
   foodCreditsOf,
@@ -18,11 +17,16 @@ import {
 } from "../outcomes"
 import { owedRefund } from "../cancellation"
 import {
+  decideOperatorCancellationWithOwedRefund,
   partialRefund,
   type RefundPercentage,
 } from "../operator-cancellation-rules"
-import type { OperatorCancellationRequest } from "../operator-cancellation"
-import { cancellationStepResponse } from "./cancellation-response"
+import {
+  cancelByOperator,
+  readOperatorCancellationFacts,
+  type OperatorCancellationRequest,
+} from "../operator-cancellation"
+import { cancellationStepResponse, refuseWith } from "./cancellation-response"
 import { orderNotFound as notFound } from "./read-restaurant-orders"
 
 /**
@@ -140,8 +144,10 @@ export const readOperatorCancellationStep = createStep(
  * Full refund the Order would owe now, from the same exact calculation the
  * cancellation records, or null when nothing captured is left to refund.
  * With a percentage (#293) it is that Partial refund, with what the Customer
- * paid and the amount retained, so the operator sees the money first; null
- * when nothing captured is left, which the cancellation refuses.
+ * paid and the amount retained, so the operator sees the money first. A
+ * Partial refund the cancellation would refuse is refused here with the same
+ * code (#311), so the confirmation never shows amounts the server refuses.
+ * An Order already cancelled is no refusal, as for a repeated cancellation.
  */
 export const previewOperatorCancellationStep = createStep(
   "preview-operator-cancellation",
@@ -149,16 +155,16 @@ export const previewOperatorCancellationStep = createStep(
     input: { order_id: string; refund_percentage?: RefundPercentage | null },
     { container },
   ) => {
-    const [record] = await container
-      .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
-      .listOrderOperations(
-        { order_id: input.order_id },
-        { select: ["id"], take: 1 },
-      )
-    if (!record) throw notFound()
-    const owed = await owedRefund(container, input.order_id)
     const percentage = input.refund_percentage
-    if (!owed || !percentage)
+    if (!percentage) {
+      const [record] = await container
+        .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
+        .listOrderOperations(
+          { order_id: input.order_id },
+          { select: ["id"], take: 1 },
+        )
+      if (!record) throw notFound()
+      const owed = await owedRefund(container, input.order_id)
       return new StepResponse({
         order_id: input.order_id,
         refund: owed && {
@@ -166,6 +172,20 @@ export const previewOperatorCancellationStep = createStep(
           currency_code: owed.currency_code,
         },
       })
+    }
+    const facts = await readOperatorCancellationFacts(container, input.order_id)
+    if (!facts) throw notFound()
+    const owed = await owedRefund(container, input.order_id)
+    const decision = decideOperatorCancellationWithOwedRefund(
+      facts.record,
+      facts.delivery,
+      owed,
+      percentage,
+    )
+    if (decision.outcome === "refused") throw refuseWith(decision.code)
+    // Only an Order already cancelled gets here with nothing left to refund.
+    if (!owed)
+      return new StepResponse({ order_id: input.order_id, refund: null })
     const partial = partialRefund(owed, percentage)
     return new StepResponse({
       order_id: input.order_id,

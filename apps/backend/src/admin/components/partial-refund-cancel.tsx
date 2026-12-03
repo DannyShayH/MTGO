@@ -20,6 +20,7 @@ import { sdk } from "../lib/restaurant-api"
 import {
   type CancellationResult,
   describeRefund,
+  refusalTextOf,
   money,
   type OnCancelled,
   REFUSALS,
@@ -52,11 +53,12 @@ function MoneyConsequences({
         Choose how much of the payment the Customer gets back.
       </Text>
     )
+  // The preview refuses a share the cancellation would refuse (#311).
   if (preview.error)
     return (
       <Alert variant="warning">
-        The amounts could not be loaded. Choose the share again, or refresh the
-        page.
+        {refusalTextOf(preview.error) ??
+          "The amounts could not be loaded. Choose the share again, or refresh the page."}
       </Alert>
     )
   const refund = preview.data?.preview.refund

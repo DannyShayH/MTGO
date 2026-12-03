@@ -15,6 +15,20 @@ export type CancellationResult =
   | { cancelled: false; cancelled_by: null }
 
 /**
+ * A cancellation's refusal with its code: `order_changed` is a lost guarded
+ * write (`CONFLICT`, 409), any other code `NOT_ALLOWED` (400). Shared by the
+ * cancellations and the operator's preview (#311), so they refuse alike.
+ */
+export const refuseWith = (code: string) =>
+  new MedusaError(
+    code === ORDER_CHANGED
+      ? MedusaError.Types.CONFLICT
+      : MedusaError.Types.NOT_ALLOWED,
+    code,
+    code,
+  )
+
+/**
  * The HTTP outcome of a guarded cancellation, shared by staff rejection
  * (#143), Customer cancellation (#145) and Operator cancellation (#199). A
  * refusal carries the Order as the caller may see it now (`readCurrent`), so
@@ -26,16 +40,7 @@ export async function cancellationStepResponse(
   readCurrent: () => Promise<Record<string, unknown>> = async () => ({}),
 ): Promise<StepResponse<CancellationResult>> {
   const refuse = async (code: string) =>
-    withResponseFields(
-      new MedusaError(
-        code === ORDER_CHANGED
-          ? MedusaError.Types.CONFLICT
-          : MedusaError.Types.NOT_ALLOWED,
-        code,
-        code,
-      ),
-      await readCurrent(),
-    )
+    withResponseFields(refuseWith(code), await readCurrent())
   switch (result.outcome) {
     case "not_found":
       throw orderNotFound()

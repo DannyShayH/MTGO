@@ -13,8 +13,9 @@ import { commitAcceptedCancellation } from "./accepted-cancellation"
 import { owedRefund } from "./cancellation"
 import { orderOperationLock } from "./locks"
 import {
-  decideOperatorCancellation,
+  decideOperatorCancellationWithOwedRefund,
   type OperatorCancellationDecision,
+  type OperatorCancellationDeliveryFacts,
   type RefundPercentage,
 } from "./operator-cancellation-rules"
 
@@ -47,6 +48,50 @@ type GuardedRecord = {
   revision: number
 }
 
+/** The Order and its delivery, as the Operator cancellation rule reads them. */
+export type OperatorCancellationFacts = {
+  record: GuardedRecord
+  delivery: OperatorCancellationDeliveryFacts
+}
+
+/**
+ * The Order and its delivery as the Operator cancellation rule reads them;
+ * null when there is no Order. The cancellation reads them under the Order's
+ * guard, the preview (#311) without it.
+ */
+export async function readOperatorCancellationFacts(
+  container: MedusaContainer,
+  order_id: string,
+): Promise<OperatorCancellationFacts | null> {
+  const [record] = (await container
+    .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
+    .listOrderOperations(
+      { order_id },
+      {
+        select: [
+          "id",
+          "restaurant_id",
+          "state",
+          "accepted_at",
+          "preparation_started_at",
+          "ready_at",
+          "delivery_outcome",
+          "cancelled_by",
+          "revision",
+        ],
+        take: 1,
+      },
+    )) as unknown as GuardedRecord[]
+  if (!record) return null
+  const [delivery] = await container
+    .resolve<DeliveryModuleService>(DELIVERY_MODULE)
+    .listIntendedDeliveries(
+      { order_id },
+      { select: ["terminal_outcome"], take: 1 },
+    )
+  return { record, delivery: delivery ?? null }
+}
+
 /**
  * The guarded Operator cancellation (#199; spec #49 stories 25-40), to be run
  * while holding the Order's guard (`orderOperationLock`), the key claim,
@@ -66,36 +111,17 @@ export async function commitOperatorCancellation(
   container: MedusaContainer,
   request: OperatorCancellationRequest,
 ): Promise<OperatorCancellationCommit> {
-  const service = container.resolve<OrderOperationModuleService>(
-    ORDER_OPERATION_MODULE,
-  )
-  const [record] = (await service.listOrderOperations(
-    { order_id: request.order_id },
-    {
-      select: [
-        "id",
-        "restaurant_id",
-        "state",
-        "accepted_at",
-        "preparation_started_at",
-        "ready_at",
-        "delivery_outcome",
-        "cancelled_by",
-        "revision",
-      ],
-      take: 1,
-    },
-  )) as unknown as GuardedRecord[]
-  if (!record) return { outcome: "not_found" }
-  const [delivery] = await container
-    .resolve<DeliveryModuleService>(DELIVERY_MODULE)
-    .listIntendedDeliveries(
-      { order_id: request.order_id },
-      { select: ["terminal_outcome"], take: 1 },
-    )
-  const decision = decideOperatorCancellation(
+  const facts = await readOperatorCancellationFacts(container, request.order_id)
+  if (!facts) return { outcome: "not_found" }
+  const { record, delivery } = facts
+  // Only a Partial refund needs what is still owed: one of nothing is refused.
+  const owed = request.refund_percentage
+    ? await owedRefund(container, request.order_id)
+    : null
+  const decision = decideOperatorCancellationWithOwedRefund(
     record,
-    delivery ?? null,
+    delivery,
+    owed,
     request.refund_percentage,
   )
   // A repeat finishes what an interrupted cancellation left: work that has
@@ -110,13 +136,6 @@ export async function commitOperatorCancellation(
       now: request.now,
     })
   if (decision.outcome !== "cancel") return decision
-  // A Partial refund of nothing would cancel without any refund, which stays
-  // refused (ADR-0025), and would silently drop the chosen share.
-  if (
-    request.refund_percentage &&
-    !(await owedRefund(container, request.order_id))
-  )
-    return { outcome: "refused", code: "nothing_to_refund" }
   const commit = await commitAcceptedCancellation(container, {
     record,
     order_id: request.order_id,

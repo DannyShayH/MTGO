@@ -662,6 +662,23 @@ medusaIntegrationTestRunner({
         "refuses preparation_not_started without effects ($reason)",
         async ({ stage }) => {
           const { order } = await orderAt(stage)
+          const provider = providerRefunds()
+
+          // The preview refuses what the cancellation refuses (#311).
+          const shown = await preview(order.id, "?refund_percentage=50")
+          expect(shown.status).toBe(400)
+          expect(shown.data.code).toBe("preparation_not_started")
+          expect((await recordOf(order.id)).state).toBe("accepted")
+          expect(await obligationOf(order.id)).toBeUndefined()
+          expect((await deliveryOf(order.id)).terminal_outcome).toBeNull()
+          expect(provider).not.toHaveBeenCalled()
+          // Without a percentage it still shows the Full refund.
+          const full = await preview(order.id)
+          expect(full.status).toBe(200)
+          expect(full.data.preview.refund).toEqual({
+            amount_including_vat: paid,
+            currency_code: "dkk",
+          })
 
           const response = await cancel(order.id, {
             reason: "Customer unreachable",
@@ -673,8 +690,23 @@ medusaIntegrationTestRunner({
           expect((await recordOf(order.id)).state).toBe("accepted")
           expect(await obligationOf(order.id)).toBeUndefined()
           expect((await deliveryOf(order.id)).terminal_outcome).toBeNull()
+          expect(provider).not.toHaveBeenCalled()
         },
       )
+
+      it("previews an Order already cancelled without refusing it, as a repeated cancellation (#311)", async () => {
+        const { order } = await orderAt("preparing")
+        expect(
+          (await cancel(order.id, { reason: "Customer unreachable" })).status,
+        ).toBe(200)
+
+        const shown = await preview(order.id, "?refund_percentage=50")
+
+        expect(shown.status).toBe(200)
+        // The Full refund was already made: nothing is left to share.
+        expect(shown.data.preview).toEqual({ order_id: order.id, refund: null })
+        expect((await recordOf(order.id)).state).toBe("cancelled")
+      })
 
       it.each([
         { refund_percentage: 0, reason: "BVA: no refund at all" },
@@ -706,6 +738,9 @@ medusaIntegrationTestRunner({
         })
         expect(early.status).toBe(400)
         expect(early.data.code).toBe("order_not_accepted")
+        const earlyPreview = await preview(awaiting.id, "?refund_percentage=50")
+        expect(earlyPreview.status).toBe(400)
+        expect(earlyPreview.data.code).toBe("order_not_accepted")
 
         const { order, agent } = await orderAt("picked_up")
         expect((await deliver(agent!, order.id)).status).toBe(200)
@@ -715,6 +750,9 @@ medusaIntegrationTestRunner({
         })
         expect(late.status).toBe(400)
         expect(late.data.code).toBe("order_delivered")
+        const latePreview = await preview(order.id, "?refund_percentage=50")
+        expect(latePreview.status).toBe(400)
+        expect(latePreview.data.code).toBe("order_delivered")
         expect(await obligationOf(order.id)).toBeUndefined()
       })
 
@@ -746,8 +784,11 @@ medusaIntegrationTestRunner({
         const provider = providerRefunds()
 
         const shown = await preview(order.id, "?refund_percentage=50")
-        expect(shown.status).toBe(200)
-        expect(shown.data.preview.refund).toBeNull()
+        expect(shown.status).toBe(400)
+        expect(shown.data.code).toBe("nothing_to_refund")
+        const full = await preview(order.id)
+        expect(full.status).toBe(200)
+        expect(full.data.preview.refund).toBeNull()
 
         const response = await cancel(order.id, {
           reason: "Customer gave a wrong address",

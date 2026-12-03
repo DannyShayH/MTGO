@@ -51,14 +51,20 @@ export const money = (amount: number, currency: string) =>
     currency: currency.toUpperCase(),
   }).format(amount)
 
+/** What a known refusal code in the error tells the operator; null for any other error. */
+export const refusalTextOf = (error: { message?: string } | null) => {
+  const code = Object.keys(REFUSALS).find((key) =>
+    (error?.message ?? "").includes(key),
+  )
+  return code ? REFUSALS[code] : null
+}
+
 export const refusalOf = (error: { message?: string } | null) => {
   if (!error) return null
-  const code = Object.keys(REFUSALS).find((key) =>
-    (error.message ?? "").includes(key),
+  return (
+    refusalTextOf(error) ??
+    "Could not confirm the cancellation. Refresh to check the Order before trying again. An Order is cancelled and refunded only once."
   )
-  return code
-    ? REFUSALS[code]
-    : "Could not confirm the cancellation. Refresh to check the Order before trying again. An Order is cancelled and refunded only once."
 }
 
 /** One sentence about what happened to the Customer's money. */

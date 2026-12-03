@@ -1,5 +1,6 @@
 import {
   decideOperatorCancellation,
+  decideOperatorCancellationWithOwedRefund,
   partialRefund,
 } from "../operator-cancellation-rules"
 
@@ -184,6 +185,77 @@ describe("The Cancel with partial refund decision (#293)", () => {
       ),
     ).toEqual(cancel)
   })
+})
+
+/**
+ * Decision table for the rule with the refund still owed, shared by the
+ * cancellation and its preview (#311). It adds one rule to P1-P5: a Partial
+ * refund of nothing is refused.
+ *
+ * | Rule | Base decision | Percentage? | Owed? | Result                       |
+ * | ---- | ------------- | ----------- | ----- | ---------------------------- |
+ * | O1   | cancel        | Yes         | No    | refused (nothing_to_refund)  |
+ * | O2   | cancel        | Yes         | Yes   | cancel                       |
+ * | O3   | cancel        | No          | No    | cancel (Full refund of none) |
+ * | O4   | refused       | Yes         | No    | the base refusal             |
+ * | O5   | cancelled     | Yes         | No    | already_cancelled            |
+ */
+describe("The Operator cancellation decision with the refund owed (#311)", () => {
+  const prepared = {
+    state: "preparing",
+    accepted_at: acceptedAt,
+    preparation_started_at: new Date("2026-11-24T12:05:00.000Z"),
+  } as const
+  const owed = { payment_id: "pay_1", amount: "95", currency_code: "dkk" }
+  it.each([
+    {
+      order: prepared,
+      owed: null,
+      percentage: 50,
+      expected: { outcome: "refused", code: "nothing_to_refund" },
+      reason: "DT O1: a share of nothing would drop the chosen share",
+    },
+    {
+      order: prepared,
+      owed,
+      percentage: 50,
+      expected: cancel,
+      reason: "DT O2: something captured is left to share",
+    },
+    {
+      order: prepared,
+      owed: null,
+      percentage: null,
+      expected: cancel,
+      reason: "DT O3: a Full refund does not read what is owed",
+    },
+    {
+      order: { ...prepared, preparation_started_at: null },
+      owed: null,
+      percentage: 50,
+      expected: { outcome: "refused", code: "preparation_not_started" },
+      reason: "DT O4: the Order's refusal comes first",
+    },
+    {
+      order: { ...prepared, state: "cancelled" },
+      owed: null,
+      percentage: 50,
+      expected: { outcome: "already_cancelled" },
+      reason: "DT O5: a repeat is no refusal",
+    },
+  ] as const)(
+    "decides $expected.outcome ($reason)",
+    ({ order, owed, percentage, expected }) => {
+      expect(
+        decideOperatorCancellationWithOwedRefund(
+          order,
+          unended,
+          owed,
+          percentage,
+        ),
+      ).toEqual(expected)
+    },
+  )
 })
 
 describe("The partial refund amount (#293; ADR-0025)", () => {
