@@ -5,12 +5,13 @@ import { join } from "node:path"
  * The latency checks' measurements (#320). The HTTP specs that check
  * ADR-0014's response-time target (95% of requests within two seconds under
  * twenty simultaneous journeys) record their durations here. The specs keep
- * their own two-second assertions; the report also gives the share within
- * stricter limits, so the ready flow shows what a stricter target would do.
+ * their own assertions; the report also gives the share within stricter
+ * limits, so the ready flow shows what a stricter target would do, and
+ * within five seconds, ADR-0014's Order submission target (#317).
  */
 
 /** The limits every report gives the share within, in milliseconds. */
-export const REPORTED_LIMITS_MS = [1000, 1500, 2000] as const
+export const REPORTED_LIMITS_MS = [1000, 1500, 2000, 5000] as const
 
 type Limit = `${(typeof REPORTED_LIMITS_MS)[number]}`
 

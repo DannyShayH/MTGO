@@ -91,7 +91,10 @@ import {
   describeDemoDishPhotos,
   seedDemoDishPhotos,
 } from "../lib/demo-world/dishes"
-import { ensureDemoLogin } from "../lib/demo-world/login"
+import {
+  ensureDemoLogin,
+  ensureVerifiedCustomerLogin,
+} from "../lib/demo-world/login"
 import { qualifyingMoment } from "../lib/statement-population-plan"
 import { syntheticSeedAllowed } from "../lib/synthetic-seed-allowed"
 import { AGENT_BONUS_MODULE } from "../modules/agent-bonus"
@@ -167,7 +170,6 @@ import {
 export const OPERATOR = { first_name: "Nadia", last_name: "Kjær" }
 
 const AGENT_PROVIDER = "delivery-agent-emailpass"
-const CUSTOMER_PROVIDER = "customer-emailpass"
 const STAFF_PROVIDER = "emailpass"
 
 type SeededRestaurant = {
@@ -498,7 +500,6 @@ async function demoCustomers(
   password: string,
 ) {
   const service = container.resolve(Modules.CUSTOMER)
-  const auth = container.resolve(Modules.AUTH)
   const existing = await service.listCustomers(
     { email: planned.map(({ email }) => email), has_account: true },
     { take: null, select: ["id", "email"] },
@@ -533,38 +534,12 @@ async function demoCustomers(
     })
     for (const { id, email } of result) idOf.set(email, id)
   }
-  for (const customer of planned) {
-    const customer_id = idOf.get(customer.email)!
-    const identity = await ensureDemoLogin(
+  for (const customer of planned)
+    await ensureVerifiedCustomerLogin(
       container,
-      CUSTOMER_PROVIDER,
-      customer.email,
+      { id: idOf.get(customer.email)!, email: customer.email },
       password,
     )
-    if (identity.app_metadata?.customer_id !== customer_id)
-      await auth.updateAuthIdentities({
-        id: identity.id,
-        app_metadata: { ...identity.app_metadata, customer_id },
-      })
-    // Verified, as if the Customer had followed the link; no email is sent.
-    const [verified] = await auth.listAuthVerifications({
-      auth_identity_id: identity.id,
-      entity_id: customer.email,
-      entity_type: "email",
-    })
-    if (!verified?.verified_at) {
-      const request = await auth.requestAuthVerification({
-        auth_identity_id: identity.id,
-        entity_id: customer.email,
-        entity_type: "email",
-        code_provider: "token",
-      })
-      await auth.confirmAuthVerification({
-        code: request.code!,
-        code_provider: "token",
-      })
-    }
-  }
   return new Map(
     planned.map((customer) => [
       customer.key,

@@ -293,6 +293,67 @@ with the developer's servers running was stopped by the shared-memory guard;
 that rebuild remains for the ready flow. The earlier complete production and
 browser verification above passed before these seed/test-harness follow-ups.
 
+### Order submission workload
+
+Requirement (ADR-0014): with the mock payment provider answering at once,
+every Order submission completes within five seconds under twenty
+simultaneous journeys, and each one creates exactly one paid Order (#317).
+
+| Seam      | Test                                                       | Journey                                                                         |
+| --------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Store API | `integration-tests/http/partner-order-placement.spec.ts`   | Twenty verified Customers each complete a reviewed, mock-paid one-dish cart     |
+| Droplet   | `src/scripts/check-order-submission-performance.ts` (#317) | The same twenty submissions against the running staging backend, then cancelled |
+
+Only the twenty `POST /store/carts/:id/complete` requests are timed, all
+started at once; registering the Customers and preparing their carts comes
+first. The spec then checks that every response is a 200 with its own Order
+holding one payment of the dish's price, and that the store holds exactly
+twenty Orders and twenty Order operation records, so a duplicate placement or
+payment fails it.
+
+**The target is not met yet.** Recorded on 4 December 2026 on the
+devcontainer, running the test on its own:
+
+| Twenty simultaneous completions                                    |   p50 |   p95 |   Max |
+| ------------------------------------------------------------------ | ----: | ----: | ----: |
+| `POST /store/carts/:id/complete` (HTTP, middlewares, our workflow) | 6.6 s | 6.7 s | 6.7 s |
+| `completeRestaurantCartWorkflow` in-process                        | 6.4 s | 6.5 s | 6.5 s |
+| Medusa's `completeCartWorkflow` alone                              | 3.9 s | 4.1 s | 4.1 s |
+
+One submission alone takes about 0.8 s, five about 1.9 s. The cost is CPU on
+the backend's single Node.js event loop, about 300 ms for each completion, so
+simultaneous submissions queue and finish together. One completion issues
+about 200 SQL queries, with no repeated per-row query. MTOGO's paid
+placement (`placePaidRestaurantOrderWorkflow`: Order operation, delivery
+intent, financial basis) adds about 2.4 s to Medusa's own completion for
+twenty submissions. #326 brings it within five seconds.
+
+Until then the spec enforces a **10 s** limit for each submission, as a
+regression guard: a change that makes placement markedly slower, or places
+an Order twice, still fails the ready flow. The CI runners measure the
+browsing workloads at the same speed as the devcontainer, so they are
+expected to land near 6.7 s too. The margin depends on the host: later the
+same day, with the laptop host slowed (the unchanged menu workload measured
+p95 1,750 ms instead of about 900 ms), twenty submissions took 11-12 s and
+the guard failed locally. If the ready flow fails it without a slower
+placement, raise the limit and note the run here. The ready flow's latency summary reports the
+"Order submission" workload with its share within 5 s, so the gap stays
+visible. When #326 lands, the spec's limit becomes `SUBMISSION_TARGET_MS`
+(`src/lib/order-submission.ts`).
+
+- **Environment:** as for the browsing workload above: the devcontainer, one
+  Medusa application started by the HTTP test runner, in-memory event bus,
+  locking and workflow engine, PostgreSQL on the same host, client and server
+  in one Node.js process.
+- **Dataset:** the paid-Order harness (`integration-tests/helpers/restaurant-orders.ts`):
+  two active, open Restaurants with demo menus, twenty newly registered and
+  verified Customers, one dish each.
+
+The staging Droplet run is recorded under
+[product acceptance](/MTGO/quality/product-acceptance/#droplet-evidence),
+with the command in the
+[staging runbook](/MTGO/quality/staging-deployment/#order-submission-check).
+
 ## Customer homepage and Restaurant browsing (#119)
 
 `apps/storefront/e2e/restaurant-browsing.spec.ts` sets up four Restaurants

@@ -569,6 +569,51 @@ results.
    the product acceptance page, and open one issue for each read under 95%
    within two seconds.
 
+### Order submission check
+
+`check-order-submission-performance` times Order submission (#317;
+ADR-0014: every submission within five seconds, with the mock payment
+provider answering at once) under twenty simultaneous Customers, against the
+running backend over the Compose network:
+
+```bash
+sudo mtogo-deploy.sh compose run --rm -T -e MEDUSA_BACKEND_URL=http://backend:9000 migrate npm exec --no -- medusa exec ./src/scripts/check-order-submission-performance.js > submission.txt
+```
+
+It places real Orders, so it runs only on a database the seed guard accepts
+and only with a demo Restaurant: the synthetic Pizzeria Nørrebro from
+`mtogo-deploy.sh seed`, or the one named with
+`-e ORDER_SUBMISSION_RESTAURANT_ID=<id>`. That Restaurant must be active,
+open, and have a dish and a delivery-area postal code. Then:
+
+1. Twenty synthetic Customers, `order-submission-check-01@example.test` to
+   `-20@example.test`, are created on the first run. Each run gives them a
+   new random password that is never printed, and they sign in over HTTP like
+   the storefront. No email is sent.
+2. Each prepares a cart of one dish with the mock payment in the `migrate`
+   container, through the real cart workflows. Then all twenty
+   `POST /store/carts/:id/complete` requests start at once; only those are
+   timed. There is no warm-up, because it would place an Order of its own.
+3. It counts the Customers' new Orders, so a duplicate placement shows, and
+   cancels each one as its Customer with the mock refund. They stay in Admin
+   and in the Restaurant's history as cancelled, refunded Orders.
+
+Run it on its own, like the reporting checks, and not shortly before a
+demonstration: for a few seconds the Restaurant's partner queue shows twenty
+awaiting Orders. The report's `timing` gives p50, p95, maximum and the share
+within five seconds; `refusals` names the status and message of any
+submission that did not answer 200; `cleanup.not_cancelled` lists Orders to
+cancel by hand. The command fails when the target is missed; the report is
+still printed. The journeys run in the `migrate` container on the same
+Droplet, so they share its CPU with the backend; state this with the result.
+
+Record the run under
+[Droplet evidence](/MTGO/quality/product-acceptance/#droplet-evidence) on the
+product acceptance page: the date, the release, the worker mode, p50, p95,
+maximum, the share within five seconds and whether each submission placed
+exactly one Order. A miss is expected until #326 lands (the devcontainer
+measures 6.7 s); link #326 from the row.
+
 ### End legacy Orders without timing
 
 Orders placed before the Order Operations module show "Timing unknown" and

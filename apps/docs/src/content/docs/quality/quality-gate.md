@@ -125,15 +125,20 @@ Seven HTTP specs check ADR-0014's response-time target: twenty simultaneous
 journeys, with 95% of the requests within two seconds. They are
 `restaurant-menu`, `customer-auth`, `customer-order-progress`,
 `partner-orders`, `delivery-assignment`, `delivery-location` and
-`operator-feedback-statistics`. A miss fails the shard like any other test.
+`operator-feedback-statistics`. `partner-order-placement` checks Order
+submission (#317): twenty simultaneous Customers each complete a paid cart,
+each exactly once. ADR-0014's target there is every submission within five
+seconds; the check enforces 10 s until #326 makes placement fast enough (see
+[browser verification](/MTGO/quality/browser-verification/#order-submission-workload)).
+A miss fails the shard like any other test.
 
 Each check also records its measurements with `recordLatency`
 (`apps/backend/src/lib/latency-report.ts`, #320): requests, p50, p95, maximum
-and the share within 1 s, 1.5 s and 2 s. In the ready flow every shard uploads
+and the share within 1 s, 1.5 s, 2 s and 5 s (the submission target). In the ready flow every shard uploads
 them as a `latency-report-*` artifact (kept 30 days), even when the shard
 failed. The **Latency checks summary** job writes them as a table on the run's
 summary page. These figures are information only: the job never fails a
-delivery, and the pass/fail limit stays two seconds.
+delivery, and each check keeps its own pass/fail limit.
 
 To see what a stricter limit would have done over recent deliveries, run:
 
@@ -142,7 +147,7 @@ node scripts/latency-report.mjs history 15
 ```
 
 It prints, per workload, the p95 range over the last fifteen ready runs and
-how many runs would have failed at 1 s, 1.5 s and 2 s. Use it, together with
+how many runs would have failed at 1 s, 1.5 s, 2 s and 5 s. Use it, together with
 the staging Droplet measurements (#316), before agreeing a stricter target in
 ADR-0014. The CI figures are pessimistic for a single server, because three
 Jest workers share each 4-CPU runner with PostgreSQL. Locally, without

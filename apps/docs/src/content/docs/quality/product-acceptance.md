@@ -32,6 +32,19 @@ population seeded into it (the data decision and commands are in the
 | Agent Bonus and Admin Agent bonuses (#243) | [Outstanding](/MTGO/quality/agent-bonus-performance/#droplet-evidence)         |          – |      – | –         |
 | Admin Earnings (#315)                      | [Outstanding](/MTGO/quality/earnings-performance/#droplet-evidence)            |          – |      – | –         |
 
+Order submission (#317) has its own target: every one of twenty simultaneous
+submissions within five seconds, each placing exactly one paid Order, with
+the mock payment provider answering at once. The run uses the demo Pizzeria
+Nørrebro and cancels its Orders afterwards (command in the
+[staging runbook](/MTGO/quality/staging-deployment/#order-submission-check)).
+On the devcontainer and CI the target is missed today (p95 6.7 s, see
+[browser verification](/MTGO/quality/browser-verification/#order-submission-workload));
+#326 brings it within five seconds.
+
+| Workload                | Droplet result | Within 5 s | p95 ms | Max ms | One Order each | Follow-up |
+| ----------------------- | -------------- | ---------: | -----: | -----: | -------------- | --------- |
+| Order submission (#317) | Outstanding    |          – |      – |      – | –              | #326      |
+
 These exercise baselines are testable assumptions to revisit with evidence, rather than production service guarantees. Discovery #223, Q19, revised the shared reporting dataset on 24 November 2026 from 50,000 Customers and 200,000 Orders to 100 synthetic Customers and 500 Orders. The assignment's growth figures remain context; this smaller dataset does not establish that future capacity. Concurrency and response-time targets remain.
 
 The bonus policy bounds award funding after refunds and MTOGO food losses; actual profitability remains unproven because salary and operating-cost figures are not supplied.

@@ -27,14 +27,14 @@ describe("measureLatency", () => {
 })
 
 describe("latencyReport", () => {
-  it("reports rounded figures and the share within 1 s, 1.5 s and 2 s", () => {
+  it("reports rounded figures and the share within 1 s, 1.5 s, 2 s and 5 s", () => {
     expect(latencyReport("menu", [...twenty, 2500])).toEqual({
       workload: "menu",
       requests: 21,
       p50_ms: 1100,
       p95_ms: 2000,
       max_ms: 2500,
-      within: { "1000": 0.476, "1500": 0.714, "2000": 0.952 },
+      within: { "1000": 0.476, "1500": 0.714, "2000": 0.952, "5000": 1 },
     })
   })
 
@@ -45,7 +45,7 @@ describe("latencyReport", () => {
       p50_ms: null,
       p95_ms: null,
       max_ms: null,
-      within: { "1000": null, "1500": null, "2000": null },
+      within: { "1000": null, "1500": null, "2000": null, "5000": null },
     })
   })
 })

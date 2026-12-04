@@ -53,25 +53,28 @@ export function demoAddress(
 /** One basket line of a demo checkout. */
 export type DemoBasketLine = { dish: DemoDish; quantity: number }
 
+export type DemoCheckoutInput = {
+  region_id: string
+  customer: DemoCustomer
+  dish: DemoDish
+  /** Several dishes and quantities; defaults to one of `dish`. */
+  basket?: DemoBasketLine[]
+  postal_code: string
+  /** The Customer's own street and city; synthetic ones when absent. */
+  street?: { address_1: string; city: string }
+  metadata: Record<string, unknown>
+}
+
 /**
- * A Customer's whole paid checkout of one dish, or of `basket` when given, for synthetic demo seeds
- * (#147, #198): the real cart, mock payment and Restaurant completion
- * workflows, so the Order is placed exactly as a storefront checkout places
- * it. `metadata` marks the cart as demo data.
+ * A Customer's reviewed cart of one dish, or of `basket` when given, with
+ * the included delivery and a mock payment session: everything a storefront
+ * checkout does before completion. `metadata` marks the cart as demo data.
+ * Returns the cart's id; the Order submission check (#317) completes it over
+ * HTTP.
  */
-export async function placeDemoPaidOrder(
+export async function prepareDemoPaidCart(
   container: MedusaContainer,
-  input: {
-    region_id: string
-    customer: DemoCustomer
-    dish: DemoDish
-    /** Several dishes and quantities; defaults to one of `dish`. */
-    basket?: DemoBasketLine[]
-    postal_code: string
-    /** The Customer's own street and city; synthetic ones when absent. */
-    street?: { address_1: string; city: string }
-    metadata: Record<string, unknown>
-  },
+  input: DemoCheckoutInput,
 ) {
   const { customer } = input
   const address = demoAddress(customer, input.postal_code, input.street)
@@ -151,8 +154,21 @@ export async function placeDemoPaidOrder(
       provider_id: MOCK_PAYMENT_PROVIDER_ID,
     },
   })
+  return cart.id
+}
+
+/**
+ * A Customer's whole paid checkout, for synthetic demo seeds (#147, #198):
+ * the real cart, mock payment and Restaurant completion workflows, so the
+ * Order is placed exactly as a storefront checkout places it.
+ */
+export async function placeDemoPaidOrder(
+  container: MedusaContainer,
+  input: DemoCheckoutInput,
+) {
+  const cartId = await prepareDemoPaidCart(container, input)
   const { result: order } = await completeRestaurantCartWorkflow(container).run(
-    { input: { cart_id: cart.id } },
+    { input: { cart_id: cartId } },
   )
   return order as unknown as { id: string; display_id: number }
 }

@@ -19,12 +19,23 @@ import {
 import seedFoodCatalogue from "../../src/migration-scripts/food-catalogue"
 import { FOOD_CATALOGUE_MODULE } from "../../src/modules/food-catalogue"
 import type FoodCatalogueModuleService from "../../src/modules/food-catalogue/service"
+import { recordLatency } from "../../src/lib/latency-report"
 import {
   FIVE_MINUTES,
   restaurantOrdersHarness,
 } from "../helpers/restaurant-orders"
 
 jest.setTimeout(240000)
+
+/**
+ * The enforced limit for each of twenty simultaneous submissions (#317).
+ * ADR-0014's target is five seconds, but twenty submissions take about
+ * 6.7 s on the devcontainer and CI runners today, so this guards against
+ * regressions until #326 brings them within five seconds and lowers it to
+ * `SUBMISSION_TARGET_MS`. The ready flow's latency summary shows the share
+ * within five seconds meanwhile.
+ */
+const SUBMISSION_REGRESSION_LIMIT_MS = 10000
 
 /** Marks, then fails, so the marking is compensated. */
 const markThenFailWorkflow = createWorkflow(
@@ -58,6 +69,7 @@ medusaIntegrationTestRunner({
     const {
       operations,
       restaurants,
+      registerCustomer,
       reviewedCartOf,
       complete,
       placePaidOrder,
@@ -320,6 +332,59 @@ medusaIntegrationTestRunner({
         })
         expect(empty.errors).toHaveLength(1)
         expect(await markerOf()).toBeUndefined()
+      })
+    })
+
+    describe("simultaneous submission (#317)", () => {
+      it("places twenty simultaneous Customers' paid Orders, each within the submission limit and each exactly once", async () => {
+        // Twenty verified Customers, each with a reviewed cart paid with the
+        // mock provider; only the completions are timed.
+        const customers = await Promise.all(
+          Array.from({ length: 20 }, (_, index) =>
+            registerCustomer(`submission-${index}@example.test`),
+          ),
+        )
+        const carts = await Promise.all(
+          customers.map(async (submitter) => ({
+            submitter,
+            ...(await reviewedCartOf(pizzeriaId, 1, "da", submitter)),
+          })),
+        )
+        const durations: number[] = []
+        const responses = await Promise.all(
+          carts.map(async ({ cartId, submitter }) => {
+            const started = performance.now()
+            const response = await complete(cartId, submitter.headers)
+            durations.push(performance.now() - started)
+            return response
+          }),
+        )
+
+        const latency = recordLatency("Order submission", durations)
+        expect(latency.max).toBeLessThanOrEqual(SUBMISSION_REGRESSION_LIMIT_MS)
+        expect(responses.map(({ status }) => status)).toEqual(
+          Array(20).fill(200),
+        )
+        const orders = responses.map(({ data }) => data.order)
+        expect(new Set(orders.map(({ id }) => id)).size).toBe(20)
+        orders.forEach((order, index) => {
+          expect(order.customer_id).toBe(customers[index].id)
+          expect(order.payment_collections[0].payments).toHaveLength(1)
+          expect(Number(order.payment_collections[0].payments[0].amount)).toBe(
+            carts[index].dish.price.amount,
+          )
+        })
+        const [, placed] = await getContainer()
+          .resolve(Modules.ORDER)
+          .listAndCountOrders(
+            { customer_id: customers.map(({ id }) => id) },
+            { take: 1 },
+          )
+        expect(placed).toBe(20)
+        const records = await operations().listOrderOperations({
+          order_id: orders.map(({ id }) => id),
+        })
+        expect(records).toHaveLength(20)
       })
     })
 

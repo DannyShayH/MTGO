@@ -39,3 +39,44 @@ export async function ensureDemoLogin(
     )
   return authIdentity
 }
+
+/**
+ * A Customer's login with the demo password, linked to the Customer and
+ * verified as if the Customer had followed the link; no email is sent.
+ */
+export async function ensureVerifiedCustomerLogin(
+  container: MedusaContainer,
+  customer: { id: string; email: string },
+  password: string,
+) {
+  const auth = container.resolve(Modules.AUTH)
+  const identity = await ensureDemoLogin(
+    container,
+    "customer-emailpass",
+    customer.email,
+    password,
+  )
+  if (identity.app_metadata?.customer_id !== customer.id)
+    await auth.updateAuthIdentities({
+      id: identity.id,
+      app_metadata: { ...identity.app_metadata, customer_id: customer.id },
+    })
+  const [verified] = await auth.listAuthVerifications({
+    auth_identity_id: identity.id,
+    entity_id: customer.email,
+    entity_type: "email",
+  })
+  if (!verified?.verified_at) {
+    const request = await auth.requestAuthVerification({
+      auth_identity_id: identity.id,
+      entity_id: customer.email,
+      entity_type: "email",
+      code_provider: "token",
+    })
+    await auth.confirmAuthVerification({
+      code: request.code!,
+      code_provider: "token",
+    })
+  }
+  return identity
+}

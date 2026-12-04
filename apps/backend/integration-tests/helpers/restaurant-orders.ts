@@ -61,6 +61,9 @@ export type QueueOrder = {
   items: { name: string; quantity: number; unit_price: number }[]
 }
 
+/** A registered Customer to check out as, from `registerCustomer`. */
+export type CheckoutCustomer = { id: string; headers: Record<string, string> }
+
 /**
  * The paid Restaurant Order journey shared by the partner Order specs: two
  * active Restaurants with demo menus, a verified Customer and the public
@@ -151,20 +154,21 @@ export function restaurantOrdersHarness({
     }
   }
 
-  /** The Customer's whole paid checkout through the public completion route. */
+  /**
+   * The Customer's whole paid checkout through the public completion route;
+   * `asCustomer` checks out as another registered Customer than the seeded one.
+   */
   const reviewedCartOf = async (
     restaurantId: string,
     quantity = 1,
     language: "da" | "en" = "da",
+    asCustomer?: CheckoutCustomer,
   ) => {
+    const headers = asCustomer?.headers ?? customer
     const [{ dishes }] = await readPublishedMenu(getContainer(), restaurantId)
     const dish = dishes[0]
     const cartId = (
-      await api.post(
-        "/store/carts",
-        { region_id: regionId },
-        { headers: customer },
-      )
+      await api.post("/store/carts", { region_id: regionId }, { headers })
     ).data.cart.id as string
     await api.post(
       `/store/carts/${cartId}/line-items`,
@@ -175,7 +179,7 @@ export function restaurantOrdersHarness({
           mtogo_dish: { revision: dish.revision, price: dish.price.amount },
         },
       },
-      { headers: customer },
+      { headers },
     )
     await api.post(
       `/store/carts/${cartId}`,
@@ -187,7 +191,7 @@ export function restaurantOrdersHarness({
         metadata: {
           mtogo_checkout_review: {
             version: 1,
-            customer_id: customerId,
+            customer_id: asCustomer?.id ?? customerId,
             destination: address,
             contact: {
               first_name: address.first_name,
@@ -200,11 +204,11 @@ export function restaurantOrdersHarness({
           },
         },
       },
-      { headers: customer },
+      { headers },
     )
     const { data: options } = await api.get(
       `/store/shipping-options?cart_id=${cartId}`,
-      { headers: customer },
+      { headers },
     )
     const delivery = options.shipping_options.find(
       ({ name }: { name: string }) => name === "MTOGO delivery included",
@@ -212,22 +216,22 @@ export function restaurantOrdersHarness({
     await api.post(
       `/store/carts/${cartId}/shipping-methods`,
       { option_id: delivery.id },
-      { headers: customer },
+      { headers },
     )
     const collection = await api.post(
       "/store/payment-collections",
       { cart_id: cartId },
-      { headers: customer },
+      { headers },
     )
     await api.post(
       `/store/payment-collections/${collection.data.payment_collection.id}/payment-sessions`,
       { provider_id: "pp_system_default" },
-      { headers: customer },
+      { headers },
     )
     return { cartId, dish }
   }
-  const complete = (cartId: string) =>
-    api.post(`/store/carts/${cartId}/complete`, {}, { headers: customer })
+  const complete = (cartId: string, headers = customer) =>
+    api.post(`/store/carts/${cartId}/complete`, {}, { headers })
   const placePaidOrder = async (restaurantId: string, quantity = 1) => {
     const { cartId } = await reviewedCartOf(restaurantId, quantity)
     return (await complete(cartId)).data.order as {

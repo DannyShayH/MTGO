@@ -3,8 +3,9 @@
  * The latency checks' measurements in the ready flow (#320). Each HTTP spec
  * that checks ADR-0014's response-time target writes one JSON line per
  * workload (apps/backend/src/lib/latency-report.ts) when LATENCY_REPORT_DIR
- * is set. The pass/fail limit stays two seconds; these tables show what
- * stricter limits would have done.
+ * is set. The browsing checks pass at 95% within two seconds; these tables
+ * show what stricter limits would have done. The 5 s column is ADR-0014's
+ * Order submission target (#317).
  *
  *   node scripts/latency-report.mjs summary <dir>     one run, as Markdown
  *   node scripts/latency-report.mjs history [runs]    the last ready runs (15)
@@ -29,6 +30,7 @@ const LIMITS = [
   ["1000", "1 s"],
   ["1500", "1.5 s"],
   ["2000", "2 s"],
+  ["5000", "5 s"],
 ]
 /** ADR-0014: the share of requests that must be within the limit. */
 const TARGET_SHARE = 0.95
@@ -165,7 +167,7 @@ function summary(dir) {
     [
       "## Latency checks (#320)",
       "",
-      "Twenty simultaneous journeys per workload. The checks pass at 95% within 2 s (ADR-0014); the stricter columns are information only.",
+      "Twenty simultaneous journeys per workload. The browsing checks pass at 95% within 2 s (ADR-0014). Order submission's target is every submission within 5 s; its check enforces 10 s until #326. The other columns are information only.",
       "",
       summaryTable(parseReports(readReportFiles(dir))),
       "",
