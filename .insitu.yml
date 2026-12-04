@@ -84,6 +84,7 @@ inventory:
           ../../scripts/http-spec-selection.test.mjs \
           ../../scripts/run-coverage-shard.test.mjs \
           ../../scripts/latency-report.test.mjs \
+          ../../scripts/delete-delivered-branch.test.mjs \
           ../../scripts/coverage-shards.test.mjs
 
   - id: package-tests

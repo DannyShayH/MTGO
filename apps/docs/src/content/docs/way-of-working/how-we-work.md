@@ -75,6 +75,8 @@ The isolated regression demo is `cd apps/docs && npm test -- scripts/workon.test
 
 The ready flow on GitHub runs the full checks, merges to `main` as one commit and closes the issue. A merge to `main` deploys the docs site, runs the SonarQube analysis and, once the repository admin has activated it, deploys the delivered commit to [staging](/MTGO/quality/staging-deployment/). After you have checked the delivered commit on stage, label it as a SemVer release as described in [Releasing a version](/MTGO/way-of-working/releasing/).
 
+After merging, Ready removes the development branch. If it is already absent, cleanup succeeds; a branch that changes during cleanup is kept and the workflow reports the failure. A failed cleanup does not undo a merge or reopen the issue.
+
 Things that are easy to get wrong:
 
 - `gh workon` needs `-i`: `gh workon -i 4`, not `gh workon 4`.

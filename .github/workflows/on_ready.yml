@@ -232,11 +232,10 @@ jobs:
           token: ${{ secrets.READY_PUSHER }} # PAT with content:write (can not use secrets.GITHUB_TOKEN as it is a special case, it does not trigger other workflows on push)
 
       - uses: devx-cafe/takt-actions/ready-to-trunk@v1
-        # with: #Uncomment if you want to override any of the default inputs
-        # target_branch: #default is main
-        # user_name: #default is "Ready Pusher Bot"
-        # user_email: #default is "ready-pusher@${{ github.repository_owner }}.github.com"
-        # delete_dev_branch: false # default is true
-        # delete_ready_branch: false # default is true
-        # close_pr: false # default is true
-        # close_issue: false # default is true
+        with:
+          # A previous delivery may already have removed this branch.
+          delete_dev_branch: false
+
+      - name: Delete the development branch if it exists
+        shell: bash
+        run: bash scripts/delete-delivered-branch.sh
