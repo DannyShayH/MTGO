@@ -20,19 +20,6 @@ export function LabelInfo({
       className="relative inline-flex"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          setPinned(false)
-          setHovered(false)
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation()
-          setPinned(false)
-          setHovered(false)
-        }
-      }}
     >
       <button
         type="button"
@@ -42,6 +29,19 @@ export function LabelInfo({
         onClick={() => {
           setPinned((value) => !value)
           setHovered(false)
+        }}
+        // The button is the only focusable element: leaving it closes the
+        // explanation, as does Escape.
+        onBlur={() => {
+          setPinned(false)
+          setHovered(false)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.stopPropagation()
+            setPinned(false)
+            setHovered(false)
+          }
         }}
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-mtogo-text-secondary hover:text-mtogo-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-mtogo-focus-ring"
       >

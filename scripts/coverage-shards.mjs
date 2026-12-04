@@ -36,8 +36,8 @@ const UNIT_SPEC_SECONDS = 2
 /** A spec's expected duration when no measurement exists yet. */
 export function estimateSeconds(path, source) {
   if (!path.includes("integration-tests/http/")) return UNIT_SPEC_SECONDS
-  const tests = (source.match(/^\s*it\(/gm) ?? []).length
-  const each = (source.match(/^\s*it\.each\b/gm) ?? []).length
+  const tests = (source.match(/^[ \t]*it\(/gm) ?? []).length
+  const each = (source.match(/^[ \t]*it\.each\b/gm) ?? []).length
   return (
     HTTP_SPEC_BOOT_SECONDS + (tests + each * EACH_TESTS) * HTTP_TEST_SECONDS
   )
@@ -67,7 +67,6 @@ export function balanceShards(specs, count) {
   return shards.map(({ paths }) => paths)
 }
 
-// eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g
 
 /** Each spec's duration in seconds (one decimal) from a Jest log. */

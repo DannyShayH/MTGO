@@ -118,7 +118,7 @@ Run from the repo root unless noted. Turbo skips missing apps automatically.
 ### Lint
 
 ```bash
-<pm> run lint                          # all apps via turbo
+<pm> run lint                          # all apps via turbo, then root scripts/*.mjs (lint:scripts)
 cd apps/backend && <pm> run lint       # medusa lint
 cd apps/storefront && <pm> run lint    # eslint (flat config)
 cd apps/partner && <pm> run lint       # eslint (flat config)

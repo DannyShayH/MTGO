@@ -10,7 +10,8 @@ import { copyRootDocs, RootDocsClashError } from "./root-docs.ts"
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url))
 const docsDir = fileURLToPath(new URL("../src/content/docs", import.meta.url))
 // astro.config.mjs reads BASE_PATH (from configure-pages in CI) and falls back to /MTGO
-const base = (config.base ?? "").replace(/\/+$/, "")
+let base = config.base ?? ""
+while (base.endsWith("/")) base = base.slice(0, -1)
 
 // The architecture rules' own Mermaid output, so the graph is the one `<pm> run arch:graph` prints.
 // Run with the package manager that started this script (npm_execpath), never an assumed one.

@@ -272,7 +272,7 @@ const isChildEvidence = (item: Pick<BoardIssue, "evidenceOnly">) =>
 type ScopeDecision = { childNumber: number; reason: string }
 
 const scopeLine =
-  /^\s*(?:[-*]\s*)?Scope decision:\s*#(\d+)\s*[—-]\s*removed\s*[—-]\s*reason:\s*(\S.*?)\s*$/i
+  /^\s*(?:[-*]\s*)?Scope decision:\s*#(\d+)\s*[—-]\s*removed\s*[—-]\s*reason:\s*(\S.*)$/i
 
 function readScopeDecisions(feature: Pick<BoardIssue, "body">): {
   decisions: ScopeDecision[]
@@ -633,9 +633,9 @@ function observeFeatures(
         .filter((line) => /^\s*(?:[-*]\s*)?Withdrawal reason\b/i.test(line))
       const withdrawalReason =
         withdrawn && withdrawalRecords.length === 1
-          ? (withdrawalRecords[0].match(
-              /^\s*(?:[-*]\s*)?Withdrawal reason:\s*(\S.*?)\s*$/i,
-            )?.[1] ?? null)
+          ? (withdrawalRecords[0]
+              .match(/^\s*(?:[-*]\s*)?Withdrawal reason:\s*(\S.*)$/i)?.[1]
+              .trimEnd() ?? null)
           : null
       if (withdrawn && !withdrawalReason)
         problem(feature, "Withdrawal reason is missing or ambiguous")

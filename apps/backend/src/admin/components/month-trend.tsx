@@ -99,7 +99,7 @@ export function MonthTrend({
     0,
     ordered.findIndex(({ month }) => month === selected),
   )
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const last = ordered.length - 1
     const next = {
       ArrowLeft: Math.max(0, selectedIndex - 1),
@@ -147,7 +147,6 @@ export function MonthTrend({
             <div
               role="radiogroup"
               aria-label="Month"
-              onKeyDown={onKeyDown}
               className="relative grid h-full gap-1"
               style={grid}
             >
@@ -165,6 +164,7 @@ export function MonthTrend({
                       tabIndex={index === selectedIndex ? 0 : -1}
                       aria-label={column.description}
                       onClick={() => onSelect(column.month)}
+                      onKeyDown={onKeyDown}
                       className={clx(
                         "focus-visible:shadow-borders-focus flex h-full w-full justify-center rounded-md outline-none",
                         // Touch screens would leave a tapped column looking hovered.

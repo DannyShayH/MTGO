@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
+import { resolveExecutable } from "./resolve-executable.mjs"
 
 test("a failing shard preserves its full log while limiting summary output", async () => {
   const root = await mkdtemp(join(tmpdir(), "coverage-shard-test-"))
@@ -17,7 +18,7 @@ test("a failing shard preserves its full log while limiting summary output", asy
       { mode: 0o755 },
     )
     const run = spawnSync(
-      "bash",
+      resolveExecutable("bash"),
       [fileURLToPath(new URL("./run-coverage-shard.sh", import.meta.url)), "3"],
       {
         cwd: root,

@@ -10,10 +10,11 @@ export async function measureQueries(
   connection: QueryEvents,
   read: string,
   run: () => Promise<unknown>,
+  isOwn: () => boolean = () => true,
 ) {
   let queries = 0
   const count = () => {
-    queries++
+    if (isOwn()) queries++
   }
   connection.on("query", count)
   const start = performance.now()

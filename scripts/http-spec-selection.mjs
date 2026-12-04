@@ -23,7 +23,7 @@ export const resolveImport = (base, files) =>
 function relativeImports(file, source, api) {
   const imports = []
   for (const [, specifier] of source.matchAll(
-    /(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g,
+    /(?:from|import)[\s(]*["'](\.{1,2}\/[^"']+)["']/g,
   )) {
     const base = posix.join(posix.dirname(file), specifier)
     const target = resolveImport(base, api)
@@ -112,6 +112,50 @@ function reaches(requested, prefix) {
 }
 
 /**
+ * The URL prefixes a changed file reaches, each with why, or in `all` the
+ * reason the whole suite must run.
+ */
+function reachedPrefixes(file, api) {
+  if (WHOLE_SUITE.test(file)) return { all: `${file} reaches every request` }
+  if (!file.startsWith("src/api/") || !/\.[jt]s$/.test(file))
+    return { prefixes: [] }
+  if (file.includes("/__tests__/")) return { prefixes: [] }
+  if (file === MIDDLEWARES) return { all: `${file} reaches every request` }
+  if (isRoute(file)) {
+    const segments = folderSegments(file)
+    return {
+      prefixes: [{ segments, reason: `${file} serves /${segments.join("/")}` }],
+    }
+  }
+  const prefixes = []
+  const importers = importersOf(file, api)
+  if (importers.includes(MIDDLEWARES)) {
+    // Middleware applies a folder's validators to the routes below it; a
+    // helper at the top of src/api can guard any request.
+    const segments = folderSegments(file)
+    if (!segments.length)
+      return { all: `${file} is used by middleware for every request` }
+    prefixes.push({
+      segments,
+      reason: `${file} is used by middleware for /${segments.join("/")}`,
+    })
+  }
+  const routes = importers.filter(isRoute)
+  for (const route of routes) {
+    const segments = folderSegments(route)
+    prefixes.push({
+      segments,
+      reason: `${file} is used by ${route} for /${segments.join("/")}`,
+    })
+  }
+  if (!routes.length && !importers.includes(MIDDLEWARES))
+    return {
+      all: `${file} is used by no route or middleware it can be traced to`,
+    }
+  return { prefixes }
+}
+
+/**
  * Selects the HTTP specs a set of changed backend files affects.
  *
  * - `changed`: changed files, relative to apps/backend
@@ -125,48 +169,9 @@ function reaches(requested, prefix) {
 export function selectHttpSpecs({ changed, api, specs }) {
   const prefixes = []
   for (const file of changed) {
-    if (WHOLE_SUITE.test(file))
-      return { all: `${file} reaches every request`, specs: [] }
-    if (!file.startsWith("src/api/") || !/\.[jt]s$/.test(file)) continue
-    if (file.includes("/__tests__/")) continue
-    if (file === MIDDLEWARES)
-      return { all: `${file} reaches every request`, specs: [] }
-    if (isRoute(file)) {
-      const segments = folderSegments(file)
-      prefixes.push({
-        segments,
-        reason: `${file} serves /${segments.join("/")}`,
-      })
-      continue
-    }
-    const importers = importersOf(file, api)
-    if (importers.includes(MIDDLEWARES)) {
-      // Middleware applies a folder's validators to the routes below it; a
-      // helper at the top of src/api can guard any request.
-      const segments = folderSegments(file)
-      if (!segments.length)
-        return {
-          all: `${file} is used by middleware for every request`,
-          specs: [],
-        }
-      prefixes.push({
-        segments,
-        reason: `${file} is used by middleware for /${segments.join("/")}`,
-      })
-    }
-    const routes = importers.filter(isRoute)
-    for (const route of routes) {
-      const segments = folderSegments(route)
-      prefixes.push({
-        segments,
-        reason: `${file} is used by ${route} for /${segments.join("/")}`,
-      })
-    }
-    if (!routes.length && !importers.includes(MIDDLEWARES))
-      return {
-        all: `${file} is used by no route or middleware it can be traced to`,
-        specs: [],
-      }
+    const reached = reachedPrefixes(file, api)
+    if (reached.all) return { all: reached.all, specs: [] }
+    prefixes.push(...reached.prefixes)
   }
   const selected = []
   for (const [spec, sources] of Object.entries(specs)) {
@@ -178,6 +183,6 @@ export function selectHttpSpecs({ changed, api, specs }) {
   }
   return {
     all: null,
-    specs: selected.sort((a, b) => a.spec.localeCompare(b.spec)),
+    specs: selected.toSorted((a, b) => a.spec.localeCompare(b.spec)),
   }
 }

@@ -42,6 +42,23 @@ describe("earnings performance measurement", () => {
     expect(connection.listenerCount("query")).toBe(0)
   })
 
+  it("counts only the queries the read claims as its own", async () => {
+    const connection = new EventEmitter()
+    let isOwn = false
+    const result = await measureQueries(
+      connection,
+      "earnings",
+      async () => {
+        connection.emit("query")
+        isOwn = true
+        connection.emit("query")
+        connection.emit("query")
+      },
+      () => isOwn,
+    )
+    expect(result.queries).toBe(2)
+  })
+
   it("removes its listener and propagates a read failure", async () => {
     const connection = new EventEmitter()
     const failure = new Error("read failed")

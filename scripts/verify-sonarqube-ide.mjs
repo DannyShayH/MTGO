@@ -57,7 +57,7 @@ function verifyJava(javaHome) {
     encoding: "utf8",
   })
   const versionOutput = `${result.stdout}${result.stderr}`
-  const versionMatch = versionOutput.match(/version "(\d+)/)
+  const versionMatch = /version "(\d+)/.exec(versionOutput)
 
   if (result.status !== 0 || !versionMatch) {
     fail(`Unable to read the Java version from ${javaExecutable}`)
@@ -218,7 +218,7 @@ function createProtocolClient(languageServer, extensionDirectory) {
       }
 
       const header = buffer.subarray(0, headerEnd).toString("ascii")
-      const lengthMatch = header.match(/Content-Length: (\d+)/i)
+      const lengthMatch = /Content-Length: (\d+)/i.exec(header)
       if (!lengthMatch) {
         fail(`Language server returned an invalid LSP header: ${header}`)
       }

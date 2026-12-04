@@ -1,6 +1,7 @@
 import "server-only"
 import { sdk } from "@lib/config"
 import { listRegions } from "@lib/data/regions"
+import { isEmailAddress } from "@lib/util/email-address"
 import { createCartWithItems, resolveRegion } from "@lib/util/server-cart"
 import { getRequestOrigin } from "@lib/util/site"
 import {
@@ -122,7 +123,7 @@ export const searchCatalog = async (
     MAX_SEARCH_LIMIT,
   )
   const offset = Math.max(
-    parseInt(String(pagination.cursor ?? "0"), 10) || 0,
+    Number.parseInt(String(pagination.cursor ?? "0"), 10) || 0,
     0,
   )
 
@@ -386,8 +387,6 @@ export const cancelCart = async (
 
 // Checkout
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
 const firstItem = (value: unknown) =>
   asObject(Array.isArray(value) ? value[0] : undefined)
 
@@ -405,7 +404,7 @@ const applyCheckoutDetails = async (
 
   const email = asString(buyer.email)
   if (email) {
-    if (!EMAIL_PATTERN.test(email)) {
+    if (!isEmailAddress(email)) {
       return ucpError(
         CHECKOUT,
         400,

@@ -75,8 +75,10 @@ export function formatCoverage({ threshold, files, below }) {
     const flag = percent < threshold ? `  (below ${threshold}%)` : ""
     return `${percent.toFixed(1).padStart(7)}%    ${share} ${file}${flag}`
   })
+  const changedFilesLabel =
+    below.length === 1 ? "changed file" : "changed files"
   const summary = below.length
-    ? `${below.length} changed file${below.length === 1 ? "" : "s"} below ${threshold}% branch coverage: ${below.join(", ")}`
+    ? `${below.length} ${changedFilesLabel} below ${threshold}% branch coverage: ${below.join(", ")}`
     : `Every changed file has at least ${threshold}% branch coverage.`
   return ["Branch coverage of changed backend files:", ...lines, summary].join(
     "\n",

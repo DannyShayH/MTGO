@@ -41,7 +41,11 @@ test("assigns every spec exactly once, the same way whatever the input order", (
     seconds: (index * 7) % 23,
   }))
   const shards = balanceShards(specs, 3)
-  assert.deepEqual(shards.flat().sort(), specs.map(({ path }) => path).sort())
+  const byPath = (a, b) => a.localeCompare(b)
+  assert.deepEqual(
+    shards.flat().sort(byPath),
+    specs.map(({ path }) => path).sort(byPath),
+  )
   assert.deepEqual(balanceShards([...specs].reverse(), 3), shards)
 })
 

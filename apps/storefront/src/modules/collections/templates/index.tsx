@@ -20,7 +20,7 @@ export default function CollectionTemplate({
   countryCode: string
   optionValueIds?: OptionValueIds
 }) {
-  const pageNumber = page ? parseInt(page) : 1
+  const pageNumber = page ? Number.parseInt(page) : 1
   const sort = sortBy || "created_at"
 
   return (

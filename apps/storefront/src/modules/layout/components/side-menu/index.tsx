@@ -1,6 +1,11 @@
 "use client"
 
-import { Popover, PopoverPanel, Transition } from "@headlessui/react"
+import {
+  Popover,
+  PopoverBackdrop,
+  PopoverPanel,
+  Transition,
+} from "@headlessui/react"
 import useToggleState from "@lib/hooks/use-toggle-state"
 import { ArrowRightMini, BarsThree, XMark } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
@@ -44,13 +49,11 @@ const SideMenu = ({ regions, locale }: SideMenuProps) => {
                 </Popover.Button>
               </div>
 
-              {open && (
-                <div
-                  className="pointer-events-auto fixed inset-0 z-[50] bg-mtogo-text-primary/30 motion-safe:animate-fade-in"
-                  onClick={close}
-                  data-testid="side-menu-backdrop"
-                />
-              )}
+              {/* Headless UI closes the menu on a click here (#325). */}
+              <PopoverBackdrop
+                className="pointer-events-auto fixed inset-0 z-[50] bg-mtogo-text-primary/30 motion-safe:animate-fade-in"
+                data-testid="side-menu-backdrop"
+              />
 
               <Transition
                 show={open}

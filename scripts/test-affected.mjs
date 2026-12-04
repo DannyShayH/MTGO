@@ -108,9 +108,8 @@ else if (httpSelection.specs.length)
   console.log(
     [
       "HTTP specs requesting the changed routes:",
-      ...httpSelection.specs.map(
-        ({ spec, reasons }) =>
-          `  ${spec}\n${reasons.map((reason) => `    ${reason}`).join("\n")}`,
+      ...httpSelection.specs.map(({ spec, reasons }) =>
+        ["  " + spec, ...reasons.map((reason) => "    " + reason)].join("\n"),
       ),
     ].join("\n"),
   )
@@ -139,8 +138,9 @@ const coverageArgs = (type) =>
 const removeCoverageRoot = async () => {
   if (coverageRoot) await rm(coverageRoot, { recursive: true, force: true })
 }
-const jest = (type, args, options = { stdio: "inherit" }) =>
+const jest = (type, args, options = {}) =>
   spawnSync(process.execPath, [jestBin, ...args, ...extra], {
+    stdio: "inherit",
     ...options,
     env: { ...process.env, TEST_TYPE: type, NODE_OPTIONS: node },
   })
@@ -215,7 +215,10 @@ for (const [type, args] of suites) {
   await reportCoverage()
   if (failed.length > 0) {
     console.error(
-      `Failed HTTP specs:\n${failed.map((spec) => `  ${relative(backend, spec)}`).join("\n")}`,
+      [
+        "Failed HTTP specs:",
+        ...failed.map((spec) => "  " + relative(backend, spec)),
+      ].join("\n"),
     )
     process.exit(1)
   }

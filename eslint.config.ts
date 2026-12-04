@@ -22,4 +22,20 @@ export default defineConfig([
       "@typescript-eslint/no-floating-promises": "error",
     },
   },
+  // The root scripts, tests included, as SonarQube Cloud analyses them
+  // (#325), so a script finding fails `npm run lint` before delivery.
+  { ignores: ["!scripts/**/*.test.mjs"] },
+  {
+    files: ["scripts/**/*.mjs"],
+    // Type information, which rules such as reduce-initial-value need.
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        project: "./scripts/tsconfig.json",
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    plugins: { sonarjs },
+    rules: sonarjs.configs.recommended.rules,
+  },
 ])

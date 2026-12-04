@@ -45,6 +45,12 @@ its parser uses the backend tsconfig. Medusa's preset keeps generated files,
 tests and fixtures outside production lint. The storefront retains its own
 Next.js lint configuration. This local scope is narrower than the Cloud scan.
 
+`npm run lint` then runs `npm run lint:scripts`, which applies the same SonarJS
+recommended rules to the root `scripts/*.mjs` files, their `*.test.mjs` tests
+included, as the Cloud scan analyses them. `scripts/tsconfig.json` gives the
+parser type information, which rules such as `reduce-initial-value` need. Before
+#325, script findings only showed up on `main` after `gh deliver` (#321, #322).
+
 The `lint` check runs in both `trunk-worthy` (pre-commit and issue-branch CI)
 and `ready-checks`. `trunk-worthy` also runs
 `shellcheck --enable=require-double-brackets scripts/*.sh`. ShellCheck is
@@ -60,15 +66,30 @@ Local checks cover these findings from issue #80:
 | S9383, unhandled promise          | `@typescript-eslint/no-floating-promises`             | Await navigation and propagate the async saved callback         |
 | S5145, log injection              | No equivalent taint analysis in this ESLint plugin    | Log only the count, without the external source timestamp       |
 | S6505, on-demand npm installation | ShellCheck does not model npm package resolution      | Use `npm exec --no -- medusa ...` to require installed packages |
+| S4036, command found through PATH | `sonarjs/no-os-command-from-path` in `scripts/`       | Start `resolveExecutable(name)`, an absolute path (#321)        |
+| S6959, `reduce()` without initial | `sonarjs/reduce-initial-value` in `scripts/`          | Give every `reduce()` an initial value (#322)                   |
 
 ShellCheck catches shell syntax and common shell mistakes, but does not catch
 S6505. Review every `npm exec` change for `--no` before its argument separator.
 SonarJS also checks maintainability, reliability and some security patterns; it
 does not reproduce the Cloud quality gate, security taint analysis, coverage or
 duplication checks. See the [plugin's rule list and limitations](https://github.com/SonarSource/SonarJS/tree/master/packages/analysis/src/jsts/eslint-plugin).
-Existing Cloud findings outside the new-code period remain out of scope; no
-rules are suppressed. The additional backend lint findings were small enough
+No rules are suppressed: a finding is fixed, or after review marked as a
+false positive on that one finding in SonarQube Cloud, with the reason
+recorded [below](#findings-reviewed-as-false-positives). The additional backend lint findings were small enough
 to fix in #80, including unused seed code and nested conditionals.
+
+### Findings reviewed as false positives
+
+The findings open on 4 December 2026 were fixed in #325, except these. Each one
+is marked in SonarQube Cloud with the reason below after the delivery is
+scanned. Re-check them when the code around them changes.
+
+| Rule  | Where                                                                                               | Why the code stays                                                                                                                                                                    |
+| ----- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S7767 | `seeded-random.ts`, `demo-world/plan.ts`, `statement-population-plan.ts`, `demo-statements-plan.ts` | `\| 0` wraps to a 32-bit integer in the mulberry32 generator and the string hashes. `Math.trunc` does not wrap, so every seeded plan would change.                                    |
+| S6845 | Admin statement page (days and entries tables), Restaurant menu section                             | `tabIndex={0}` on a labelled `role="region"` lets keyboard users scroll a table wider than the screen (WCAG 2.1.1). Removing it makes the hidden columns unreachable without a mouse. |
+| S9379 | Storefront location search                                                                          | Focus moves only after the Customer chooses to change location, into the search field that action opens. It never moves on page load.                                                 |
 
 ## SonarQube for IDE
 

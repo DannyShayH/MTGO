@@ -8,7 +8,8 @@ import config from "../astro.config.mjs"
 
 const distDir = fileURLToPath(new URL("../dist", import.meta.url))
 // astro.config.mjs already reads BASE_PATH (from configure-pages in CI) and falls back to /MTGO
-const base = (config.base ?? "").replace(/\/+$/, "")
+let base = config.base ?? ""
+while (base.endsWith("/")) base = base.slice(0, -1)
 
 function* htmlFiles(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

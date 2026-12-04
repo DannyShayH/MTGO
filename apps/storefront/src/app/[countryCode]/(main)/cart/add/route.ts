@@ -64,7 +64,10 @@ export async function POST(
 
   const form = await request.formData()
   const quantity = Math.min(
-    Math.max(parseInt(form.get("quantity")?.toString() ?? "1", 10) || 1, 1),
+    Math.max(
+      Number.parseInt(form.get("quantity")?.toString() ?? "1", 10) || 1,
+      1,
+    ),
     MAX_LINE_ITEM_QUANTITY,
   )
 

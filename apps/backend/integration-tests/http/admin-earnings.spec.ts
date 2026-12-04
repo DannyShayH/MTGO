@@ -18,6 +18,7 @@ import {
   restaurant,
   restaurantOrdersHarness,
 } from "../helpers/restaurant-orders"
+import { requestScope } from "../helpers/request-scope"
 
 jest.setTimeout(300000)
 
@@ -443,25 +444,27 @@ medusaIntegrationTestRunner({
       const knex = getContainer().resolve(
         ContainerRegistrationKeys.PG_CONNECTION,
       )
+      // Only the earnings request's own queries count: scheduled jobs and
+      // subscribers of the Orders just delivered share the connection.
+      const { headers, isActive } = requestScope()
       const readOnce = async () => {
         let response: { status: number } = { status: 0 }
         const { queries } = await measureQueries(
           knex,
           "earnings month",
           async () => {
-            response = await earnings()
+            response = await earnings(month(), { ...admin, ...headers })
           },
+          isActive,
         )
         expect(response.status).toBe(200)
         return queries
       }
-      // The connection also counts background work, such as subscribers of
-      // the Orders just delivered, which only ever adds queries. The lowest
-      // of a few reads is the read's own count.
       const readQueries = async () => {
         const counts: number[] = []
         for (let read = 0; read < 3; read++) counts.push(await readOnce())
-        return Math.min(...counts)
+        expect(new Set(counts).size).toBe(1)
+        return counts[0]
       }
 
       // Every Restaurant has a delivered Order, so a read that skips
@@ -469,6 +472,8 @@ medusaIntegrationTestRunner({
       await deliveredOrder(pizzeriaId)
       await deliveredOrder(burgerId)
       const withTwo = await readQueries()
+      // A scope that tags nothing would count no query at all.
+      expect(withTwo).toBeGreaterThan(0)
 
       for (let index = 0; index < 4; index++) {
         const { data } = await api.post(

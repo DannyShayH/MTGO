@@ -195,7 +195,7 @@ completeCartWorkflow.hooks.validate(
           relations: ["opening_hours_periods"],
         })
       const instant =
-        typeof requested === "string" ? Date.parse(requested) : NaN
+        typeof requested === "string" ? Date.parse(requested) : Number.NaN
       if (
         !container
           .resolve<IFlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)

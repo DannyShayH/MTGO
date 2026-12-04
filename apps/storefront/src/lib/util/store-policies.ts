@@ -10,7 +10,9 @@ export type StorePolicies = {
 
 const toNumber = (value: unknown) => {
   const number =
-    typeof value === "string" && value.trim() === "" ? NaN : Number(value)
+    typeof value === "string" && value.trim() === ""
+      ? Number.NaN
+      : Number(value)
   return Number.isFinite(number) && number >= 0 ? number : null
 }
 

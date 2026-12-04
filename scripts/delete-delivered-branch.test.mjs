@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
+import { resolveExecutable } from "./resolve-executable.mjs"
 
 const script = fileURLToPath(
   new URL("./delete-delivered-branch.sh", import.meta.url),
@@ -26,7 +27,7 @@ test("delivery cleanup deletes an existing branch and tolerates its absence", (t
   run("git", ["-C", cwd, "push", "origin", "HEAD:refs/heads/323-test"])
 
   const cleanup = (ref, remoteCwd = cwd) =>
-    spawnSync("bash", [script], {
+    spawnSync(resolveExecutable("bash"), [script], {
       cwd: remoteCwd,
       env: { ...process.env, GITHUB_REF_NAME: ref },
       encoding: "utf8",

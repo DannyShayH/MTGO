@@ -130,7 +130,7 @@ function listFiles(root: string, dir = ""): string[] {
 export function countTestCases(source: string): number {
   return (
     source.match(
-      /^\s*(?:it|test)(?:\.(?:only|skip|todo|fixme|fail|concurrent|each))*\s*\(/gm,
+      /^[ \t]*(?:it|test)(?:\.(?:only|skip|todo|fixme|fail|concurrent|each))*\s*\(/gm,
     )?.length ?? 0
   )
 }
