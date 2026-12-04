@@ -5,6 +5,7 @@ import { Link } from "react-router-dom"
 // One free-text bound for every operator and staff reason: deactivation,
 // rejection and Operator cancellation (`REJECTION_REASON_MAX_LENGTH`).
 import { DEACTIVATION_REASON_MAX_LENGTH as REASON_MAX_LENGTH } from "../../workflows/restaurants/deactivation-reason"
+import { money } from "../lib/money"
 import { sdk } from "../lib/restaurant-api"
 
 export type CancellationResult = {
@@ -45,11 +46,7 @@ export const REFUSALS: Record<string, string> = {
   refund_percentage_invalid: "Choose 25%, 50% or 75%.",
 }
 
-export const money = (amount: number, currency: string) =>
-  new Intl.NumberFormat("en-GB", {
-    style: "currency",
-    currency: currency.toUpperCase(),
-  }).format(amount)
+export { money }
 
 /** What a known refusal code in the error tells the operator; null for any other error. */
 export const refusalTextOf = (error: { message?: string } | null) => {

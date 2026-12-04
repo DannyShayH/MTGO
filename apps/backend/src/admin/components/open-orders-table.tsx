@@ -1,4 +1,12 @@
-import { Alert, Button, Container, Heading, Text, Tooltip } from "@medusajs/ui"
+import {
+  Alert,
+  Button,
+  Container,
+  Heading,
+  Table,
+  Text,
+  Tooltip,
+} from "@medusajs/ui"
 import {
   keepPreviousData,
   useQuery,
@@ -8,42 +16,14 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { sdk } from "../lib/restaurant-api"
 import {
-  openOrderStageLabels,
-  type OpenOrderStage,
-} from "../lib/operations-api"
-import { money, type OnCancelled, RefundsLink } from "./operator-cancel"
+  describeOpenOrder,
+  type OpenOrder,
+  type OpenOrdersPage,
+} from "../lib/open-orders"
+import { type OnCancelled, RefundsLink } from "./operator-cancel"
 import { PartialRefundCancelModal } from "./partial-refund-cancel"
 
 const PAGE_SIZE = 20
-
-/** One row of `GET /admin/operations/open-orders` (#293). */
-type OpenOrder = {
-  order_id: string
-  order_reference: number | null
-  restaurant: { id: string; name: string | null }
-  stage: OpenOrderStage
-  accepted_at: string
-  preparation_started_at: string | null
-  total: { amount_including_vat: number; currency_code: string } | null
-  available_actions: "cancel_with_partial_refund"[]
-}
-
-type OpenOrdersPage = {
-  open_orders: OpenOrder[]
-  count: number
-  limit: number
-  offset: number
-}
-
-/** "Accepted 12 min ago", or hours and minutes for older work. */
-const acceptedAgo = (acceptedAt: string, now: number) => {
-  const minutes = Math.max(
-    0,
-    Math.floor((now - new Date(acceptedAt).getTime()) / 60_000),
-  )
-  if (minutes < 60) return `Accepted ${minutes} min ago`
-  return `Accepted ${Math.floor(minutes / 60)} h ${minutes % 60} min ago`
-}
 
 function CancelAction({
   order,
@@ -53,7 +33,7 @@ function CancelAction({
   if (!order.available_actions.includes("cancel_with_partial_refund"))
     // Disabled buttons take no focus, so the hint is also written out.
     return (
-      <div className="flex flex-col items-start gap-1 md:items-end">
+      <div className="flex flex-col items-end gap-1">
         <Tooltip content="Only prepared food can be cancelled with a partial refund.">
           <span>
             <Button size="small" variant="secondary" disabled>
@@ -152,38 +132,64 @@ export function OpenOrdersTable() {
           No accepted Order is waiting to be handed over.
         </Text>
       )}
-      {rows.map((order) => (
-        <div
-          key={order.order_id}
-          className="flex flex-col gap-3 px-6 py-3 md:flex-row md:items-center md:justify-between"
-        >
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <Link
-                to={`/orders/${order.order_id}`}
-                className="txt-compact-small-plus text-ui-fg-interactive underline"
-              >
-                Order #{order.order_reference ?? "unknown"}
-              </Link>
-              <Text
-                size="small"
-                leading="compact"
-                weight="plus"
-                className="min-w-0 [overflow-wrap:anywhere]"
-              >
-                {order.restaurant.name ?? "Unknown Restaurant"}
-              </Text>
-            </div>
-            <Text size="small" leading="compact" className="text-ui-fg-subtle">
-              {openOrderStageLabels[order.stage]} ·{" "}
-              {acceptedAgo(order.accepted_at, now)}
-              {order.total &&
-                ` · ${money(order.total.amount_including_vat, order.total.currency_code)} paid`}
-            </Text>
-          </div>
-          <CancelAction order={order} onCancelled={onCancelled} />
+      {rows.length > 0 && (
+        // The table takes the width its columns need and scrolls sideways
+        // only when the page is narrower than that.
+        <div className="overflow-x-auto">
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell>Order</Table.HeaderCell>
+                <Table.HeaderCell>Restaurant</Table.HeaderCell>
+                <Table.HeaderCell>Stage</Table.HeaderCell>
+                <Table.HeaderCell className="text-right">
+                  Total paid
+                </Table.HeaderCell>
+                <Table.HeaderCell>Age</Table.HeaderCell>
+                <Table.HeaderCell className="text-right">
+                  <span className="sr-only">Action</span>
+                </Table.HeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {rows.map((order) => {
+                const row = describeOpenOrder(order, now)
+                return (
+                  <Table.Row key={order.order_id} className="h-auto">
+                    <Table.Cell className="whitespace-nowrap py-3">
+                      <Link
+                        to={`/orders/${order.order_id}`}
+                        className="txt-compact-small-plus text-ui-fg-interactive underline"
+                      >
+                        {row.reference}
+                      </Link>
+                    </Table.Cell>
+                    <Table.Cell className="py-3">
+                      {/* Table cells ignore max-width, so a block inside
+                          bounds the column and long names wrap within it. */}
+                      <div className="w-max min-w-[8rem] max-w-[16rem] whitespace-normal [overflow-wrap:anywhere]">
+                        {row.restaurant}
+                      </div>
+                    </Table.Cell>
+                    <Table.Cell className="whitespace-nowrap py-3">
+                      {row.stage}
+                    </Table.Cell>
+                    <Table.Cell className="whitespace-nowrap py-3 text-right tabular-nums">
+                      {row.paid}
+                    </Table.Cell>
+                    <Table.Cell className="whitespace-nowrap py-3">
+                      {row.age}
+                    </Table.Cell>
+                    <Table.Cell className="whitespace-nowrap py-3 text-right">
+                      <CancelAction order={order} onCancelled={onCancelled} />
+                    </Table.Cell>
+                  </Table.Row>
+                )
+              })}
+            </Table.Body>
+          </Table>
         </div>
-      ))}
+      )}
       {total > PAGE_SIZE && (
         <div className="flex items-center justify-between gap-2 px-6 py-4">
           <Text size="small" leading="compact" className="text-ui-fg-subtle">

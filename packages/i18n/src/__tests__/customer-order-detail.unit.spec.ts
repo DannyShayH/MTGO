@@ -6,6 +6,7 @@ import {
   foodProgressSteps,
   type FoodProgressFacts,
 } from "../customer-order-detail.ts"
+import { formatText } from "../format.ts"
 
 const placed = "2026-11-19T11:00:00.000Z"
 const accepted = "2026-11-19T11:02:00.000Z"
@@ -246,13 +247,49 @@ test("delivery outcome decisions retain only recorded milestones", () => {
   }
 })
 
-test("a Partial refund names the amount refunded of the amount paid and never promises the full amount (#293)", () => {
+test("a rendered Partial refund never doubles the full stop a Danish amount ends with (#313)", () => {
+  for (const [locale, tag] of [
+    ["da", "da-DK"],
+    ["en", "en-GB"],
+  ] as const) {
+    const money = (amount: number) =>
+      new Intl.NumberFormat(tag, { style: "currency", currency: "DKK" }).format(
+        amount,
+      )
+    for (const status of ["pending", "failed", "succeeded"] as const) {
+      const sentence = formatText(
+        CUSTOMER_ORDER_DETAIL_TEXT[locale][`refund_${status}_partial`],
+        { amount: money(47.5), paid: money(95) },
+      )
+      assert.doesNotMatch(sentence, /\.\./, `${locale} ${status}: ${sentence}`)
+    }
+  }
+})
+
+test("a Partial refund reads 'Refunded X of Y' in each state and never promises the full amount (#293, #313)", () => {
+  const expected = {
+    da: {
+      pending: "Refunderer {amount} af {paid} – det kan tage et øjeblik.",
+      failed:
+        "Refusion af {amount} af {paid} er ikke gået igennem endnu. Du får stadig pengene tilbage, og MTOGO følger op.",
+      // No closing full stop: a Danish amount already ends in "kr.".
+      succeeded: "Refunderet {amount} af {paid}",
+    },
+    en: {
+      pending: "Refunding {amount} of {paid}. This may take a moment.",
+      failed:
+        "Refund of {amount} of {paid} has not gone through yet. You will still get it, and MTOGO will follow up.",
+      succeeded: "Refunded {amount} of {paid}.",
+    },
+  } as const
   for (const locale of ["da", "en"] as const) {
     const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
     for (const status of ["pending", "failed", "succeeded"] as const) {
-      const sentence = text[`refund_${status}_partial`]
-      assert.match(sentence, /\{amount\}/, `${locale} ${status}`)
-      assert.match(sentence, /\{paid\}/, `${locale} ${status}`)
+      assert.equal(
+        text[`refund_${status}_partial`],
+        expected[locale][status],
+        `${locale} ${status}`,
+      )
     }
     assert.doesNotMatch(
       text.cancelled_operator_cancelled_partial,

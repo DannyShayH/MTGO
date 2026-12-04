@@ -26,11 +26,11 @@ export const CUSTOMER_ORDER_DETAIL_TEXT = {
     cancelled_operator_cancelled_partial:
       "MTOGO annullerede din ordre {time}. Du får en del af beløbet tilbage.",
     refund_pending_partial:
-      "Vi er ved at refundere {amount} af de {paid}, du betalte. Det kan tage et øjeblik.",
+      "Refunderer {amount} af {paid} – det kan tage et øjeblik.",
     refund_failed_partial:
-      "Refusionen af {amount} af de {paid}, du betalte, er ikke gået igennem endnu. Du får stadig pengene tilbage, og MTOGO følger op.",
-    refund_succeeded_partial:
-      "{amount} af de {paid}, du betalte, er refunderet til din betalingsmetode.",
+      "Refusion af {amount} af {paid} er ikke gået igennem endnu. Du får stadig pengene tilbage, og MTOGO følger op.",
+    // No closing full stop: a Danish amount already ends in "kr.".
+    refund_succeeded_partial: "Refunderet {amount} af {paid}",
     cancel_heading: "Fortryder du?",
     cancel_intro:
       "Restauranten har ikke accepteret ordren endnu. Du kan stadig annullere den og få hele beløbet refunderet.",
@@ -146,11 +146,10 @@ export const CUSTOMER_ORDER_DETAIL_TEXT = {
     cancelled_operator_cancelled_partial:
       "MTOGO cancelled your Order at {time}. You get part of the amount back.",
     refund_pending_partial:
-      "We are refunding {amount} of the {paid} you paid. This may take a moment.",
+      "Refunding {amount} of {paid}. This may take a moment.",
     refund_failed_partial:
-      "The refund of {amount} of the {paid} you paid has not gone through yet. You will still get it, and MTOGO will follow up.",
-    refund_succeeded_partial:
-      "{amount} of the {paid} you paid was refunded to your payment method.",
+      "Refund of {amount} of {paid} has not gone through yet. You will still get it, and MTOGO will follow up.",
+    refund_succeeded_partial: "Refunded {amount} of {paid}.",
     cancel_heading: "Changed your mind?",
     cancel_intro:
       "The Restaurant has not accepted your Order yet. You can still cancel it and get a full refund.",
