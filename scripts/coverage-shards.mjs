@@ -57,8 +57,9 @@ export function balanceShards(specs, count) {
     (a, b) => b.seconds - a.seconds || a.path.localeCompare(b.path),
   )
   for (const spec of ordered) {
-    const lightest = shards.reduce((least, shard) =>
-      shard.seconds < least.seconds ? shard : least,
+    const lightest = shards.reduce(
+      (least, shard) => (shard.seconds < least.seconds ? shard : least),
+      shards[0],
     )
     lightest.seconds += spec.seconds
     lightest.paths.push(spec.path)
