@@ -84,10 +84,31 @@ three Jest workers next to PostgreSQL; a fourth worker starves the database
 and the specs' latency checks fail.
 
 So the ready flow splits the suite over three runners at once with Jest's
-`--shard` option: shard 1 runs the first third of the spec files, shard 2 the
-second and shard 3 the last. Every spec runs exactly once. Each shard uploads
-only its raw coverage data and applies no threshold, because one third of the
-tests cannot cover the whole backend.
+`--shard` option. Every spec runs exactly once. Each shard uploads only its raw
+coverage data and applies no threshold, because one third of the tests cannot
+cover the whole backend.
+
+The split follows how long each spec takes, not Jest's default, which hashes
+the paths into three equal counts. That default gave one ready run 3.5, 5.3
+and 8.2 minutes of tests, so the slowest shard set the pace. The coverage run's
+test sequencer (`apps/backend/integration-tests/duration-sequencer.mjs`) puts
+the longest specs first, each onto the least loaded shard
+(`scripts/coverage-shards.mjs`). It reads each spec's duration from
+`apps/backend/integration-tests/spec-durations.json`. A spec not listed there
+is estimated from its number of tests: about 12 s to boot plus 2.6 s per test
+for an HTTP spec, 2 s for a unit spec.
+
+Every shard uploads its full test log (kept 14 days), which holds each spec's
+duration. When the shards drift apart, refresh the durations from the last
+successful ready run and commit the file:
+
+```bash
+node scripts/coverage-shards.mjs refresh
+```
+
+More Jest workers per shard do not help: the fourth worker starves
+PostgreSQL. A fourth shard would save about a minute and a half more, but adds
+a runner with its own two minutes of setup.
 
 The **coverage threshold** job then downloads the three reports, merges them
 into one, and applies the [80% threshold](/MTGO/quality/coverage/) to the

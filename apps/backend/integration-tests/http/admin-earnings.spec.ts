@@ -4,7 +4,8 @@ import {
   generateJwtToken,
   Modules,
 } from "@medusajs/framework/utils"
-import type { SettingsTypes } from "@medusajs/framework/types"
+import type { ExecArgs, SettingsTypes } from "@medusajs/framework/types"
+import seedDemoMenu from "../../src/scripts/seed-demo-menu"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
 import { copenhagenMonthOf } from "../../src/workflows/restaurant-finance/calculation"
@@ -12,7 +13,11 @@ import { closeRestaurantStatements } from "../../src/workflows/restaurant-financ
 import { recoverRestaurantFinanceWorkflow } from "../../src/workflows/restaurant-finance/reconciliation"
 import { recoverOrderOperationsWorkflow } from "../../src/workflows/order-operations"
 import syncStatementNavigation from "../../src/jobs/sync-statement-navigation"
-import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
+import { measureQueries } from "../../src/scripts/earnings-performance-measurement"
+import {
+  restaurant,
+  restaurantOrdersHarness,
+} from "../helpers/restaurant-orders"
 
 jest.setTimeout(300000)
 
@@ -32,6 +37,7 @@ medusaIntegrationTestRunner({
     const {
       placePaidOrder,
       signInAsStaffOf,
+      activate,
       accept,
       startPreparation,
       markReady,
@@ -431,6 +437,55 @@ medusaIntegrationTestRunner({
           completeness: burger.completeness,
         },
       ])
+    })
+
+    it("reads a month in the same number of queries whatever the number of Restaurants (#315)", async () => {
+      const knex = getContainer().resolve(
+        ContainerRegistrationKeys.PG_CONNECTION,
+      )
+      const readQueries = async () => {
+        let response: { status: number } = { status: 0 }
+        const { queries } = await measureQueries(
+          knex,
+          "earnings month",
+          async () => {
+            response = await earnings()
+          },
+        )
+        expect(response.status).toBe(200)
+        return queries
+      }
+
+      // Every Restaurant has a delivered Order, so a read that skips
+      // Restaurants without Orders cannot hide a per-Restaurant loop.
+      await deliveredOrder(pizzeriaId)
+      await deliveredOrder(burgerId)
+      const withTwo = await readQueries()
+
+      for (let index = 0; index < 4; index++) {
+        const { data } = await api.post(
+          "/admin/restaurants",
+          restaurant(`Extra Restaurant ${index}`, `Ekstravej ${index}`),
+          { headers: admin },
+        )
+        const id = data.restaurant.id
+        await seedDemoMenu({
+          container: getContainer(),
+          args: [id],
+        } as ExecArgs)
+        await activate(id)
+        staffOf[id] = await signInAsStaffOf(
+          id,
+          `admin-earnings-${id}-${Date.now()}@example.test`,
+        )
+        await deliveredOrder(id)
+      }
+
+      const withSix = await readQueries()
+
+      // A per-Restaurant read (#292) would add roughly 17 queries per
+      // Restaurant; this allows only a small, fixed tolerance.
+      expect(withSix).toBeLessThanOrEqual(withTwo + 2)
     })
 
     it("pages, sorts and searches a month's Restaurants while the summary covers them all", async () => {

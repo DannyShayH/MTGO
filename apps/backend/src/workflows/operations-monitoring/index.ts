@@ -146,7 +146,7 @@ const readFullRefundsStep = createStep(
  * complete ISO weeks before the current one (#269), each period derived from
  * the one `now`.
  */
-const readVolumeStep = createStep(
+const readOrderVolumeStep = createStep(
   "read-order-volume",
   async (input: OperationsInput, { container }) => {
     const operations = container.resolve<OrderOperationModuleService>(
@@ -323,7 +323,7 @@ export const readOperationsWorkflow = createWorkflow(
     const open = readOpenOrdersStep(input)
     const work = readDeliveryWorkStep(input)
     const fullRefunds = readFullRefundsStep(input)
-    const volume = readVolumeStep(input)
+    const volume = readOrderVolumeStep(input)
     const speed = readSpeedStep(input)
     const unfulfilled = readUnfulfilledOrdersStep(input)
     const rating = readCustomerRatingStep(input)

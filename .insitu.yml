@@ -83,7 +83,8 @@ inventory:
           ../../scripts/merge-coverage.test.mjs \
           ../../scripts/http-spec-selection.test.mjs \
           ../../scripts/run-coverage-shard.test.mjs \
-          ../../scripts/latency-report.test.mjs
+          ../../scripts/latency-report.test.mjs \
+          ../../scripts/coverage-shards.test.mjs
 
   - id: package-tests
     name: Run the shared package tests (fast, no database)

@@ -39,6 +39,10 @@ module.exports = {
 }
 
 if (process.env.TEST_TYPE === "coverage") {
+  // CI splits this run over three runners with --shard: by spec duration,
+  // not Jest's path hash (scripts/coverage-shards.mjs).
+  module.exports.testSequencer =
+    "<rootDir>/integration-tests/duration-sequencer.mjs"
   module.exports.testMatch = [
     "**/src/**/__tests__/**/*.unit.spec.[jt]s",
     "**/integration-tests/http/*.spec.[jt]s",

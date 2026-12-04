@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { MedusaError } from "@medusajs/framework/utils"
 
 export type PasswordPolicyError =
   "password_too_short" | "password_too_long" | "password_breached"
@@ -44,7 +45,11 @@ export async function checkPassword(
         signal: AbortSignal.timeout(2000),
       },
     )
-    if (!response.ok) throw new Error("Pwned Passwords request failed")
+    if (!response.ok)
+      throw new MedusaError(
+        MedusaError.Types.UNEXPECTED_STATE,
+        "Pwned Passwords request failed",
+      )
     const body = await response.text()
     if (
       body.split(/\r?\n/).some((line) => {

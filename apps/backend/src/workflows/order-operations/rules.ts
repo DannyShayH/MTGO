@@ -125,7 +125,6 @@ export function decideCancellation(
 export const REJECTION_REASON_MAX_LENGTH = DEACTIVATION_REASON_MAX_LENGTH
 
 // Control characters except tab and line feed, which a note may contain.
-// eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B-\u001F\u007F]/g
 
 /**

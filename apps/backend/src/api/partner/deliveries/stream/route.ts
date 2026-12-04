@@ -6,7 +6,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { createLogRecord, requestId } from "@dtc/logging"
 import { sessionExpiresAt } from "../../../session-expiry"
 import { EVENT_STREAM_HEADERS, endFeedOnShutdown } from "../../../event-stream"
-import { readDeliveryFeedWorkflow } from "../../../../workflows/delivery/feed"
+import { readDeliveryFeedStateWorkflow } from "../../../../workflows/delivery/feed"
 import type { DeliveryFeedState } from "../../../../workflows/delivery/delivery-feed"
 
 /** How often the open feed rechecks agent access and rereads durable state. */
@@ -39,7 +39,7 @@ export async function GET(
   const agentId = req.auth_context.actor_id
   let announced: DeliveryFeedState | null = null
   const readFeed = async () => {
-    const { result } = await readDeliveryFeedWorkflow(req.scope).run({
+    const { result } = await readDeliveryFeedStateWorkflow(req.scope).run({
       input: { agent_id: agentId, announced },
     })
     announced = result.announced

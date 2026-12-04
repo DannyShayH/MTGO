@@ -103,7 +103,7 @@ export default function ProductActions({
     }
 
     router.replace(pathname + "?" + params.toString())
-  }, [selectedVariant, isValidVariant, isUrlVariantApplied])
+  }, [selectedVariant, isValidVariant, isUrlVariantApplied, pathname, router])
 
   const inStock = useMemo(
     () => isVariantInStock(selectedVariant),

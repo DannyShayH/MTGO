@@ -69,12 +69,19 @@ describe("recordLatency", () => {
     )
   })
 
-  it("writes nothing without a report directory and still returns the figures", () => {
+  it("writes nothing without LATENCY_REPORT_DIR and still returns the figures", () => {
+    // The ready flow sets it for the whole shard: this test must not add a
+    // made-up workload to the run's real report (#320).
+    const reportDir = process.env.LATENCY_REPORT_DIR
+    delete process.env.LATENCY_REPORT_DIR
     const log = jest.fn()
+    try {
+      const latency = recordLatency("menu", twenty, { log })
 
-    const latency = recordLatency("menu", twenty, { dir: undefined, log })
-
-    expect(latency.shareWithin(2000)).toBe(1)
-    expect(log).toHaveBeenCalledTimes(1)
+      expect(latency.shareWithin(2000)).toBe(1)
+      expect(log).toHaveBeenCalledTimes(1)
+    } finally {
+      if (reportDir !== undefined) process.env.LATENCY_REPORT_DIR = reportDir
+    }
   })
 })

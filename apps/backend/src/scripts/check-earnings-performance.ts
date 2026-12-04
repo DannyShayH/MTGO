@@ -1,97 +1,115 @@
 /**
- * Measure Earnings and the busiest Restaurant's statements using the same
- * workflow reads as the HTTP routes. Run from apps/backend:
+ * Times the Earnings reads (#315; ADR-0014, product acceptance: "95% of
+ * ordinary requests within two seconds") under twenty simultaneous
+ * journeys over HTTP, the way the other reporting reads are measured
+ * (check-operations-performance.ts, check-statement-population.ts). Run
+ * from apps/backend with the backend running (MEDUSA_BACKEND_URL, default
+ * http://localhost:9000):
  *
  *   npx medusa exec ./src/scripts/check-earnings-performance.ts
  *
- * Query counts include other activity on this process's database connection;
- * run without background jobs for comparable measurements. The two Earnings
- * reads are also measured together, as on the Admin page.
+ * Each journey opens the Earnings page as an operator: `GET /admin/earnings`
+ * and `GET /admin/earnings/{current month}` at the same time, then
+ * `GET /admin/earnings/{previous month}`, in EARNINGS_PERFORMANCE_ROUNDS
+ * rounds (5) of twenty simultaneous journeys, after one unmeasured warm-up
+ * journey. It reports how many requests completed within two seconds
+ * against the 95% target and exits non-zero below it.
  *
- * It then reconciles (#292): for the current and the previous month, every
- * Restaurant's Earnings row must be exactly the summary of its own statement
- * read, and the script fails naming any Restaurant that differs.
+ * It also reconciles (#292): for the current and the previous month, every
+ * Restaurant's Earnings row must be exactly the summary of its own
+ * statement read, and the script fails naming any Restaurant that differs.
+ *
+ * Requests are signed with a short-lived operator token made with the
+ * backend's JWT secret, so no password is needed. It prints one JSON report
+ * on stdout.
  */
+import os from "node:os"
 import type { ExecArgs } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
+  generateJwtToken,
   MedusaError,
+  Modules,
 } from "@medusajs/framework/utils"
-import { ORDER_OPERATION_MODULE } from "../modules/order-operation"
-import type OrderOperationModuleService from "../modules/order-operation/service"
+import { summarizeReads } from "../lib/read-timing"
 import { RESTAURANT_MODULE } from "../modules/restaurant"
 import type RestaurantModuleService from "../modules/restaurant/service"
 import { copenhagenMonthOf } from "../workflows/restaurant-finance/calculation"
 import { statementSummary } from "../workflows/restaurant-finance/earnings-rules"
-import {
-  listEarnings,
-  readEarnings,
-} from "../workflows/restaurant-finance/earnings"
-import {
-  listStatements,
-  readStatement,
-} from "../workflows/restaurant-finance/statement"
-import {
-  busiestRestaurant,
-  earningsMismatches,
-  measureQueries,
-} from "./earnings-performance-measurement"
+import { readEarnings } from "../workflows/restaurant-finance/earnings"
+import { readStatement } from "../workflows/restaurant-finance/statement"
+import { earningsMismatches } from "./earnings-performance-measurement"
+
+const JOURNEYS = 20
+const TARGET_MS = 2000
+
+type Read = "trend" | "current month" | "previous month"
+type Timed = { read: Read; status: number; ms: number }
 
 export default async function checkEarningsPerformance({
   container,
 }: ExecArgs) {
-  const restaurants = await container
-    .resolve<RestaurantModuleService>(RESTAURANT_MODULE)
-    .listRestaurants({}, { select: ["id"], withDeleted: true, take: null })
+  const base = process.env.MEDUSA_BACKEND_URL ?? "http://localhost:9000"
+  const rounds = Number(process.env.EARNINGS_PERFORMANCE_ROUNDS ?? 5)
+  const config = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+  const secret = config.projectConfig.http.jwtSecret!
+  const restaurantModule =
+    container.resolve<RestaurantModuleService>(RESTAURANT_MODULE)
+  const restaurants = await restaurantModule.listRestaurants(
+    {},
+    { select: ["id"], withDeleted: true, take: null },
+  )
   if (!restaurants.length)
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "No Restaurants found")
+  const [operator] = await container
+    .resolve(Modules.USER)
+    .listUsers({}, { take: 1, order: { created_at: "ASC" } })
+  if (!operator)
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "No operator found")
+  const admin = `Bearer ${generateJwtToken(
+    {
+      actor_id: operator.id,
+      actor_type: "user",
+      auth_identity_id: "earnings-performance",
+    },
+    { secret, expiresIn: "1h" },
+  )}`
 
-  const operations = await container
-    .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
-    .listOrderOperations({}, { select: ["restaurant_id"], take: null })
-  const busiest = busiestRestaurant(restaurants, operations)!
   const month = copenhagenMonthOf(new Date())
-  const connection = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
-  const measure = async (read: string, run: () => Promise<unknown>) => {
-    return measureQueries(connection, read, run)
+  const [year, number] = month.split("-").map(Number)
+  const previous = copenhagenMonthOf(new Date(Date.UTC(year, number - 2, 15)))
+
+  const step = async (read: Read, url: string, timed: Timed[]) => {
+    const start = performance.now()
+    const response = await fetch(url, { headers: { authorization: admin } })
+    await response.arrayBuffer()
+    timed.push({ read, status: response.status, ms: performance.now() - start })
   }
-  const trend = () => listEarnings(container, { limit: 12, offset: 0 })
-  const earnings = () =>
-    readEarnings(container, { month, limit: 50, offset: 0 })
-  const timings: { read: string; ms: number; queries: number }[] = []
-  timings.push(await measure("earnings trend", trend))
-  timings.push(await measure("earnings month", earnings))
-  timings.push(
-    await measure("earnings page (both requests)", () =>
-      Promise.all([trend(), earnings()]),
-    ),
-  )
-  timings.push(
-    await measure("partner statement list", () =>
-      listStatements(container, {
-        restaurant_id: busiest.id,
-        limit: 12,
-        offset: 0,
-      }),
-    ),
-  )
-  timings.push(
-    await measure("partner statement month", () =>
-      readStatement(container, {
-        restaurant_id: busiest.id,
-        month,
-        limit: 50,
-        offset: 0,
-      }),
-    ),
-  )
+  const journey = async () => {
+    const timed: Timed[] = []
+    await Promise.all([
+      step("trend", `${base}/admin/earnings`, timed),
+      step("current month", `${base}/admin/earnings/${month}`, timed),
+    ])
+    await step("previous month", `${base}/admin/earnings/${previous}`, timed)
+    return timed
+  }
+  await journey()
+  const timings: Timed[] = []
+  for (let round = 0; round < rounds; round++)
+    timings.push(
+      ...(
+        await Promise.all(Array.from({ length: JOURNEYS }, () => journey()))
+      ).flat(),
+    )
+  const reads: Read[] = ["trend", "current month", "previous month"]
+  const overall = summarizeReads(timings, TARGET_MS)
+
   const reconciliation: {
     month: string
     restaurants: number
     mismatches: string[]
   }[] = []
-  const [year, number] = month.split("-").map(Number)
-  const previous = copenhagenMonthOf(new Date(Date.UTC(year, number - 2, 15)))
   for (const reconciled of [month, previous]) {
     const earnings = await readEarnings(container, {
       month: reconciled,
@@ -125,9 +143,41 @@ export default async function checkEarningsPerformance({
       mismatches: earningsMismatches(earnings.restaurants, statements),
     })
   }
-  process.stdout.write(
-    `${JSON.stringify({ month, restaurants: restaurants.length, busiest_restaurant_id: busiest.id, busiest_orders: busiest.orders, timings, reconciliation }, null, 2)}\n`,
-  )
+  const orderModule = container.resolve(Modules.ORDER)
+  const report = {
+    population: {
+      restaurants: restaurants.length,
+      orders: (await orderModule.listAndCountOrders({}, { take: 1 }))[1],
+    },
+    timing: {
+      workload: `${JOURNEYS} simultaneous journeys x ${rounds} rounds, 3 reads each (trend; current month; previous month), after one unmeasured warm-up journey`,
+      target: "95% within 2000 ms",
+      met: overall.met,
+      overall,
+      by_read: Object.fromEntries(
+        reads.map((read) => [
+          read,
+          summarizeReads(
+            timings.filter((row) => row.read === read),
+            TARGET_MS,
+          ),
+        ]),
+      ),
+    },
+    reconciliation,
+    environment: {
+      measured_at: new Date().toISOString(),
+      backend: base,
+      node: process.version,
+      platform: `${os.type()} ${os.release()}`,
+      cpus: `${os.cpus().length} x ${os.cpus()[0]?.model ?? "unknown"}`,
+      memory_gb: Math.round(os.totalmem() / 2 ** 30),
+      node_env: process.env.NODE_ENV,
+      // The staging Droplet's worker mode; null outside staging.
+      staging_split_worker: process.env.STAGING_SPLIT_WORKER ?? null,
+    },
+  }
+  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
   const mismatched = reconciliation.flatMap(({ month, mismatches }) =>
     mismatches.map((id) => `${month} ${id}`),
   )
@@ -135,5 +185,10 @@ export default async function checkEarningsPerformance({
     throw new MedusaError(
       MedusaError.Types.UNEXPECTED_STATE,
       `Earnings differ from the statements: ${mismatched.join(", ")}`,
+    )
+  if (!overall.met)
+    throw new MedusaError(
+      MedusaError.Types.UNEXPECTED_STATE,
+      `Only ${overall.within_target} of Earnings reads were within ${TARGET_MS} ms (target 95%)`,
     )
 }

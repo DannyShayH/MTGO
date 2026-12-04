@@ -125,6 +125,8 @@ services:
     environment:
       <<: *backend-environment
       MEDUSA_WORKER_MODE: shared
+      # Reported by the Earnings performance check (#315).
+      STAGING_SPLIT_WORKER: ${STAGING_SPLIT_WORKER:-false}
     depends_on:
       redis:
         condition: service_healthy

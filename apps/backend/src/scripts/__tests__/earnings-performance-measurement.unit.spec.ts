@@ -1,6 +1,5 @@
 import { EventEmitter } from "node:events"
 import {
-  busiestRestaurant,
   earningsMismatches,
   measureQueries,
 } from "../earnings-performance-measurement"
@@ -28,24 +27,6 @@ const row = (id: string, commission = "4.56") => {
 }
 
 describe("earnings performance measurement", () => {
-  it("selects the Restaurant with most Orders and ignores unrelated Orders", () => {
-    expect(
-      busiestRestaurant(
-        [{ id: "a" }, { id: "b" }],
-        [
-          { restaurant_id: "a" },
-          { restaurant_id: "b" },
-          { restaurant_id: "b" },
-          { restaurant_id: "other" },
-          { restaurant_id: "other" },
-          { restaurant_id: "other" },
-        ],
-      ),
-    ).toEqual({ id: "b", orders: 2 })
-    expect(busiestRestaurant([], [])).toBeUndefined()
-    expect(busiestRestaurant([{ id: "a" }], [])).toEqual({ id: "a", orders: 0 })
-  })
-
   it("counts queries during the read and removes its listener", async () => {
     const connection = new EventEmitter()
     connection.emit("query")

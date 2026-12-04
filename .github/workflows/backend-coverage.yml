@@ -118,14 +118,17 @@ jobs:
           GITHUB_ACTIONS="$INSITU_REPORT_STATUSES" \
             gh insitu run "ready-backend-coverage-${{ matrix.shard }}" --verbose
 
-      - name: Upload the failed shard's full test log
-        if: failure()
+      # Kept after success too: each spec's duration in it is what
+      # scripts/coverage-shards.mjs refresh balances the shards by.
+      - name: Upload the shard's full test log
+        if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: backend-coverage-log-${{ matrix.shard }}-${{ github.sha }}
           path: tmp/coverage-shard-${{ matrix.shard }}.log
           if-no-files-found: ignore
-          retention-days: 3
+          retention-days: 14
 
       # Information only (#320): never fails the shard, and runs after a
       # failure too, when a latency check that missed its target is most

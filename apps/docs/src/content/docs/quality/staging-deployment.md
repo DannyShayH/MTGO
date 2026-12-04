@@ -475,6 +475,23 @@ container. New photos live in the private Tigris `mtogo` bucket, while legacy
 local uploads remain in `mtogo-staging_backend-static`. Redis holds events, workflow state
 and sessions: restarting it signs users out but loses no business data.
 
+### Earnings performance check
+
+Measure the Earnings page under twenty simultaneous journeys (#315), as
+[Earnings performance](/MTGO/quality/earnings-performance/) records it:
+
+```bash
+sudo mtogo-deploy.sh compose run --rm migrate npm exec --no -- medusa exec ./src/scripts/check-earnings-performance.js
+```
+
+It signs its own short-lived operator token from the backend's `JWT_SECRET`,
+so it needs no password, and prints one JSON report: the Restaurant and
+Order counts, the timings by read, the reconciliation against each
+Restaurant's own statement and the worker mode (`STAGING_SPLIT_WORKER`, passed
+to the `migrate` container). It fails when fewer than 95% of the reads
+answered within two seconds, or an Earnings row disagrees with its
+Restaurant's statement.
+
 ### End legacy Orders without timing
 
 Orders placed before the Order Operations module show "Timing unknown" and

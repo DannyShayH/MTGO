@@ -23,7 +23,7 @@ import { ORDER_OPERATION_MODULE } from "../../modules/order-operation"
 import { nativeCancellationPlan, type NativeOrderFacts } from "./refund-rules"
 import type OrderOperationModuleService from "../../modules/order-operation/service"
 
-const recordNativeCancellationStep = createStep(
+const recordNativeOrderCancellationStep = createStep(
   "record-native-order-cancellation",
   async (input: { order_id: string }, { container }) => {
     const service = container.resolve<OrderOperationModuleService>(
@@ -127,7 +127,7 @@ export const syncNativeOrderCancellationWorkflow = createWorkflow(
         transform({ input }, ({ input }) => ({ orderIds: [input.order_id] })),
       )
     })
-    recordNativeCancellationStep({ order_id: input.order_id })
+    recordNativeOrderCancellationStep({ order_id: input.order_id })
     return new WorkflowResponse(undefined)
   },
 )

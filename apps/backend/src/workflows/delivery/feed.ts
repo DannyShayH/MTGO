@@ -28,7 +28,7 @@ export const DELIVERY_FEED_AVAILABLE_LIMIT = 50
  * area change narrows or widens what is announced at once. Any process may
  * have written the records; the feed needs no messaging between them.
  */
-const readDeliveryFeedStep = createStep(
+const readDeliveryFeedStateStep = createStep(
   "read-delivery-feed-state",
   async (
     input: { agent_id: string; announced: DeliveryFeedState | null },
@@ -112,9 +112,9 @@ const readDeliveryFeedStep = createStep(
  * An agent's feed read (#165): authorization, then which of the available and
  * current projections changed since the connection last looked.
  */
-export const readDeliveryFeedWorkflow = createWorkflow(
+export const readDeliveryFeedStateWorkflow = createWorkflow(
   "read-delivery-feed-state",
   function (input: { agent_id: string; announced: DeliveryFeedState | null }) {
-    return new WorkflowResponse(readDeliveryFeedStep(input))
+    return new WorkflowResponse(readDeliveryFeedStateStep(input))
   },
 )
