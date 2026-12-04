@@ -23,6 +23,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { resolveExecutable } from "./resolve-executable.mjs"
 
 const LIMITS = [
   ["1000", "1 s"],
@@ -172,8 +173,20 @@ function summary(dir) {
   )
 }
 
-function history(count) {
-  const gh = (args) => execFileSync("gh", args, { encoding: "utf8" })
+/** gh at a fixed path, so the child process does not search PATH (S4036). */
+function runGh(args, options = {}) {
+  return execFileSync(resolveExecutable("gh"), args, {
+    encoding: "utf8",
+    ...options,
+  })
+}
+
+/**
+ * The reports of the last `count` completed ready runs, one list per run that
+ * measured anything. A run without `latency-report-*` artifacts (from before
+ * #320, or expired) is skipped.
+ */
+export function collectHistory(count, gh = runGh) {
   const runs = JSON.parse(
     gh([
       "run",
@@ -194,8 +207,7 @@ function history(count) {
     for (const { databaseId } of runs) {
       const dir = join(root, String(databaseId))
       try {
-        execFileSync(
-          "gh",
+        gh(
           [
             "run",
             "download",
@@ -208,7 +220,6 @@ function history(count) {
           { stdio: "ignore" },
         )
       } catch {
-        // A run from before #320, or one whose artifacts expired.
         continue
       }
       const reports = parseReports(readReportFiles(dir))
@@ -217,8 +228,13 @@ function history(count) {
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+  return { runs: runs.length, measured }
+}
+
+function history(count) {
+  const { runs, measured } = collectHistory(count)
   process.stdout.write(
-    `Latency checks over ${measured.length} of the last ${runs.length} ready runs:\n\n${historyTable(measured)}\n`,
+    `Latency checks over ${measured.length} of the last ${runs} ready runs:\n\n${historyTable(measured)}\n`,
   )
 }
 

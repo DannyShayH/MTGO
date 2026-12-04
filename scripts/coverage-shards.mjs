@@ -24,6 +24,7 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
+import { resolveExecutable } from "./resolve-executable.mjs"
 
 /** Booting a Medusa app and migrating its database, per HTTP spec. */
 const HTTP_SPEC_BOOT_SECONDS = 12
@@ -117,7 +118,10 @@ function coverageSpecs() {
 
 function refresh(runId) {
   const gh = (args, options = {}) =>
-    execFileSync("gh", args, { encoding: "utf8", ...options })
+    execFileSync(resolveExecutable("gh"), args, {
+      encoding: "utf8",
+      ...options,
+    })
   const id =
     runId ??
     JSON.parse(

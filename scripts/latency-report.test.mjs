@@ -1,6 +1,13 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { historyTable, parseReports, summaryTable } from "./latency-report.mjs"
+import { mkdirSync, writeFileSync, existsSync } from "node:fs"
+import { join } from "node:path"
+import {
+  collectHistory,
+  historyTable,
+  parseReports,
+  summaryTable,
+} from "./latency-report.mjs"
 
 const report = (workload, p95, within1000, within1500 = 1, within2000 = 1) => ({
   workload,
@@ -72,4 +79,59 @@ test("counts, per workload over several runs, how many would fail at each limit"
     lines[3],
     /^\| Menu browsing \| 3 \| 700 ms \| 800 ms \| 1100 ms \| 1 \| 0 \| 0 \|$/,
   )
+})
+
+test("history lists the completed ready runs, downloads each one's latency reports and skips runs without them", () => {
+  const calls = []
+  let downloadRoot
+  const gh = (args) => {
+    calls.push(args)
+    if (args[1] === "list")
+      return JSON.stringify([
+        { databaseId: 301 },
+        { databaseId: 302 },
+        { databaseId: 303 },
+      ])
+    const id = args[2]
+    const dir = args[args.indexOf("--dir") + 1]
+    downloadRoot = join(dir, "..")
+    // 302 predates #320 or its artifacts expired: gh fails the download.
+    if (id === "302") throw new Error("no artifact matches")
+    mkdirSync(join(dir, `latency-report-${id}`), { recursive: true })
+    // Only 301 measured anything; 303's artifact is empty.
+    if (id === "301")
+      writeFileSync(
+        join(dir, "latency-report-301", "reports.jsonl"),
+        `${JSON.stringify(report("Menu browsing", 800, 1))}\n`,
+      )
+    return ""
+  }
+
+  const { runs, measured } = collectHistory(3, gh)
+
+  assert.deepEqual(calls[0], [
+    "run",
+    "list",
+    "--workflow",
+    "on_ready.yml",
+    "--status",
+    "completed",
+    "--limit",
+    "3",
+    "--json",
+    "databaseId",
+  ])
+  assert.deepEqual(
+    calls.slice(1).map((args) => [args.slice(0, 3), args.slice(3, 5)]),
+    ["301", "302", "303"].map((id) => [
+      ["run", "download", id],
+      ["--pattern", "latency-report-*"],
+    ]),
+  )
+  assert.equal(runs, 3)
+  assert.deepEqual(
+    measured.map((reports) => reports.map(({ workload }) => workload)),
+    [["Menu browsing"]],
+  )
+  assert.equal(existsSync(downloadRoot), false, "downloads are cleaned up")
 })

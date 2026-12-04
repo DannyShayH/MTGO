@@ -443,7 +443,7 @@ medusaIntegrationTestRunner({
       const knex = getContainer().resolve(
         ContainerRegistrationKeys.PG_CONNECTION,
       )
-      const readQueries = async () => {
+      const readOnce = async () => {
         let response: { status: number } = { status: 0 }
         const { queries } = await measureQueries(
           knex,
@@ -454,6 +454,14 @@ medusaIntegrationTestRunner({
         )
         expect(response.status).toBe(200)
         return queries
+      }
+      // The connection also counts background work, such as subscribers of
+      // the Orders just delivered, which only ever adds queries. The lowest
+      // of a few reads is the read's own count.
+      const readQueries = async () => {
+        const counts: number[] = []
+        for (let read = 0; read < 3; read++) counts.push(await readOnce())
+        return Math.min(...counts)
       }
 
       // Every Restaurant has a delivered Order, so a read that skips
