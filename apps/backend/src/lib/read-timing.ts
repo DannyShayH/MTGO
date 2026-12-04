@@ -1,8 +1,10 @@
 /**
  * Summaries for the population checks that time reads under simultaneous
- * journeys (#235, #243) and the finalization run they report (#243). Pure,
- * so the checks' reported figures have tests.
+ * journeys (#235, #243) and the finalization run they report (#243), and the
+ * environment they were measured in (#316). Pure apart from reading the
+ * host, so the checks' reported figures have tests.
  */
+import os from "node:os"
 
 /** One timed request: its HTTP status and duration. */
 export type TimedRead = { status: number; ms: number }
@@ -72,5 +74,26 @@ export function timeLatestFinalizationRun(months: StoredFinalization[]) {
       previous = +finalized_at
       return { month, finalized_at: finalized_at.toISOString(), ms }
     }),
+  }
+}
+
+/**
+ * Where a check was measured, for its report: the backend it timed, the
+ * release and the staging Droplet's worker mode (both null outside staging,
+ * #316), and the host the check itself runs on.
+ */
+export function measurementEnvironment(
+  backend: string,
+  env: Record<string, string | undefined> = process.env,
+) {
+  return {
+    backend,
+    release: env.MTOGO_RELEASE ?? null,
+    staging_split_worker: env.STAGING_SPLIT_WORKER ?? null,
+    node_env: env.NODE_ENV ?? null,
+    node: process.version,
+    platform: `${os.type()} ${os.release()}`,
+    cpus: `${os.cpus().length} x ${os.cpus()[0]?.model ?? "unknown"}`,
+    memory_gb: Math.round(os.totalmem() / 2 ** 30),
   }
 }

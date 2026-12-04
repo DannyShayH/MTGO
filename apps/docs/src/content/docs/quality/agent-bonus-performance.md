@@ -180,3 +180,18 @@ catching up after a missed run adds about the same per month.
 
 The numbers come from development mode on a shared 4-core machine. They do
 not establish production capacity or the assignment's growth target.
+
+## Droplet evidence
+
+Outstanding (#316). Run `check-bonus-population.js` on the staging Droplet as the
+[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks)
+describes, on staging's own data with the statement verification
+population seeded into it. Record each run here: the date, the release
+(`environment.release`), the worker mode (`environment.staging_split_worker`),
+the data counts from the report, and the twenty-journey timings after finalization (`reads_after_finalization`), the reads before it when a due month was pending, and the finalization run:
+
+| Date | Release | Worker mode | Data | Requests | Within 2 s | p50 ms | p95 ms | Max ms | Met |
+| ---- | ------- | ----------- | ---- | -------: | ---------: | -----: | -----: | -----: | :-: |
+
+Add the same figures by read below the table. A read under 95% within two
+seconds gets its own follow-up issue, linked here.

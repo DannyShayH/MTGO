@@ -475,22 +475,99 @@ container. New photos live in the private Tigris `mtogo` bucket, while legacy
 local uploads remain in `mtogo-staging_backend-static`. Redis holds events, workflow state
 and sessions: restarting it signs users out but loses no business data.
 
-### Earnings performance check
+### Reporting reads performance checks
 
-Measure the Earnings page under twenty simultaneous journeys (#315), as
-[Earnings performance](/MTGO/quality/earnings-performance/) records it:
+Four scripts time the reporting reads under twenty simultaneous journeys
+(ADR-0014, [product acceptance](/MTGO/quality/product-acceptance/#droplet-evidence):
+95% of ordinary requests within two seconds). Their Droplet runs are the
+evidence for #315 and #316.
 
-```bash
-sudo mtogo-deploy.sh compose run --rm migrate npm exec --no -- medusa exec ./src/scripts/check-earnings-performance.js
-```
+**Which data (decision for #316).** The Droplet runs use staging's own
+database: the demo world, plus the 100-Customer, 500-Order
+[statement verification population](/MTGO/product/restaurant-statement-population/)
+(#235) seeded into it after a backup. The population stays there afterwards.
+A disposable copy was considered and not chosen. The restricted
+`mtogo_staging_app` role cannot create a database. A copy would also need a
+second backend, which does not fit next to the running one in 2 GB, or the
+live backend pointed elsewhere, which takes staging down. And staging's data
+is what the team demonstrates on. Staging is synthetic by design: the seed
+guard allows it by the `mtogo_staging` database name. Each report states the
+data it measured, so the counts are always on record.
 
-It signs its own short-lived operator token from the backend's `JWT_SECRET`,
-so it needs no password, and prints one JSON report: the Restaurant and
-Order counts, the timings by read, the reconciliation against each
-Restaurant's own statement and the worker mode (`STAGING_SPLIT_WORKER`, passed
-to the `migrate` container). It fails when fewer than 95% of the reads
-answered within two seconds, or an Earnings row disagrees with its
-Restaurant's statement.
+What seeding the population changes on staging:
+
+- Four more Restaurants (Trattoria Sankt Hans, Phở & Bánh Mì Vesterbro,
+  Smørrebrød ved Søerne, Frederiksberg Curry House), five Delivery agents,
+  one operator, 100 Customers and 500 Orders over three months appear in
+  Admin and in the Operations and Earnings figures.
+- The seed changes nothing outside the population, but the backend is
+  stopped while it runs. The demo world's "now" Orders pass their deadlines
+  meanwhile, and the recovery job expires them when the backend starts again.
+  Rerun `demo-seed` before the next demonstration.
+- The bonus check runs the Bonus finalization job once. Finalizing a month is
+  permanent, but the daily job would finalize the same months anyway.
+
+To undo all of it, restore the backup from step 1.
+
+**Run them**, as an administrator on the Droplet. The checks reach the
+running backend over the Compose network (`MEDUSA_BACKEND_URL=http://backend:9000`),
+not through Caddy and the public URL, so they time the backend alone. Each
+one signs its own short-lived tokens from the backend's `JWT_SECRET`, needs no
+password and prints one indented JSON report on stdout, after the backend's
+own startup log lines. Save the output to a file; the report is the block
+starting at the first line that is just `{`.
+The report's `environment` names the release (`MTOGO_RELEASE`) and the worker
+mode (`STAGING_SPLIT_WORKER`, passed to the `migrate` container). Its CPU and
+memory fields describe the whole Droplet as the `migrate` container sees it, not
+the backend's 768 MB limit. The journeys themselves run in that container on
+the same Droplet, so they share its CPU with the backend; state this with the
+results.
+
+1. Back up, then seed the population with the backend stopped, so its
+   recovery job cannot close a month half-way. With `STAGING_SPLIT_WORKER=true`,
+   stop and start `worker` together with `backend`. A first run should take
+   roughly half an hour (judged from the demo world's pace); a rerun only adds
+   what is missing.
+
+   ```bash
+   sudo mtogo-deploy.sh backup
+   sudo mtogo-deploy.sh compose stop backend        # split worker: stop backend worker
+   sudo mtogo-deploy.sh compose run --rm migrate npm exec --no -- medusa exec ./src/scripts/seed-statement-population.js
+   sudo mtogo-deploy.sh compose up -d --wait backend  # split worker: up -d --wait backend worker
+   ```
+
+2. Run the checks one at a time, never next to each other or to a seed, so
+   each one measures only its own journeys:
+
+   ```bash
+   B="sudo mtogo-deploy.sh compose run --rm -T -e MEDUSA_BACKEND_URL=http://backend:9000 migrate npm exec --no -- medusa exec"
+   $B ./src/scripts/check-operations-performance.js > operations.txt
+   $B ./src/scripts/check-statement-population.js   > statements.txt
+   $B ./src/scripts/check-bonus-population.js       > bonuses.txt
+   $B ./src/scripts/check-earnings-performance.js   > earnings.txt
+   ```
+
+   | Script                         | Reads                                      | Fails when                                             |
+   | ------------------------------ | ------------------------------------------ | ------------------------------------------------------ |
+   | `check-operations-performance` | partner and Admin Operations (#264)        | an operator or staffed Restaurant is missing           |
+   | `check-statement-population`   | partner and Admin statements (#235)        | a statement differs from the population's manifest     |
+   | `check-bonus-population`       | agent Bonus and Admin Agent bonuses (#243) | a due Bonus month is still not finalized after one run |
+   | `check-earnings-performance`   | Admin Earnings (#315)                      | under 95% within 2 s, or an Earnings row differs       |
+
+   Only the Earnings check fails on a missed target. For the others, read
+   `timing.overall.met` (bonuses: `reads_after_finalization.overall.met`).
+
+3. Record each run on its read's page, under "Droplet evidence": the date,
+   the release, the worker mode, the data counts from the report, and the
+   share within two seconds, p50, p95 and maximum, overall and by read. Pages:
+   [Operations performance](/MTGO/product/operations-performance/#droplet-evidence),
+   [statement population](/MTGO/product/restaurant-statement-population/#droplet-evidence),
+   [agent bonus performance](/MTGO/quality/agent-bonus-performance/#droplet-evidence)
+   and [Earnings performance](/MTGO/quality/earnings-performance/#droplet-evidence). Then
+   update the table under
+   [Droplet evidence](/MTGO/quality/product-acceptance/#droplet-evidence) on
+   the product acceptance page, and open one issue for each read under 95%
+   within two seconds.
 
 ### End legacy Orders without timing
 

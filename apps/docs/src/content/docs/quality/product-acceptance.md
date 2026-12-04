@@ -16,6 +16,22 @@ Agreed on 11 November 2026 in the issue #10 business review. These requirements 
 | Supportability         | Every Feature needs user stories refined with an agent before implementation, acceptance examples, linked ADRs and current documentation. Changes to business rules require explicit agreement and documentation updates. | Feature brief, later Feature grill, spec/work-item traceability and delivered evidence.                           |
 | Extensibility boundary | Complaint management is outside the current project; future capability must be addable without replacing the agreed core concepts and history.                                                                            | Later Feature design follows the existing module-isolation rules and records meaningful trade-offs.               |
 
+## Droplet evidence
+
+The reporting reads' timings on the staging Droplet (#315, #316): a smaller,
+shared CPU, a 768 MB backend limit and the finance jobs in the same process,
+unlike the CI and devcontainer runs the pages also record. Each run is twenty
+simultaneous journeys on staging's own data with the 100-Customer, 500-Order
+population seeded into it (the data decision and commands are in the
+[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks)).
+
+| Read                                       | Droplet result                                                                 | Within 2 s | p95 ms | Follow-up |
+| ------------------------------------------ | ------------------------------------------------------------------------------ | ---------: | -----: | --------- |
+| Partner and Admin Operations (#264)        | [Outstanding](/MTGO/product/operations-performance/#droplet-evidence)          |          – |      – | –         |
+| Partner and Admin statements (#235)        | [Outstanding](/MTGO/product/restaurant-statement-population/#droplet-evidence) |          – |      – | –         |
+| Agent Bonus and Admin Agent bonuses (#243) | [Outstanding](/MTGO/quality/agent-bonus-performance/#droplet-evidence)         |          – |      – | –         |
+| Admin Earnings (#315)                      | [Outstanding](/MTGO/quality/earnings-performance/#droplet-evidence)            |          – |      – | –         |
+
 These exercise baselines are testable assumptions to revisit with evidence, rather than production service guarantees. Discovery #223, Q19, revised the shared reporting dataset on 24 November 2026 from 50,000 Customers and 200,000 Orders to 100 synthetic Customers and 500 Orders. The assignment's growth figures remain context; this smaller dataset does not establish that future capacity. Concurrency and response-time targets remain.
 
 The bonus policy bounds award funding after refunds and MTOGO food losses; actual profitability remains unproven because salary and operating-cost figures are not supplied.

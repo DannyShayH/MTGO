@@ -28,7 +28,6 @@
  * database or staging. Requests are signed with short-lived tokens for the
  * agents and the operator, made with the backend's JWT secret.
  */
-import os from "node:os"
 import type { ExecArgs, MedusaContainer } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
@@ -37,6 +36,7 @@ import {
   Modules,
 } from "@medusajs/framework/utils"
 import {
+  measurementEnvironment,
   timeLatestFinalizationRun,
   summarizeReads,
   type TimedRead,
@@ -288,12 +288,7 @@ export default async function checkBonusPopulation({ container }: ExecArgs) {
     reads_after_finalization: after,
     environment: {
       started_at: started.toISOString(),
-      backend: base,
-      node: process.version,
-      platform: `${os.type()} ${os.release()}`,
-      cpus: `${os.cpus().length} x ${os.cpus()[0]?.model ?? "unknown"}`,
-      memory_gb: Math.round(os.totalmem() / 2 ** 30),
-      node_env: process.env.NODE_ENV,
+      ...measurementEnvironment(base),
     },
   }
   // A report for the person running it, not an application log record

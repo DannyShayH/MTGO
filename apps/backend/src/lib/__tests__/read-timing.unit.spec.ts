@@ -1,4 +1,8 @@
-import { timeLatestFinalizationRun, summarizeReads } from "../read-timing"
+import {
+  measurementEnvironment,
+  summarizeReads,
+  timeLatestFinalizationRun,
+} from "../read-timing"
 
 const read = (ms: number, status = 200) => ({ ms, status })
 
@@ -102,5 +106,32 @@ describe("timeLatestFinalizationRun", () => {
 
   it("reports no run when no month is stored", () => {
     expect(timeLatestFinalizationRun([])).toBeNull()
+  })
+})
+
+describe("measurementEnvironment", () => {
+  it("names the staging release and worker mode it was measured on", () => {
+    const environment = measurementEnvironment("http://backend:9000", {
+      NODE_ENV: "production",
+      MTOGO_RELEASE: "342fe071",
+      STAGING_SPLIT_WORKER: "true",
+    })
+
+    expect(environment).toMatchObject({
+      backend: "http://backend:9000",
+      release: "342fe071",
+      staging_split_worker: "true",
+      node_env: "production",
+    })
+    expect(environment.node).toMatch(/^v\d+/)
+    expect(environment.memory_gb).toBeGreaterThan(0)
+  })
+
+  it("reports no release or worker mode outside staging", () => {
+    expect(
+      measurementEnvironment("http://localhost:9000", {
+        NODE_ENV: "development",
+      }),
+    ).toMatchObject({ release: null, staging_split_worker: null })
   })
 })

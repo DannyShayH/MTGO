@@ -23,7 +23,6 @@
  * backend's JWT secret, so no password is needed. It prints one JSON report
  * on stdout.
  */
-import os from "node:os"
 import type { ExecArgs } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
@@ -31,7 +30,7 @@ import {
   MedusaError,
   Modules,
 } from "@medusajs/framework/utils"
-import { summarizeReads } from "../lib/read-timing"
+import { measurementEnvironment, summarizeReads } from "../lib/read-timing"
 import { RESTAURANT_MODULE } from "../modules/restaurant"
 import type RestaurantModuleService from "../modules/restaurant/service"
 import { copenhagenMonthOf } from "../workflows/restaurant-finance/calculation"
@@ -167,14 +166,7 @@ export default async function checkEarningsPerformance({
     reconciliation,
     environment: {
       measured_at: new Date().toISOString(),
-      backend: base,
-      node: process.version,
-      platform: `${os.type()} ${os.release()}`,
-      cpus: `${os.cpus().length} x ${os.cpus()[0]?.model ?? "unknown"}`,
-      memory_gb: Math.round(os.totalmem() / 2 ** 30),
-      node_env: process.env.NODE_ENV,
-      // The staging Droplet's worker mode; null outside staging.
-      staging_split_worker: process.env.STAGING_SPLIT_WORKER ?? null,
+      ...measurementEnvironment(base),
     },
   }
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)

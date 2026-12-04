@@ -22,7 +22,6 @@
  * in integration-tests/http/admin-operations.spec.ts, beside the earlier
  * index checks.
  */
-import os from "node:os"
 import type { ExecArgs, MedusaContainer } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
@@ -30,7 +29,7 @@ import {
   MedusaError,
   Modules,
 } from "@medusajs/framework/utils"
-import { summarizeReads } from "../lib/read-timing"
+import { measurementEnvironment, summarizeReads } from "../lib/read-timing"
 import { RESTAURANT_MODULE } from "../modules/restaurant"
 import type RestaurantModuleService from "../modules/restaurant/service"
 
@@ -161,12 +160,7 @@ export default async function checkOperationsPerformance({
     },
     environment: {
       measured_at: new Date().toISOString(),
-      backend: base,
-      node: process.version,
-      platform: `${os.type()} ${os.release()}`,
-      cpus: `${os.cpus().length} x ${os.cpus()[0]?.model ?? "unknown"}`,
-      memory_gb: Math.round(os.totalmem() / 2 ** 30),
-      node_env: process.env.NODE_ENV,
+      ...measurementEnvironment(base),
     },
   }
   // A report for the person running it, not an application log record

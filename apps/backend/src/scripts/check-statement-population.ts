@@ -20,10 +20,10 @@
  *
  * Requests are signed with short-lived tokens for the population staff and
  * the population operator, made with the backend's JWT secret, so no
- * password is needed. It prints the manifest summary, the reconciliation
- * result and the timings, and fails when a statement does not reconcile.
+ * password is needed. It prints one JSON report on stdout (the manifest
+ * summary, the reconciliation result and the timings), and fails when a
+ * statement does not reconcile.
  */
-import os from "node:os"
 import type { ExecArgs, MedusaContainer } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
@@ -31,7 +31,7 @@ import {
   MedusaError,
   Modules,
 } from "@medusajs/framework/utils"
-import { summarizeReads } from "../lib/read-timing"
+import { measurementEnvironment, summarizeReads } from "../lib/read-timing"
 import {
   expectedStatementManifest,
   type ExpectedStatement,
@@ -379,17 +379,13 @@ export default async function checkStatementPopulation({
     },
     environment: {
       measured_at: now.toISOString(),
-      backend: base,
-      node: process.version,
-      platform: `${os.type()} ${os.release()}`,
-      cpus: `${os.cpus().length} x ${os.cpus()[0]?.model ?? "unknown"}`,
-      memory_gb: Math.round(os.totalmem() / 2 ** 30),
-      node_env: process.env.NODE_ENV,
+      ...measurementEnvironment(base),
     },
   }
-  container
-    .resolve(ContainerRegistrationKeys.LOGGER)
-    .info(JSON.stringify(report, null, 2))
+  // A report for the person running it, not an application log record
+  // (coding standard 7.3), so it goes to stdout as it is: on staging the
+  // logger would wrap it in a JSON log line.
+  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
   if (mismatches.length)
     throw new MedusaError(
       MedusaError.Types.UNEXPECTED_STATE,

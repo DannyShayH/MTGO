@@ -93,3 +93,18 @@ sequential scans ruled out.
 The time indexes come from #261 and #262. #264 adds none: one Restaurant's
 reads are served by the existing composite indexes that begin with
 `restaurant_id`.
+
+## Droplet evidence
+
+Outstanding (#316). Run `check-operations-performance.js` on the staging Droplet as the
+[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks)
+describes, on staging's own data with the statement verification
+population seeded into it. Record each run here: the date, the release
+(`environment.release`), the worker mode (`environment.staging_split_worker`),
+the data counts from the report, and the twenty-journey timings:
+
+| Date | Release | Worker mode | Data | Requests | Within 2 s | p50 ms | p95 ms | Max ms | Met |
+| ---- | ------- | ----------- | ---- | -------: | ---------: | -----: | -----: | -----: | :-: |
+
+Add the same figures by read below the table. A read under 95% within two
+seconds gets its own follow-up issue, linked here.

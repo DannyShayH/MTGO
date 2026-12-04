@@ -29,8 +29,8 @@
  * metadata and an Order whose finance receipt already sits at its planned
  * time is kept, so a rerun creates only missing Orders and an unfinished
  * one from an interrupted run is discarded with its records first. Nothing
- * outside the population is changed, except that the recovery sweep also
- * expires other Orders that are already past their deadline.
+ * outside the population is changed: the timeout steps run the recovery
+ * sweep's expiry for the one seeded Order only.
  *
  * DEMO_STATEMENT_POPULATION_STAFF_PASSWORD gives each population staff
  * login that password, so the partner app can show its statements.

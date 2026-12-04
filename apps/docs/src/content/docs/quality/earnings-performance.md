@@ -34,11 +34,11 @@ It exits non-zero when fewer than 95% of the reads answered within two
 seconds, or an Earnings row disagrees with its Restaurant's own statement.
 
 On a Droplet, run it through the migrate container, as the
-[staging runbook](/MTGO/quality/staging-deployment/#earnings-performance-check)
-records:
+[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks)
+records, against the backend on the Compose network (#316):
 
 ```bash
-sudo mtogo-deploy.sh compose run --rm migrate npm exec --no -- medusa exec ./src/scripts/check-earnings-performance.js
+sudo mtogo-deploy.sh compose run --rm -T -e MEDUSA_BACKEND_URL=http://backend:9000 migrate npm exec --no -- medusa exec ./src/scripts/check-earnings-performance.js
 ```
 
 ## Workload
@@ -89,12 +89,17 @@ settle under it. **No run failed a request and no Earnings row disagreed
 with its Restaurant's statement in any run.** These numbers show this
 exercise dataset and this shared devcontainer, not production capacity.
 
+## Droplet evidence
+
 The staging Droplet run is still outstanding: staging is prepared but not
 yet activated (see
 [staging deployment](/MTGO/quality/staging-deployment/)). Record that run on
 this page, with the command from the staging runbook, once the Droplet is
-available, with the worker mode the report's `environment.staging_split_worker`
-shows (`STAGING_SPLIT_WORKER` from the Droplet `.env`).
+available, with the release and worker mode the report's `environment.release` and
+`environment.staging_split_worker` show (`MTOGO_RELEASE`, and
+`STAGING_SPLIT_WORKER` from the Droplet `.env`). The
+[product acceptance](/MTGO/quality/product-acceptance/#droplet-evidence)
+page links it with the other reporting reads (#316).
 
 ## The query-count guard
 
