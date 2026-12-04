@@ -13,6 +13,7 @@ export const isActiveOrderState = (state: string) =>
 export const ASSIGNMENT_REFUSALS = [
   "delivery_not_active",
   "claim_deadline_passed",
+  "delivery_not_released",
   "delivery_outside_approved_areas",
   "delivery_agent_not_authorized",
 ] as const
@@ -67,6 +68,8 @@ export function decideAssignment(
   if (delivery.assigned_agent_id === agent.id)
     return { outcome: "already_assigned" }
   if (delivery.assigned_agent_id) return refuse("delivery_already_assigned")
+  if (now.getTime() < new Date(delivery.release_at).getTime())
+    return refuse("delivery_not_released")
   if (now.getTime() >= new Date(delivery.claim_deadline).getTime())
     return refuse("claim_deadline_passed")
   if (

@@ -579,6 +579,7 @@ export const DELIVERY_CLAIM_ERROR_CODES = [
   "delivery_already_assigned",
   "delivery_agent_has_active_delivery",
   "claim_deadline_passed",
+  "delivery_not_released",
   "delivery_outside_approved_areas",
   "delivery_not_active",
   "delivery_not_found",
@@ -603,6 +604,7 @@ export const DELIVERY_CLAIM_ERRORS: Record<
     delivery_agent_has_active_delivery:
       "Du har allerede en aktiv levering. Gør den færdig først.",
     claim_deadline_passed: "Fristen for at påtage sig leveringen er udløbet.",
+    delivery_not_released: "Leveringen er endnu ikke frigivet.",
     delivery_outside_approved_areas:
       "Leveringen ligger ikke længere inden for dine godkendte områder.",
     delivery_not_active: "Ordren er ikke længere aktiv.",
@@ -618,6 +620,7 @@ export const DELIVERY_CLAIM_ERRORS: Record<
       "You already have an active delivery. Finish it first.",
     claim_deadline_passed:
       "The deadline for claiming this delivery has passed.",
+    delivery_not_released: "This delivery is not yet available.",
     delivery_outside_approved_areas:
       "This delivery is no longer within your approved areas.",
     delivery_not_active: "This Order is no longer active.",

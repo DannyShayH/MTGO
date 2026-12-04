@@ -171,6 +171,7 @@ export type CurrentDelivery = {
   pickup_address: string
   preparation_status: string
   accepted_at: string
+  requested_delivery_at: string | null
   assigned_at: string
   assignment_source: AssignmentSource | null
   /** The recorded pickup milestone (#160), or null before collection. */
@@ -257,7 +258,7 @@ export const readCurrentDeliveryStep = createStep(
       .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
       .listOrderOperations(
         { order_id: record.order_id },
-        { select: ["state"], take: 1 },
+        { select: ["state", "requested_delivery_at"], take: 1 },
       )
     const { data } = await container
       .resolve(ContainerRegistrationKeys.QUERY)
@@ -309,6 +310,9 @@ export const readCurrentDeliveryStep = createStep(
         pickup_address: record.pickup_address,
         preparation_status: operation.state,
         accepted_at: new Date(record.accepted_at).toISOString(),
+        requested_delivery_at: operation.requested_delivery_at
+          ? new Date(operation.requested_delivery_at).toISOString()
+          : null,
         assigned_at: new Date(record.assigned_at as Date).toISOString(),
         assignment_source: record.assignment_source,
         picked_up_at: record.picked_up_at

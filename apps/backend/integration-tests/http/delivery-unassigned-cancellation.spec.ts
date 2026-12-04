@@ -174,6 +174,31 @@ medusaIntegrationTestRunner({
     }
 
     describe("the recovery sweep at acceptance plus thirty minutes", () => {
+      it("keeps scheduled work until 30 minutes after release", async () => {
+        const order = await placePaidOrder(pizzeriaId)
+        // Acceptance uses the HTTP server clock; keep the requested time in its future.
+        const requested = new Date(Date.now() + 2 * 60 * 60 * 1000)
+        const operation = await recordOf(order.id)
+        await operations().updateOrderOperations({
+          id: operation.id,
+          requested_delivery_at: requested,
+        })
+        expect((await accept(staff, order.id)).status).toBe(200)
+        const release = new Date(requested.getTime() - 45 * 60 * 1000)
+        const deadline = new Date(release.getTime() + 30 * 60 * 1000)
+        expect((await deliveryOf(order.id)).release_at).toEqual(release)
+        expect(
+          (await recover(at(release, -1))).result.unassigned_expired,
+        ).not.toContain(order.id)
+        expect(
+          (await recover(at(deadline, -1))).result.unassigned_expired,
+        ).not.toContain(order.id)
+        expect((await recordOf(order.id)).state).toBe("accepted")
+        expect((await recover(deadline)).result.unassigned_expired).toContain(
+          order.id,
+        )
+      })
+
       it("BVA: leaves unassigned work alone 1 ms before the deadline and cancels it exactly at it with a full refund", async () => {
         const order = await acceptedOrder()
         const deadline = await deadlineOf(order.id)

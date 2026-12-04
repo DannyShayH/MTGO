@@ -66,6 +66,7 @@ export type AssignmentFacts = {
     order_id: string
     pickup_postal_code: string
     destination_postal_code: string
+    release_at: Date | string
     claim_deadline: Date | string
     assigned_agent_id: string | null
   }
@@ -1673,20 +1674,30 @@ class DeliveryModuleService extends MedusaService({
    * Order id order (#292): a statement's earlier-month warnings check every
    * handover ever, so they are not loaded as entities.
    */
-  @InjectManager()
-  async listDeliveredHandovers(
-    filter: { restaurant_id: string[]; before: Date },
-    @MedusaContext() context: Context = {},
-  ): Promise<{ restaurant_id: string; order_id: string; terminal_at: Date }[]> {
+  async listDeliveredHandovers(filter: {
+    restaurant_id: string[]
+    before: Date
+  }): Promise<
+    { restaurant_id: string; order_id: string; terminal_at: Date }[]
+  > {
     if (!filter.restaurant_id.length) return []
-    return (context.manager as EntityManager)
-      .getKnex()("intended_delivery")
-      .select("restaurant_id", "order_id", "terminal_at")
-      .whereNull("deleted_at")
-      .where("terminal_outcome", "delivered")
-      .whereIn("restaurant_id", filter.restaurant_id)
-      .where("terminal_at", "<", filter.before)
-      .orderBy("order_id")
+    const records = await this.listIntendedDeliveries(
+      {
+        restaurant_id: filter.restaurant_id,
+        terminal_outcome: "delivered",
+        terminal_at: { $lt: filter.before },
+      },
+      {
+        select: ["restaurant_id", "order_id", "terminal_at"],
+        order: { order_id: "ASC" },
+        take: null,
+      },
+    )
+    return records.map(({ restaurant_id, order_id, terminal_at }) => ({
+      restaurant_id,
+      order_id,
+      terminal_at: terminal_at as Date,
+    }))
   }
 }
 

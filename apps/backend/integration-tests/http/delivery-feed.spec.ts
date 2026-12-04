@@ -5,6 +5,8 @@ import {
 } from "@medusajs/framework/utils"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
+import { ORDER_OPERATION_MODULE } from "../../src/modules/order-operation"
+import type OrderOperationModuleService from "../../src/modules/order-operation/service"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
 
 jest.setTimeout(240000)
@@ -202,6 +204,45 @@ medusaIntegrationTestRunner({
         // Events carry scopes, never identities, addresses or contact data.
         expect(text).not.toContain(order.id)
         expect(text).not.toContain("2200")
+      })
+
+      it("announces a scheduled delivery when its release time arrives", async () => {
+        const order = await placePaidOrder(pizzeriaId)
+        const operations = getContainer().resolve<OrderOperationModuleService>(
+          ORDER_OPERATION_MODULE,
+        )
+        const [operation] = await operations.listOrderOperations({
+          order_id: order.id,
+        })
+        await operations.updateOrderOperations({
+          id: operation.id,
+          requested_delivery_at: new Date(Date.now() + 2 * 60 * 60 * 1000),
+        })
+        expect((await accept(staff, order.id)).status).toBe(200)
+        const [record] = await delivery().listIntendedDeliveries({
+          order_id: order.id,
+        })
+        const agent = await agentFor()
+        const stream = await open(agent.headers)
+        await stream.next("ready")
+        await stream.next("heartbeat")
+        expect(
+          stream.events.filter((entry) => entry.event === "deliveries"),
+        ).toEqual([])
+
+        await delivery().updateIntendedDeliveries({
+          id: record.id,
+          release_at: new Date(Date.now() - 1000),
+        })
+        await hinted(stream, "available")
+        const response = await api.get("/partner/delivery-agent/available", {
+          headers: agent.headers,
+        })
+        expect(
+          response.data.deliveries.map(
+            ({ order_id }: { order_id: string }) => order_id,
+          ),
+        ).toContain(order.id)
       })
 
       it("does not tell another agent about work outside its approved areas or another agent's claim", async () => {

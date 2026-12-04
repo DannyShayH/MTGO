@@ -1,9 +1,11 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
+import { FlagRouter } from "@medusajs/framework/feature-flags"
 import {
   ContainerRegistrationKeys,
   generateJwtToken,
 } from "@medusajs/framework/utils"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
+import ScheduledDeliveryFeatureFlag from "../../src/feature-flags/scheduled-delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
 import { claimDeliveryWorkflow } from "../../src/workflows/delivery/assignment"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
@@ -108,6 +110,116 @@ medusaIntegrationTestRunner({
       (await delivery().listIntendedDeliveries({ order_id }))[0]
 
     describe("POST /partner/delivery-agent/available/:id/claim", () => {
+      it("keeps a scheduled delivery's release and deadline when the flag is turned off", async () => {
+        const flags = getContainer().resolve<FlagRouter>(
+          ContainerRegistrationKeys.FEATURE_FLAG_ROUTER,
+        )
+        flags.setFlag(ScheduledDeliveryFeatureFlag.key, true)
+        try {
+          const order = await placePaidOrder(pizzeriaId)
+          const requested = new Date(Date.now() + 2 * 60 * 60 * 1000)
+          const [operation] = await operations().listOrderOperations({
+            order_id: order.id,
+          })
+          await operations().updateOrderOperations({
+            id: operation.id,
+            requested_delivery_at: requested,
+          })
+          expect((await accept(staff, order.id)).status).toBe(200)
+          const before = await assignmentsOf(order.id)
+          flags.setFlag(ScheduledDeliveryFeatureFlag.key, false)
+          const after = await assignmentsOf(order.id)
+          expect(new Date(after.release_at).getTime()).toBe(
+            requested.getTime() - 45 * 60 * 1000,
+          )
+          expect(new Date(after.release_at).getTime()).toBe(
+            new Date(before.release_at).getTime(),
+          )
+          expect(new Date(after.claim_deadline).getTime()).toBe(
+            new Date(before.claim_deadline).getTime(),
+          )
+        } finally {
+          flags.setFlag(ScheduledDeliveryFeatureFlag.key, false)
+        }
+      })
+
+      it("holds a scheduled delivery until its release and shows the requested time", async () => {
+        const order = await placePaidOrder(pizzeriaId)
+        // Acceptance uses the HTTP server clock; keep the requested time in its future.
+        const requested = new Date(Date.now() + 2 * 60 * 60 * 1000)
+        const [operation] = await operations().listOrderOperations({
+          order_id: order.id,
+        })
+        await operations().updateOrderOperations({
+          id: operation.id,
+          requested_delivery_at: requested,
+        })
+        expect((await accept(staff, order.id)).status).toBe(200)
+        const record = await assignmentsOf(order.id)
+        expect(new Date(record.release_at).getTime()).toBe(
+          requested.getTime() - 45 * 60 * 1000,
+        )
+        expect(new Date(record.claim_deadline).getTime()).toBe(
+          requested.getTime() - 15 * 60 * 1000,
+        )
+        const agent = await agentFor()
+        expect((await available(agent.headers)).data.deliveries).toEqual([])
+        const detail = await api.get(
+          `/partner/delivery-agent/available/${order.id}`,
+          { headers: agent.headers, validateStatus: () => true },
+        )
+        expect(detail.status).toBe(404)
+        const refused = await claim(agent.headers, order.id)
+        expect(refused.status).toBe(400)
+        expect(refused.data.code).toBe("delivery_not_released")
+        await delivery().updateIntendedDeliveries({
+          id: record.id,
+          release_at: new Date(Date.now() - 1000),
+          claim_deadline: new Date(Date.now() + 60000),
+        })
+        expect(
+          (await available(agent.headers)).data.deliveries[0]
+            .requested_delivery_at,
+        ).toBe(requested.toISOString())
+        const releasedDetail = await api.get(
+          `/partner/delivery-agent/available/${order.id}`,
+          { headers: agent.headers, validateStatus: () => true },
+        )
+        expect(releasedDetail.status).toBe(200)
+        expect(releasedDetail.data.delivery.requested_delivery_at).toBe(
+          requested.toISOString(),
+        )
+        const claimed = await claim(agent.headers, order.id)
+        expect(claimed.status).toBe(200)
+        expect(claimed.data.delivery.requested_delivery_at).toBe(
+          requested.toISOString(),
+        )
+      })
+
+      it("lists released work in release-time order", async () => {
+        const firstAccepted = await acceptedOrder()
+        const secondAccepted = await acceptedOrder()
+        const first = await assignmentsOf(firstAccepted.id)
+        const second = await assignmentsOf(secondAccepted.id)
+        // Both HTTP reads use the server clock, so put the release times just before it.
+        const now = Date.now()
+        await delivery().updateIntendedDeliveries({
+          id: first.id,
+          release_at: new Date(now - 1000),
+          claim_deadline: new Date(now + 60000),
+        })
+        await delivery().updateIntendedDeliveries({
+          id: second.id,
+          release_at: new Date(now - 2000),
+          claim_deadline: new Date(now + 60000),
+        })
+        const agent = await agentFor()
+        const list = (await available(agent.headers)).data.deliveries
+        expect(
+          list.map(({ order_id }: { order_id: string }) => order_id),
+        ).toEqual([secondAccepted.id, firstAccepted.id])
+      })
+
       it("makes the agent responsible before preparation and reveals Customer contact only to them", async () => {
         const order = await acceptedOrder()
         const agent = await agentFor()

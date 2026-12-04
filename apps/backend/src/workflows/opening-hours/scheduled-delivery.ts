@@ -7,6 +7,23 @@ import {
 import { openingIntervals } from "./schedule"
 
 const MINUTE = 60_000
+const DELIVERY_LEAD_MS = 60 * MINUTE
+const RELEASE_LEAD_MS = 45 * MINUTE
+
+/** Scheduled work becomes available 45 minutes before its requested time. */
+export function releaseTime(
+  acceptedAt: Date,
+  requestedDeliveryAt: Date | null,
+): Date {
+  return new Date(
+    Math.max(
+      acceptedAt.getTime(),
+      requestedDeliveryAt
+        ? requestedDeliveryAt.getTime() - RELEASE_LEAD_MS
+        : acceptedAt.getTime(),
+    ),
+  )
+}
 
 /** Qualifying instants on today's Copenhagen quarter-hour grid. */
 export function offeredDeliveryTimes(
@@ -32,7 +49,7 @@ export function offeredDeliveryTimes(
       })
     if (candidates.length !== 1) continue
     const instant = candidates[0]
-    if (instant.getTime() < now.getTime() + 60 * MINUTE) continue
+    if (instant.getTime() < now.getTime() + DELIVERY_LEAD_MS) continue
     if (
       intervals.some(
         ({ opens_at, closes_at }) => instant > opens_at && instant <= closes_at,

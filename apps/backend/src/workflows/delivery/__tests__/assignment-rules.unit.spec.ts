@@ -13,6 +13,7 @@ const facts = (overrides: Partial<AssignmentFacts> = {}): AssignmentFacts => ({
     order_id: "order_1",
     pickup_postal_code: "2200",
     destination_postal_code: "2100",
+    release_at: new Date("2026-11-19T12:00:00Z"),
     claim_deadline: deadline,
     assigned_agent_id: null,
   },
@@ -25,6 +26,12 @@ const facts = (overrides: Partial<AssignmentFacts> = {}): AssignmentFacts => ({
 const at = (iso: string) => new Date(iso)
 
 describe("Delivery assignment decision", () => {
+  it("refuses an unassigned delivery before release", () => {
+    expect(decideAssignment(facts(), at("2026-11-19T11:59:59.999Z"))).toEqual({
+      outcome: "refused",
+      code: "delivery_not_released",
+    })
+  })
   it.each([
     {
       now: "2026-11-19T12:00:00.000Z",

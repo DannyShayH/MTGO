@@ -10,8 +10,8 @@ current-delivery projection below. A repeat by the responsible agent, with
 the same or a new `request_id`, returns the original assignment unchanged
 while the Order is active. A `request_id` belongs to the actor, agent and
 delivery it was first used for; any other reuse is `assignment_request_reused`.
-Refusals: `400` with `delivery_not_active`, `claim_deadline_passed` (at or
-after acceptance plus thirty minutes) or `delivery_outside_approved_areas`
+Refusals: `400` with `delivery_not_released` (before the Release time), `delivery_not_active`, `claim_deadline_passed` (at or
+after the Release time plus thirty minutes) or `delivery_outside_approved_areas`
 (both postal codes are checked against the current approved set); `409` with
 `delivery_already_assigned`, `delivery_agent_has_active_delivery` or
 `assignment_request_reused`; `404` `delivery_not_found`; `403` for revoked
@@ -30,7 +30,7 @@ loses the race is refused with `delivery_not_active`.
 `GET /partner/delivery-agent/current` returns `{ delivery, server_time }`,
 where `delivery` is `null` or the agent's one active delivery: intended
 delivery and Order IDs, reference, Restaurant, pickup address, preparation
-state, acceptance and assignment times, `assignment_source`
+state, acceptance and assignment times, nullable `requested_delivery_at`, `assignment_source`
 (`agent_claim` or `operator_assignment`) and `customer` (name, phone,
 `address_1`, `address_2`, postal code, city) from the Order's purchased
 shipping address, plus `picked_up_at` (null before pickup), `arrived_at`
@@ -380,7 +380,8 @@ Refusals never repeat the submitted values.
 requires an authorized `delivery_agent` bearer. It returns `{ deliveries,
 has_more, limit, offset, server_time }`. Each entry contains the intended delivery
 ID, Order ID/reference, Restaurant name, pickup address, destination postal
-code, preparation state, acceptance time and claim deadline. The optional
+code, preparation state, acceptance time, nullable `requested_delivery_at` and
+claim deadline. Work appears from its Release time and is sorted by that time. The optional
 postal-code filter only narrows the agent's approved areas. Limits are 1–50;
 offset is nonnegative. Malformed parameters return 400. Missing/wrong actor
 tokens receive 401; revoked agents receive 403. Expired, unassigned and
@@ -3183,7 +3184,7 @@ those of `GET /partner/orders/stream`.
 Every two seconds the feed rechecks the agent's authorization (revocation
 ends it before another hint) and the token's expiry, then fingerprints two
 projections from durable records: the unassigned, unexpired, active-Order
-work in the agent's approved areas (first 50, by oldest acceptance, with each
+released work in the agent's approved areas (first 50, by oldest Release time, with each
 preparation state) and the agent's active delivery (milestones, contact
 attempts, raised attention and the Order's state). A changed fingerprint is
 announced once per connection. An area change therefore narrows or widens what

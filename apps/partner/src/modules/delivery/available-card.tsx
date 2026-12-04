@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { formatText, type Locale } from "@dtc/i18n"
+import { formatRequestedDeliveryLine, formatText, type Locale } from "@dtc/i18n"
 import type { AvailableDelivery } from "@lib/data/delivery-agent"
 import { ClaimDelivery } from "./claim-delivery"
 import { CARD, type DeliveryCopy } from "./copy"
@@ -85,6 +85,15 @@ export function AvailableCard({
           </>
         }
       />
+      {delivery.requested_delivery_at && (
+        <p className="text-mtogo-text-primary text-sm tabular-nums">
+          {formatRequestedDeliveryLine(
+            delivery.requested_delivery_at,
+            locale,
+            new Date(serverTime),
+          )}
+        </p>
+      )}
       <div className="flex flex-col gap-0.5 text-sm">
         <p className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-mtogo-text-primary font-medium tabular-nums">

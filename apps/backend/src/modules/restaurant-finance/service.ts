@@ -1,4 +1,3 @@
-import type { EntityManager } from "@medusajs/framework/mikro-orm/postgresql"
 import type { Context } from "@medusajs/framework/types"
 import {
   BigNumber,
@@ -269,40 +268,43 @@ class RestaurantFinanceModuleService extends MedusaService({
   /**
    * The sources among `source_ids` of this kind that finance has not
    * accounted for: no receipt posted and no problem detected before
-   * `cutoff`, or at all without one. The database compares them (#292), so
-   * checking every handover ever returns only the few still owed, without
-   * loading a receipt for each.
+   * `cutoff`, or at all without one. Fetch only source ids in bounded batches
+   * and compare them without loading full receipts or problems.
    */
-  @InjectManager()
   async listUnaccountedSources(
     source_kind: FinanceSourceKind,
     source_ids: string[],
     cutoff?: Date,
-    @MedusaContext() context: Context = {},
   ): Promise<string[]> {
     if (!source_ids.length) return []
-    const knex = (context.manager as EntityManager).getKnex()
-    const accounted = (table: string, at: string) => {
-      const query = knex(table)
-        .select(knex.raw("1"))
-        .whereNull(`${table}.deleted_at`)
-        .where(`${table}.source_kind`, source_kind)
-        .whereRaw(`${table}.source_id = source.id`)
-      return cutoff ? query.where(`${table}.${at}`, "<", cutoff) : query
-    }
-    // One JSON parameter, however many sources.
-    const rows = (await knex
-      .select("source.id")
-      .from(
-        knex.raw("json_array_elements_text(?::json) as source(id)", [
-          JSON.stringify(source_ids),
-        ]),
+    const unaccounted: string[] = []
+    const uniqueIds = [...new Set(source_ids)]
+    for (let start = 0; start < uniqueIds.length; start += 5000) {
+      const ids = uniqueIds.slice(start, start + 5000)
+      const [receipts, problems] = await Promise.all([
+        this.listFinanceReceipts(
+          {
+            source_kind,
+            source_id: ids,
+            ...(cutoff ? { posted_at: { $lt: cutoff } } : {}),
+          },
+          { select: ["source_id"], take: null },
+        ),
+        this.listFinanceProblems(
+          {
+            source_kind,
+            source_id: ids,
+            ...(cutoff ? { detected_at: { $lt: cutoff } } : {}),
+          },
+          { select: ["source_id"], take: null },
+        ),
+      ])
+      const accounted = new Set(
+        [...receipts, ...problems].map(({ source_id }) => source_id),
       )
-      .whereNotExists(accounted("finance_receipt", "posted_at"))
-      .whereNotExists(accounted("finance_problem", "detected_at"))) as {
-      id: string
-    }[]
-    return [...new Set(rows.map(({ id }) => id))]
+      unaccounted.push(...ids.filter((id) => !accounted.has(id)))
+    }
+    return unaccounted
   }
 }
 

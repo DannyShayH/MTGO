@@ -167,10 +167,10 @@ names the purchase or terms evidence that is missing
   that is busy. It takes the guards one at a time in id order, so two
   batched reads never each hold a guard the other waits for; everything else
   takes a single guard. Earlier-month handovers
-  are checked against every handover ever, so that check runs in the
-  database: the Delivery module lists the handovers as plain rows
-  (`listDeliveredHandovers`) and `listUnaccountedSources` returns only those
-  finance has not accounted for, without loading a receipt for each. Lists
+  are checked against every handover ever: the Delivery module lists the
+  handovers (`listDeliveredHandovers`) and `listUnaccountedSources` compares
+  their ids with receipt and problem ids in bounded batches, without loading
+  full receipts or problems. Lists
   of ids are queried in slices of `IDS_PER_QUERY` (`in-chunks.ts`), under
   PostgreSQL's parameter limit. Concurrent Earnings reads for the same month
   and Restaurant set share the in-flight read; the result is discarded as

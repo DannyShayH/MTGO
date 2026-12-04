@@ -6,6 +6,7 @@ import {
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
+import { claimDeliveryWorkflow } from "../../src/workflows/delivery/assignment"
 import { recoverDeliveryAttentionWorkflow } from "../../src/workflows/delivery/attention"
 import scheduleDeliveryAttention from "../../src/migration-scripts/schedule-delivery-attention"
 import scheduleStalledDeliveryAttention from "../../src/migration-scripts/schedule-stalled-delivery-attention"
@@ -113,6 +114,33 @@ medusaIntegrationTestRunner({
       )
 
     describe("GET /admin/deliveries/attention", () => {
+      it("raises scheduled unassigned attention ten minutes after release", async () => {
+        const order = await placePaidOrder(pizzeriaId)
+        // Acceptance uses the HTTP server clock; keep the requested time in its future.
+        const requested = new Date(Date.now() + 2 * 60 * 60 * 1000)
+        const [operation] = await operations().listOrderOperations({
+          order_id: order.id,
+        })
+        await operations().updateOrderOperations({
+          id: operation.id,
+          requested_delivery_at: requested,
+        })
+        expect((await accept(staff, order.id)).status).toBe(200)
+        const release = requested.getTime() - 45 * 60 * 1000
+        await sweep(release - 1)
+        expect(await listed()).toEqual([])
+        await sweep(release + TEN_MINUTES - 1)
+        expect(await listed()).toEqual([])
+        await sweep(release + TEN_MINUTES)
+        expect(await listed()).toEqual([
+          expect.objectContaining({
+            order_id: order.id,
+            type: "unassigned",
+            due_at: new Date(release + TEN_MINUTES).toISOString(),
+          }),
+        ])
+      })
+
       it("raises unassigned attention exactly at acceptance plus ten minutes, with the Order's real facts", async () => {
         const { order, acceptedAt } = await acceptedOrder()
         const due = acceptedAt + TEN_MINUTES
@@ -316,6 +344,42 @@ medusaIntegrationTestRunner({
       delivery().listDeliveryAttentions({ order_id, type })
 
     describe("stalled assigned work (#163)", () => {
+      it("raises scheduled assigned-without-pickup attention 30 minutes after release", async () => {
+        const order = await placePaidOrder(pizzeriaId)
+        // Acceptance uses the HTTP server clock; keep the requested time in its future.
+        const requested = new Date(Date.now() + 2 * 60 * 60 * 1000)
+        const [operation] = await operations().listOrderOperations({
+          order_id: order.id,
+        })
+        await operations().updateOrderOperations({
+          id: operation.id,
+          requested_delivery_at: requested,
+        })
+        expect((await accept(staff, order.id)).status).toBe(200)
+        const release = requested.getTime() - 45 * 60 * 1000
+        const agent = await agentFor()
+        const claimed = await claimDeliveryWorkflow(getContainer()).run({
+          input: {
+            order_id: order.id,
+            agent_id: agent.id,
+            request_id: "scheduled-attention-claim",
+            now: new Date(release).toISOString(),
+          },
+          throwOnError: false,
+        })
+        expect(claimed.errors).toEqual([])
+        await sweep(release + THIRTY_MINUTES - 1)
+        expect(await listed()).toEqual([])
+        await sweep(release + THIRTY_MINUTES)
+        expect(await listed()).toEqual([
+          expect.objectContaining({
+            order_id: order.id,
+            type: "assigned_without_pickup",
+            due_at: new Date(release + THIRTY_MINUTES).toISOString(),
+          }),
+        ])
+      })
+
       it("raises assigned-without-pickup attention exactly at acceptance plus thirty minutes, keeping the assignment", async () => {
         const { order, acceptedAt, agent } = await assignedOrder()
         const due = acceptedAt + THIRTY_MINUTES

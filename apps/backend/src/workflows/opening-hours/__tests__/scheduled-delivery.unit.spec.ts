@@ -1,4 +1,4 @@
-import { offeredDeliveryTimes } from "../scheduled-delivery"
+import { offeredDeliveryTimes, releaseTime } from "../scheduled-delivery"
 
 describe("offered delivery times", () => {
   it("includes closing and excludes opening, with an hour of lead time", () => {
@@ -92,5 +92,65 @@ describe("offered delivery times", () => {
     expect(times.map((time) => time.toISOString()).includes(requested)).toBe(
       offered,
     )
+  })
+})
+
+describe("Delivery release time", () => {
+  it.each([
+    {
+      reason: "EP: as soon as possible",
+      accepted: "2026-12-01T14:00:00Z",
+      requested: null,
+      expected: "2026-12-01T14:00:00.000Z",
+    },
+    {
+      reason: "EP: scheduled with time to spare",
+      accepted: "2026-12-01T14:00:00Z",
+      requested: "2026-12-01T17:30:00Z",
+      expected: "2026-12-01T16:45:00.000Z",
+    },
+    {
+      reason: "EP: accepted after the release time",
+      accepted: "2026-12-01T16:55:00Z",
+      requested: "2026-12-01T17:30:00Z",
+      expected: "2026-12-01T16:55:00.000Z",
+    },
+    {
+      reason: "one minute before release",
+      accepted: "2026-12-01T16:44:00Z",
+      requested: "2026-12-01T17:30:00Z",
+      expected: "2026-12-01T16:45:00.000Z",
+    },
+    {
+      reason: "exactly at release",
+      accepted: "2026-12-01T16:45:00Z",
+      requested: "2026-12-01T17:30:00Z",
+      expected: "2026-12-01T16:45:00.000Z",
+    },
+    {
+      reason: "one minute after release",
+      accepted: "2026-12-01T16:46:00Z",
+      requested: "2026-12-01T17:30:00Z",
+      expected: "2026-12-01T16:46:00.000Z",
+    },
+    {
+      reason: "spring clock change",
+      accepted: "2027-03-27T23:00:00Z",
+      requested: "2027-03-28T01:15:00Z",
+      expected: "2027-03-28T00:30:00.000Z",
+    },
+    {
+      reason: "autumn clock change",
+      accepted: "2026-10-24T23:00:00Z",
+      requested: "2026-10-25T01:15:00Z",
+      expected: "2026-10-25T00:30:00.000Z",
+    },
+  ])("$reason", ({ accepted, requested, expected }) => {
+    expect(
+      releaseTime(
+        new Date(accepted),
+        requested ? new Date(requested) : null,
+      ).toISOString(),
+    ).toBe(expected)
   })
 })

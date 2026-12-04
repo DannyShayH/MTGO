@@ -98,6 +98,23 @@ medusaIntegrationTestRunner({
       jest.spyOn(SystemProviderService.prototype, "refundPayment")
 
     describe("acceptance timeout", () => {
+      it("keeps the acceptance timeout for a scheduled Order", async () => {
+        const order = await placeAt(PLACED_AT, DEADLINE)
+        const record = await recordOf(order.id)
+        await operations().updateOrderOperations({
+          id: record.id,
+          requested_delivery_at: new Date("2026-11-18T18:00:00Z"),
+        })
+        expect(
+          (await recover(new Date(DEADLINE.getTime() - 1))).result.expired,
+        ).not.toContain(order.id)
+        expect((await recordOf(order.id)).state).toBe("awaiting_acceptance")
+        expect((await recover(DEADLINE)).result.expired).toContain(order.id)
+        expect((await recordOf(order.id)).cancellation_category).toBe(
+          "acceptance_timeout",
+        )
+      })
+
       it("cancels an Order whose deadline passed during downtime once, refunds it and keeps the effective deadline apart from processing time", async () => {
         const order = await placeAt(PLACED_AT, DEADLINE)
 

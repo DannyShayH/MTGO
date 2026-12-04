@@ -16,6 +16,7 @@ import { requireAuthorizedDeliveryAgent } from "./agent-access"
 import { CLAIM_WINDOW_MS, isActiveOrderState } from "./assignment-rules"
 import { unassignedAttentionDueAt } from "./attention-rules"
 import { distanceKm } from "./distance"
+import { releaseTime } from "../opening-hours/scheduled-delivery"
 
 type DeliveryRecord = Awaited<
   ReturnType<DeliveryModuleService["listIntendedDeliveries"]>
@@ -28,7 +29,7 @@ type ScanInput = {
 
 /**
  * Unassigned work before its deadline on active accepted Orders, oldest
- * acceptance first, in bounded batches. `selected` limits both postal codes
+ * release first, in bounded batches. `selected` limits both postal codes
  * (an agent's areas); an operator's read passes none.
  */
 export async function scanAvailablePage(
@@ -38,7 +39,11 @@ export async function scanAvailablePage(
   selected: string[] | undefined,
   now: Date,
 ) {
-  const page: { record: DeliveryRecord; state: string }[] = []
+  const page: {
+    record: DeliveryRecord
+    state: string
+    requestedDeliveryAt: Date | null
+  }[] = []
   let cursor = 0
   let eligible = 0
   while (page.length <= input.limit) {
@@ -49,9 +54,10 @@ export async function scanAvailablePage(
         ...(selected
           ? { pickup_postal_code: selected, destination_postal_code: selected }
           : {}),
+        release_at: { $lte: now },
         claim_deadline: { $gt: now },
       },
-      { order: { accepted_at: "ASC", id: "ASC" }, take: 50, skip: cursor },
+      { order: { release_at: "ASC", id: "ASC" }, take: 50, skip: cursor },
     )
     if (!records.length) break
     cursor += records.length
@@ -59,19 +65,30 @@ export async function scanAvailablePage(
       .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
       .listOrderOperations(
         { order_id: records.map(({ order_id }) => order_id) },
-        { select: ["order_id", "state", "accepted_at"], take: 50 },
+        {
+          select: ["order_id", "state", "accepted_at", "requested_delivery_at"],
+          take: 50,
+        },
       )
     const states = new Map(
-      operations.map(({ order_id, state, accepted_at }) => [
-        order_id,
-        accepted_at && isActiveOrderState(state) ? state : null,
-      ]),
+      operations.map(
+        ({ order_id, state, accepted_at, requested_delivery_at }) => [
+          order_id,
+          accepted_at && isActiveOrderState(state)
+            ? { state, requestedDeliveryAt: requested_delivery_at }
+            : null,
+        ],
+      ),
     )
     for (const record of records) {
-      const state = states.get(record.order_id)
-      if (!state) continue
+      const operation = states.get(record.order_id)
+      if (!operation) continue
       if (eligible++ < input.offset) continue
-      page.push({ record, state })
+      page.push({
+        record,
+        state: operation.state,
+        requestedDeliveryAt: operation.requestedDeliveryAt,
+      })
     }
   }
   return page
@@ -120,9 +137,12 @@ export const establishIntendedDeliveryStep = createStep(
     if (!restaurant || !order?.shipping_address?.postal_code)
       return new StepResponse<DeliveryRecord | null, Created>(null, null)
     const acceptedAt = new Date(accepted.accepted_at)
-    // Every Order is released at acceptance (#299); the claim and
-    // attention clocks count from the Release time.
-    const releaseAt = acceptedAt
+    const releaseAt = releaseTime(
+      acceptedAt,
+      accepted.requested_delivery_at
+        ? new Date(accepted.requested_delivery_at)
+        : null,
+    )
     try {
       const record = await delivery.establishDelivery({
         delivery: {
@@ -211,19 +231,24 @@ const listAvailableStep = createStep(
       now,
     )
     return new StepResponse({
-      deliveries: page.slice(0, input.limit).map(({ record, state }) => ({
-        id: record.id,
-        order_id: record.order_id,
-        order_reference: record.order_reference,
-        restaurant_name: record.restaurant_name,
-        pickup_address: record.pickup_address,
-        destination_postal_code: record.destination_postal_code,
-        preparation_status: state,
-        accepted_at: new Date(record.accepted_at).toISOString(),
-        claim_deadline: new Date(record.claim_deadline).toISOString(),
-        // Only the distance: the destination's coordinates stay here (#191).
-        trip_distance_km: distanceKm(record.trip_distance_m),
-      })),
+      deliveries: page
+        .slice(0, input.limit)
+        .map(({ record, state, requestedDeliveryAt }) => ({
+          id: record.id,
+          order_id: record.order_id,
+          order_reference: record.order_reference,
+          restaurant_name: record.restaurant_name,
+          pickup_address: record.pickup_address,
+          destination_postal_code: record.destination_postal_code,
+          preparation_status: state,
+          accepted_at: new Date(record.accepted_at).toISOString(),
+          requested_delivery_at: requestedDeliveryAt
+            ? new Date(requestedDeliveryAt).toISOString()
+            : null,
+          claim_deadline: new Date(record.claim_deadline).toISOString(),
+          // Only the distance: the destination's coordinates stay here (#191).
+          trip_distance_km: distanceKm(record.trip_distance_m),
+        })),
       has_more: page.length > input.limit,
       limit: input.limit,
       offset: input.offset,

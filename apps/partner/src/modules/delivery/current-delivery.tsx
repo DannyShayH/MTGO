@@ -1,6 +1,6 @@
 import { CheckCircleSolid, Clock, House, Phone } from "@medusajs/icons"
 import { Button } from "@medusajs/ui"
-import { formatText, type Locale } from "@dtc/i18n"
+import { formatRequestedDeliveryLine, formatText, type Locale } from "@dtc/i18n"
 import type { CurrentDelivery } from "@lib/data/delivery-agent"
 import { ConfirmMilestone } from "./confirm-milestone"
 import { CARD, PRESSABLE, type DeliveryCopy } from "./copy"
@@ -104,6 +104,15 @@ export function CurrentDeliveryCard({
             />
           )}
         </header>
+        {delivery.requested_delivery_at && (
+          <p className="text-mtogo-text-primary text-sm tabular-nums">
+            {formatRequestedDeliveryLine(
+              delivery.requested_delivery_at,
+              locale,
+              new Date(),
+            )}
+          </p>
+        )}
         <DeliveryProgress delivery={delivery} copy={copy} />
         <RouteStops
           pickupLabel={copy.pickupAt}

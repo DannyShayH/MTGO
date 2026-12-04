@@ -48,6 +48,7 @@ export type AvailableDelivery = {
   destination_postal_code: string
   preparation_status: "accepted" | "preparing" | "ready"
   accepted_at: string
+  requested_delivery_at: string | null
   claim_deadline: string
   /** The route distance from pickup to the Customer (#191), or null. */
   trip_distance_km: number | null
@@ -62,6 +63,7 @@ export type CurrentDelivery = {
   pickup_address: string
   preparation_status: string | null
   accepted_at: string
+  requested_delivery_at: string | null
   assigned_at: string
   assignment_source: "agent_claim" | "operator_assignment" | null
   /** The recorded pickup (#160), or null before collection. */

@@ -10,9 +10,9 @@ Unrecorded legacy acceptance stays unavailable.
 The **Release time** (`release_at`, #299) is when the Delivery becomes
 claimable. The claim deadline is the Release time plus thirty minutes, and the
 `unassigned` and `assigned_without_pickup` attention deadlines count from it.
-Every Order is released at acceptance today, and the migration set
-`release_at = accepted_at` on existing Deliveries, so every deadline keeps its
-value. Scheduled Orders (#189, ADR-0024) will release later.
+As soon as possible Orders release at acceptance. Scheduled Orders release 45
+minutes before their requested delivery time, or at acceptance if later. Existing
+Deliveries retain the Release time established for them.
 
 The accepted-order backfill runs during `db:migrate`; fresh acceptance establishes
 the record in the same workflow. Available reads traverse bounded candidate
@@ -530,8 +530,8 @@ open (`all_time`). It counts recorded handovers, including Orders without Feedba
 terminal outcomes.
 
 `listDeliveredHandovers` lists Restaurants' delivered handovers before a
-moment as plain rows (`restaurant_id`, `order_id`, `terminal_at`, in Order id
-order), one query without loading entities. Restaurant statements and
+moment (`restaurant_id`, `order_id`, `terminal_at`, in Order id
+order), selecting only those fields. Restaurant statements and
 Earnings use it to find earlier-month handovers finance has not accounted for
 (#292), a check over every handover ever.
 
