@@ -41,7 +41,10 @@ export default function OrderCancellation({
   progress: OrderProgress
   locale: Locale
 }) {
-  const { cancellation, refund } = progress
+  const { cancellation } = progress
+  // #314: a refund amount without its currency cannot be shown truthfully, so
+  // the line is left out instead of guessing one.
+  const refund = progress.refund?.currency_code ? progress.refund : null
   if (!cancellation && !refund) return null
   const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
   // When it took effect: a timeout at its deadline, however much later
@@ -53,10 +56,10 @@ export default function OrderCancellation({
   // never promises the full amount back.
   const paid = refund?.paid_amount_including_vat ?? null
   const partial = paid === null ? "" : "_partial"
-  const format = (amount: number) =>
+  const format = (amount: number, currency_code: string) =>
     convertToLocale({
       amount,
-      currency_code: refund?.currency_code ?? "dkk",
+      currency_code,
       locale: locale === "da" ? "da-DK" : "en-GB",
     })
   return (
@@ -89,8 +92,10 @@ export default function OrderCancellation({
           className={`mt-4 max-w-prose rounded-lg border p-4 text-sm leading-6 ${REFUND_TONE[refund.status]}`}
         >
           {formatText(text[`refund_${refund.status}${partial}`], {
-            amount: format(refund.amount_including_vat),
-            ...(paid !== null && { paid: format(paid) }),
+            amount: format(refund.amount_including_vat, refund.currency_code),
+            ...(paid !== null && {
+              paid: format(paid, refund.currency_code),
+            }),
           })}
         </p>
       )}

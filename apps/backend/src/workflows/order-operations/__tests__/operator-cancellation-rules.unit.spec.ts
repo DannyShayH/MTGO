@@ -1,4 +1,5 @@
 import {
+  canCancelWithPartialRefund,
   decideOperatorCancellation,
   decideOperatorCancellationWithOwedRefund,
   partialRefund,
@@ -185,6 +186,61 @@ describe("The Cancel with partial refund decision (#293)", () => {
       ),
     ).toEqual(cancel)
   })
+
+  // The Open Orders hint asks the same rule without choosing a share (#314).
+  it.each([
+    {
+      order: {
+        state: "preparing",
+        accepted_at: acceptedAt,
+        preparation_started_at: startedAt,
+      },
+      expected: true,
+      reason: "DT P5: food in preparation",
+    },
+    {
+      order: {
+        state: "accepted",
+        accepted_at: acceptedAt,
+        preparation_started_at: null,
+      },
+      expected: false,
+      reason: "DT P4: preparation not started",
+    },
+    {
+      order: {
+        state: "cancelled",
+        accepted_at: acceptedAt,
+        preparation_started_at: startedAt,
+      },
+      expected: false,
+      reason: "DT P1: already cancelled",
+    },
+    {
+      order: {
+        state: "ready",
+        accepted_at: acceptedAt,
+        preparation_started_at: startedAt,
+        delivery_outcome: "delivered",
+      },
+      expected: false,
+      reason: "DT P2: delivered",
+    },
+    {
+      order: {
+        state: "awaiting_acceptance",
+        accepted_at: null,
+        preparation_started_at: null,
+      },
+      expected: false,
+      reason: "DT P3: before acceptance",
+    },
+  ] as const)(
+    "offers a partial refund: $expected ($reason)",
+    ({ order, expected }) => {
+      expect(canCancelWithPartialRefund(order)).toBe(expected)
+    },
+  )
 })
 
 /**

@@ -20,6 +20,7 @@ import RefundObligation, {
 import RefundAttempt, {
   type RefundAttemptOutcome,
 } from "./models/refund-attempt"
+import type { RefundPercentage } from "./refund-percentages"
 
 /**
  * Where an Open Order is (#259), in the order work moves through them. A
@@ -117,7 +118,7 @@ export type CancellationCommand = {
     amount: string
     currency_code: string
     /** A Partial refund's share and the rest, retained (#293). */
-    refund_percentage?: number
+    refund_percentage?: RefundPercentage
     retained_amount?: string
     /**
      * What the Customer paid, the payment's captures (#312); recorded only
@@ -159,6 +160,27 @@ export type RefundAttemptRecord = {
 /** A database average as a number; no rows averaged is no average. */
 const averageOrNull = (value: string | null) =>
   value === null ? null : Number(value)
+
+/** A Partial refund carries its share and the rest, retained (#293). */
+const isPartialRefund = (
+  refund: CancellationCommand["refund"],
+): refund is NonNullable<CancellationCommand["refund"]> & {
+  retained_amount: string
+} => refund?.retained_amount !== undefined
+
+/**
+ * The provider key of an Order's one refund obligation, named for the kind
+ * of refund in the glossary (#314). Only a new obligation gets one: every
+ * attempt, a retry included, sends the key stored with the obligation, so
+ * obligations stored before #314 keep their `mtogo-full-refund:` key.
+ */
+export const refundIdempotencyKey = ({
+  order_id,
+  refund,
+}: Pick<CancellationCommand, "order_id" | "refund">) =>
+  isPartialRefund(refund)
+    ? `mtogo-partial-refund:${order_id}`
+    : `mtogo-full-refund:${order_id}`
 
 class OrderOperationModuleService extends MedusaService({
   OrderOperation,
@@ -555,7 +577,7 @@ class OrderOperationModuleService extends MedusaService({
           // bigNumber property stores a BigNumber without float rounding.
           amount: new BigNumber(command.refund.amount) as unknown as number,
           currency_code: command.refund.currency_code,
-          ...(command.refund.retained_amount !== undefined && {
+          ...(isPartialRefund(command.refund) && {
             refund_percentage: command.refund.refund_percentage,
             retained_amount: new BigNumber(
               command.refund.retained_amount,
@@ -564,8 +586,9 @@ class OrderOperationModuleService extends MedusaService({
               command.refund.paid_amount,
             ) as unknown as number,
           }),
-          // Stable for the Order's one obligation: every attempt sends it.
-          idempotency_key: `mtogo-full-refund:${command.order_id}`,
+          // Stable for the Order's one obligation: every attempt sends the
+          // stored key, never a newly built one (#314).
+          idempotency_key: refundIdempotencyKey(command),
         },
         context,
       )

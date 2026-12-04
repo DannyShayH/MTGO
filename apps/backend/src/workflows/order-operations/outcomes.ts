@@ -3,6 +3,7 @@ import { ORDER_OPERATION_MODULE } from "../../modules/order-operation"
 import type OrderOperationModuleService from "../../modules/order-operation/service"
 import type { CancellationCategory } from "../../modules/order-operation/models/order-operation"
 import type { RefundOutcome } from "../../modules/order-operation/models/refund-obligation"
+import type { RefundPercentage } from "../../modules/order-operation/refund-percentages"
 import { DELIVERY_MODULE } from "../../modules/delivery"
 import type DeliveryModuleService from "../../modules/delivery/service"
 
@@ -73,7 +74,7 @@ type ObligationRow = {
   status: RefundOutcome
   amount: unknown
   currency_code: string
-  refund_percentage: number | null
+  refund_percentage: RefundPercentage | null
   retained_amount: unknown
   paid_amount: unknown
   last_attempted_at: Date | string | null
@@ -89,7 +90,7 @@ export type RefundOutcomeView = {
   status: RefundOutcome
   amount_including_vat: number
   currency_code: string
-  refund_percentage: number | null
+  refund_percentage: RefundPercentage | null
   retained_amount_including_vat: number | null
   /** What the Customer paid, shown beside a Partial refund; null for a Full one. */
   paid_amount_including_vat: number | null

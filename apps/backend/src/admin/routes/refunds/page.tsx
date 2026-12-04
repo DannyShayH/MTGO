@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { sdk } from "../../lib/restaurant-api"
+import type { RefundPercentage } from "../../../modules/order-operation/refund-percentages"
 
 type Actor = {
   type: "system" | "user" | "restaurant_staff" | "customer" | null
@@ -30,7 +31,7 @@ type Refund = {
   restaurant: { id: string; name: string | null }
   amount: number
   /** A Partial refund's share (#293); null for a Full refund. */
-  refund_percentage: number | null
+  refund_percentage: RefundPercentage | null
   /** What the Customer paid beside a Partial refund (#312). */
   paid_amount: number | null
   currency_code: string

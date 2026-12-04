@@ -6,10 +6,8 @@ import type { TerminalOutcome } from "../../modules/delivery/models/intended-del
 import { MathBN } from "@medusajs/framework/utils"
 import { isActiveOrderState } from "../delivery/assignment-rules"
 
-import type { RefundPercentage } from "./refund-percentages"
+import type { RefundPercentage } from "../../modules/order-operation/refund-percentages"
 import type { OwedRefund } from "./refund-rules"
-
-export { REFUND_PERCENTAGES, type RefundPercentage } from "./refund-percentages"
 
 /** Refusals of an Operator cancellation because of the Order (`NOT_ALLOWED`, 400). */
 export const OPERATOR_CANCELLATION_REFUSALS = [
@@ -59,7 +57,26 @@ export type OperatorCancellationDeliveryFacts = {
 export function decideOperatorCancellation(
   order: OrderFacts,
   delivery: OperatorCancellationDeliveryFacts,
-  refund_percentage?: RefundPercentage | null,
+  refundPercentage?: RefundPercentage | null,
+): OperatorCancellationDecision {
+  return decideCancellation(order, delivery, {
+    partialRefund: !!refundPercentage,
+  })
+}
+
+/**
+ * Whether an operator may cancel the Order with a partial refund of any
+ * share (#293, #314): the Open Orders hint, decided by the same rule without
+ * choosing a percentage. A delivery handover not yet copied to the Order is
+ * left to the server's decision.
+ */
+export const canCancelWithPartialRefund = (order: OrderFacts) =>
+  decideCancellation(order, null, { partialRefund: true }).outcome === "cancel"
+
+function decideCancellation(
+  order: OrderFacts,
+  delivery: OperatorCancellationDeliveryFacts,
+  { partialRefund }: { partialRefund: boolean },
 ): OperatorCancellationDecision {
   if (order.state === "cancelled") return { outcome: "already_cancelled" }
   if (
@@ -69,7 +86,7 @@ export function decideOperatorCancellation(
     return { outcome: "refused", code: "order_delivered" }
   if (!order.accepted_at || !isActiveOrderState(order.state))
     return { outcome: "refused", code: "order_not_accepted" }
-  if (refund_percentage && !order.preparation_started_at)
+  if (partialRefund && !order.preparation_started_at)
     return { outcome: "refused", code: "preparation_not_started" }
   return { outcome: "cancel", category: "operator_cancelled" }
 }
@@ -85,14 +102,10 @@ export function decideOperatorCancellationWithOwedRefund(
   order: OrderFacts,
   delivery: OperatorCancellationDeliveryFacts,
   owed: OwedRefund | null,
-  refund_percentage?: RefundPercentage | null,
+  refundPercentage?: RefundPercentage | null,
 ): OperatorCancellationDecision {
-  const decision = decideOperatorCancellation(
-    order,
-    delivery,
-    refund_percentage,
-  )
-  if (decision.outcome === "cancel" && refund_percentage && !owed)
+  const decision = decideOperatorCancellation(order, delivery, refundPercentage)
+  if (decision.outcome === "cancel" && refundPercentage && !owed)
     return { outcome: "refused", code: "nothing_to_refund" }
   return decision
 }

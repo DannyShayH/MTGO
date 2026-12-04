@@ -19,8 +19,8 @@ import { owedRefund } from "../cancellation"
 import {
   decideOperatorCancellationWithOwedRefund,
   partialRefund,
-  type RefundPercentage,
 } from "../operator-cancellation-rules"
+import type { RefundPercentage } from "../../../modules/order-operation/refund-percentages"
 import {
   cancelByOperator,
   readOperatorCancellationFacts,

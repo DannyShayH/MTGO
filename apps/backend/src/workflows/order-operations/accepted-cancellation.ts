@@ -9,10 +9,8 @@ import { endDeliveryForOrder } from "../delivery/terminal"
 import { owedRefund, purchasedFood } from "./cancellation"
 import { logOrderCancelled } from "./cancellation-log"
 import { preparedFoodCredit } from "./unassigned-cancellation-rules"
-import {
-  partialRefund,
-  type RefundPercentage,
-} from "./operator-cancellation-rules"
+import { partialRefund } from "./operator-cancellation-rules"
+import type { RefundPercentage } from "../../modules/order-operation/refund-percentages"
 
 /** The guarded record as both cancellations after acceptance re-read it. */
 export type AcceptedOrderRecord = {

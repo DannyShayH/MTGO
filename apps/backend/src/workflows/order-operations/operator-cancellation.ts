@@ -16,8 +16,8 @@ import {
   decideOperatorCancellationWithOwedRefund,
   type OperatorCancellationDecision,
   type OperatorCancellationDeliveryFacts,
-  type RefundPercentage,
 } from "./operator-cancellation-rules"
+import type { RefundPercentage } from "../../modules/order-operation/refund-percentages"
 
 export type OperatorCancellationRequest = {
   order_id: string

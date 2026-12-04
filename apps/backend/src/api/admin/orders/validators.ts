@@ -3,7 +3,7 @@ import {
   REJECTION_REASON_MAX_LENGTH,
   rejectionNote,
 } from "../../../workflows/order-operations/rules"
-import { REFUND_PERCENTAGES } from "../../../workflows/order-operations/operator-cancellation-rules"
+import { REFUND_PERCENTAGES } from "../../../modules/order-operation/refund-percentages"
 
 /**
  * Cancel with partial refund (#293; ADR-0025): 25, 50 or 75; left out means

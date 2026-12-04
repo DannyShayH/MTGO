@@ -79,6 +79,25 @@ export const describeRefund = (result: CancellationResult) => {
 }
 
 /**
+ * What the operator is told after a cancellation, full or partial: whether
+ * it happened now, the delivery it ended and the Customer's money.
+ */
+export const describeCancellation = (
+  cancellation: CancellationResult,
+  orderReference: number | null,
+) => {
+  const order = orderReference ? `Order #${orderReference}` : "The Order"
+  const what = cancellation.cancelled_now
+    ? `${order} is cancelled.`
+    : `${order} was already cancelled.`
+  const delivery =
+    cancellation.delivery?.outcome === "cancelled"
+      ? " Its delivery ended and the agent is free for new work."
+      : ""
+  return `${what}${delivery} ${describeRefund(cancellation)}`
+}
+
+/**
  * Cancel with full refund (#199; spec #49 stories 25-42): a confirmation that
  * shows the amount to be refunded and requires a reason. The server decides
  * whether the Order may still be cancelled; a repeat returns the recorded
@@ -111,15 +130,10 @@ export function OperatorCancelModal({
         { method: "POST", body },
       ),
     onSuccess: ({ cancellation }) => {
-      const what = cancellation.cancelled_now
-        ? `Order #${orderReference} is cancelled.`
-        : `Order #${orderReference} was already cancelled.`
-      const delivery =
-        cancellation.delivery?.outcome === "cancelled"
-          ? " Its delivery ended and the agent is free for new work."
-          : ""
-      const message = `${what}${delivery} ${describeRefund(cancellation)}`
-      onCancelled(message, cancellation.refund?.status === "failed")
+      onCancelled(
+        describeCancellation(cancellation, orderReference),
+        cancellation.refund?.status === "failed",
+      )
       onClose()
     },
     onError: (failure) => setError(refusalOf(failure) ?? ""),

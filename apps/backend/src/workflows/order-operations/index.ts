@@ -49,7 +49,7 @@ import {
   readOperatorCancellationStep,
 } from "./steps/cancel-accepted-order"
 import type { OperatorCancellationRequest } from "./operator-cancellation"
-import type { RefundPercentage } from "./operator-cancellation-rules"
+import type { RefundPercentage } from "../../modules/order-operation/refund-percentages"
 import { recordDeliveryEndOnOrderStep } from "../delivery/order-outcome"
 import {
   recoverOrderOperationsStep,

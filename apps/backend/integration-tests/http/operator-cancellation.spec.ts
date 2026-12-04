@@ -904,6 +904,58 @@ medusaIntegrationTestRunner({
         expect(Number(native.refunds[0].amount)).toBe(47.5)
       })
 
+      it("keys a new Partial refund as partial and a new Full refund as full (#314)", async () => {
+        const partly = (await orderAt("preparing")).order
+        const fully = (await orderAt("preparing")).order
+
+        await cancel(partly.id, {
+          reason: "Customer gave a wrong address",
+          refund_percentage: 50,
+        })
+        await cancel(fully.id, { reason: "Restaurant lost power" })
+
+        expect((await obligationOf(partly.id)).idempotency_key).toBe(
+          `mtogo-partial-refund:${partly.id}`,
+        )
+        expect((await obligationOf(fully.id)).idempotency_key).toBe(
+          `mtogo-full-refund:${fully.id}`,
+        )
+        expect(
+          (await nativeRefunds(partly.id)).refunds[0].idempotency_key,
+        ).toBe(`mtogo-partial-refund:${partly.id}`)
+      })
+
+      it("retries a Partial refund recorded before #314 with its stored full-refund key", async () => {
+        const { order } = await orderAt("preparing")
+        jest
+          .spyOn(SystemProviderService.prototype, "refundPayment")
+          .mockRejectedValueOnce(new Error("mock provider declined"))
+        await cancel(order.id, {
+          reason: "Customer refused the food at the door",
+          refund_percentage: 50,
+        })
+        // An obligation stored before partial refunds had their own prefix.
+        const stored = `mtogo-full-refund:${order.id}`
+        const { id } = await obligationOf(order.id)
+        await operations().updateRefundObligations({
+          id,
+          idempotency_key: stored,
+        })
+
+        const retried = await post(
+          `/admin/refunds/${order.id}/retry`,
+          operator.headers,
+          {},
+        )
+
+        expect(retried.status).toBe(200)
+        expect((await obligationOf(order.id)).idempotency_key).toBe(stored)
+        const native = await nativeRefunds(order.id)
+        expect(native.refunds).toHaveLength(1)
+        expect(native.refunds[0].idempotency_key).toBe(stored)
+        expect(Number(native.refunds[0].amount)).toBe(47.5)
+      })
+
       it("shows the full amount paid beside a partial refund after an earlier refund outside MTOGO, also after a retry (#312)", async () => {
         const { order } = await orderAt("preparing")
         // DKK 15.00 of the 95.00 paid was refunded by hand: 80.00 is left.

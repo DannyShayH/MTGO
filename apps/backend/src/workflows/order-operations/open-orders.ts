@@ -7,7 +7,7 @@ import type { OrderOperationState } from "../../modules/order-operation/models/o
 import { RESTAURANT_MODULE } from "../../modules/restaurant"
 import type RestaurantModuleService from "../../modules/restaurant/service"
 import { iso } from "./outcomes"
-import { decideOperatorCancellation } from "./operator-cancellation-rules"
+import { canCancelWithPartialRefund } from "./operator-cancellation-rules"
 
 /** The Orders an operator may cancel after acceptance (#199, #293). */
 const ACCEPTED_STATES: OrderOperationState[] = [
@@ -136,10 +136,9 @@ export async function listOpenAcceptedOrders(
         : null,
       // The guarded rule itself, so the hint never drifts from what the
       // server will decide (a delivery handover not yet copied aside).
-      available_actions:
-        decideOperatorCancellation(record, null, 25).outcome === "cancel"
-          ? ["cancel_with_partial_refund"]
-          : [],
+      available_actions: canCancelWithPartialRefund(record)
+        ? ["cancel_with_partial_refund"]
+        : [],
     }
   })
   return { open_orders: openOrders, count, limit, offset }

@@ -15,11 +15,11 @@ import { DEACTIVATION_REASON_MAX_LENGTH as REASON_MAX_LENGTH } from "../../workf
 import {
   REFUND_PERCENTAGES as PERCENTAGES,
   type RefundPercentage as Percentage,
-} from "../../workflows/order-operations/refund-percentages"
+} from "../../modules/order-operation/refund-percentages"
 import { sdk } from "../lib/restaurant-api"
 import {
   type CancellationResult,
-  describeRefund,
+  describeCancellation,
   refusalTextOf,
   money,
   type OnCancelled,
@@ -32,7 +32,7 @@ type PartialPreview = {
     refund: {
       amount_including_vat: number
       currency_code: string
-      refund_percentage?: number
+      refund_percentage?: Percentage
       retained_amount_including_vat?: number
       paid_amount_including_vat?: number
     } | null
@@ -124,16 +124,8 @@ export function PartialRefundCancelModal({
         { method: "POST", body },
       ),
     onSuccess: ({ cancellation }) => {
-      const order = orderReference ? `Order #${orderReference}` : "The Order"
-      const what = cancellation.cancelled_now
-        ? `${order} is cancelled.`
-        : `${order} was already cancelled.`
-      const delivery =
-        cancellation.delivery?.outcome === "cancelled"
-          ? " Its delivery ended and the agent is free for new work."
-          : ""
       onCancelled(
-        `${what}${delivery} ${describeRefund(cancellation)}`,
+        describeCancellation(cancellation, orderReference),
         cancellation.refund?.status === "failed",
       )
       onClose()

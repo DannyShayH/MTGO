@@ -1,17 +1,9 @@
 import { money } from "./money"
-import { openOrderStageLabels, type OpenOrderStage } from "./operations-api"
+import type { OpenOrderRow } from "../../workflows/order-operations/open-orders"
+import { openOrderStageLabels } from "./operations-api"
 
-/** One row of `GET /admin/operations/open-orders` (#293). */
-export type OpenOrder = {
-  order_id: string
-  order_reference: number | null
-  restaurant: { id: string; name: string | null }
-  stage: OpenOrderStage
-  accepted_at: string
-  preparation_started_at: string | null
-  total: { amount_including_vat: number; currency_code: string } | null
-  available_actions: "cancel_with_partial_refund"[]
-}
+/** One row of `GET /admin/operations/open-orders` (#293), as the server types it. */
+export type OpenOrder = OpenOrderRow
 
 export type OpenOrdersPage = {
   open_orders: OpenOrder[]

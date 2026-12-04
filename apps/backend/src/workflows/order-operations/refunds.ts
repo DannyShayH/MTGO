@@ -9,6 +9,7 @@ import type OrderOperationModuleService from "../../modules/order-operation/serv
 import type { RefundOutcome } from "../../modules/order-operation/models/refund-obligation"
 import type { RefundAttemptOutcome } from "../../modules/order-operation/models/refund-attempt"
 import type { CancellationCategory } from "../../modules/order-operation/models/order-operation"
+import type { RefundPercentage } from "../../modules/order-operation/refund-percentages"
 import { RESTAURANT_MODULE } from "../../modules/restaurant"
 import type RestaurantModuleService from "../../modules/restaurant/service"
 import {
@@ -45,7 +46,7 @@ export type OperatorRefund = {
   amount: number
   currency_code: string
   /** A Partial refund's share (#293); null for a Full refund. */
-  refund_percentage: number | null
+  refund_percentage: RefundPercentage | null
   /** What the Customer paid beside a Partial refund (#312); null for a Full one. */
   paid_amount: number | null
   status: RefundOutcome
@@ -76,7 +77,7 @@ type ObligationRow = {
   order_id: string
   raw_amount: { value: string }
   currency_code: string
-  refund_percentage: number | null
+  refund_percentage: RefundPercentage | null
   raw_paid_amount: { value: string } | null
   status: RefundOutcome
   failure_code: RefundFailureCode | null
