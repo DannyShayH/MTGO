@@ -121,7 +121,7 @@ An MTOGO operator's cancellation of an accepted, unfinished Order, with a Full r
 _Avoid_: Customer cancellation, rejection, release (of a Delivery)
 
 **Partial refund**:
-The return of 25, 50 or 75% of what a Customer paid when an operator cancels an Order the Customer is partly responsible for after its food was prepared; MTOGO retains the rest. Like a Full refund, it stays unresolved until the payment provider confirms success.
+The return of 25, 50 or 75% of what is still refundable of a Customer's payment when an operator cancels an Order the Customer is partly responsible for after its food was prepared; MTOGO retains the rest. Like a Full refund, it stays unresolved until the payment provider confirms success.
 _Avoid_: goodwill payment, discount, compensation
 
 **Problem report**:

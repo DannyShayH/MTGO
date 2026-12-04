@@ -153,6 +153,7 @@ medusaIntegrationTestRunner({
           currency_code: "dkk",
           // A Full refund carries no share (#293).
           refund_percentage: null,
+          paid_amount: null,
           status: "failed",
           failure_code: "refund_provider_failed",
           attempt_count: 1,

@@ -116,9 +116,14 @@ export type CancellationCommand = {
     /** Medusa monetary value as a decimal string, never float arithmetic. */
     amount: string
     currency_code: string
-    /** A Partial refund's share and what the Customer paid beyond it (#293). */
+    /** A Partial refund's share and the rest, retained (#293). */
     refund_percentage?: number
     retained_amount?: string
+    /**
+     * What the Customer paid, the payment's captures (#312); recorded only
+     * with a Partial refund, the one view that shows it.
+     */
+    paid_amount: string
   } | null
   /** The prepared-food credit owed with this cancellation (#162), if any. */
   food_credit?: {
@@ -554,6 +559,9 @@ class OrderOperationModuleService extends MedusaService({
             refund_percentage: command.refund.refund_percentage,
             retained_amount: new BigNumber(
               command.refund.retained_amount,
+            ) as unknown as number,
+            paid_amount: new BigNumber(
+              command.refund.paid_amount,
             ) as unknown as number,
           }),
           // Stable for the Order's one obligation: every attempt sends it.

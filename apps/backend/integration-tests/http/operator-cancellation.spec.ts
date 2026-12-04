@@ -756,8 +756,14 @@ medusaIntegrationTestRunner({
         expect(await obligationOf(order.id)).toBeUndefined()
       })
 
-      it("refuses nothing_to_refund without effects when no captured payment is left", async () => {
-        const { order } = await orderAt("preparing")
+      /**
+       * Refunds `amount` of the Order's payment outside MTOGO's flows, by
+       * hand; without `amount`, everything that was paid.
+       */
+      const refundElsewhere = async (
+        order_id: string,
+        amount?: number,
+      ): Promise<void> => {
         const { data } = await getContainer()
           .resolve(ContainerRegistrationKeys.QUERY)
           .graph({
@@ -766,7 +772,7 @@ medusaIntegrationTestRunner({
               "payment_collections.payments.id",
               "payment_collections.payments.amount",
             ],
-            filters: { id: order.id },
+            filters: { id: order_id },
           })
         const [payment] = (
           data[0] as unknown as {
@@ -775,12 +781,19 @@ medusaIntegrationTestRunner({
             }[]
           }
         ).payment_collections[0].payments
+        await getContainer()
+          .resolve(Modules.PAYMENT)
+          .refundPayment({
+            payment_id: payment.id,
+            amount: amount ?? payment.amount,
+            created_by: "user_elsewhere",
+          })
+      }
+
+      it("refuses nothing_to_refund without effects when no captured payment is left", async () => {
+        const { order } = await orderAt("preparing")
         // Everything captured was already refunded some other way.
-        await getContainer().resolve(Modules.PAYMENT).refundPayment({
-          payment_id: payment.id,
-          amount: payment.amount,
-          created_by: "user_elsewhere",
-        })
+        await refundElsewhere(order.id)
         const provider = providerRefunds()
 
         const shown = await preview(order.id, "?refund_percentage=50")
@@ -889,6 +902,61 @@ medusaIntegrationTestRunner({
         const native = await nativeRefunds(order.id)
         expect(native.refunds).toHaveLength(1)
         expect(Number(native.refunds[0].amount)).toBe(47.5)
+      })
+
+      it("shows the full amount paid beside a partial refund after an earlier refund outside MTOGO, also after a retry (#312)", async () => {
+        const { order } = await orderAt("preparing")
+        // DKK 15.00 of the 95.00 paid was refunded by hand: 80.00 is left.
+        await refundElsewhere(order.id, 15)
+        const split = {
+          amount_including_vat: 40,
+          refund_percentage: 50,
+          retained_amount_including_vat: 40,
+          paid_amount_including_vat: paid,
+        }
+
+        const shown = await preview(order.id, "?refund_percentage=50")
+        expect(shown.status).toBe(200)
+        expect(shown.data.preview.refund).toEqual({
+          ...split,
+          currency_code: "dkk",
+        })
+
+        jest
+          .spyOn(SystemProviderService.prototype, "refundPayment")
+          .mockRejectedValueOnce(new Error("mock provider declined"))
+        const response = await cancel(order.id, {
+          reason: "Customer gave a wrong address",
+          refund_percentage: 50,
+        })
+        expect(response.data.cancellation.refund).toMatchObject({
+          ...split,
+          status: "failed",
+        })
+        const listed = (
+          await api.get("/admin/refunds", { headers: operator.headers })
+        ).data.refunds.find(
+          (refund: { order_id: string }) => refund.order_id === order.id,
+        )
+        expect(listed).toMatchObject({
+          amount: 40,
+          refund_percentage: 50,
+          paid_amount: paid,
+        })
+
+        const retried = await post(
+          `/admin/refunds/${order.id}/retry`,
+          operator.headers,
+          {},
+        )
+
+        expect(retried.status).toBe(200)
+        expect(
+          (await progress(customer, order.id)).data.progress.refund,
+        ).toMatchObject({
+          ...split,
+          status: "succeeded",
+        })
       })
     })
 

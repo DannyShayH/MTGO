@@ -144,7 +144,8 @@ export const readOperatorCancellationStep = createStep(
  * Full refund the Order would owe now, from the same exact calculation the
  * cancellation records, or null when nothing captured is left to refund.
  * With a percentage (#293) it is that Partial refund, with what the Customer
- * paid and the amount retained, so the operator sees the money first. A
+ * paid (everything captured, as the cancellation records it, #312) and the
+ * amount retained, so the operator sees the money first. A
  * Partial refund the cancellation would refuse is refused here with the same
  * code (#311), so the confirmation never shows amounts the server refuses.
  * An Order already cancelled is no refusal, as for a repeated cancellation.
@@ -194,7 +195,7 @@ export const previewOperatorCancellationStep = createStep(
         currency_code: partial.currency_code,
         refund_percentage: percentage,
         retained_amount_including_vat: Number(partial.retained_amount),
-        paid_amount_including_vat: Number(owed.amount),
+        paid_amount_including_vat: Number(partial.paid_amount),
       },
     })
   },

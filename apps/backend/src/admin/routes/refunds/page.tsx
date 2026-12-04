@@ -31,6 +31,8 @@ type Refund = {
   amount: number
   /** A Partial refund's share (#293); null for a Full refund. */
   refund_percentage: number | null
+  /** What the Customer paid beside a Partial refund (#312). */
+  paid_amount: number | null
   currency_code: string
   status: "failed" | "pending" | "succeeded"
   failure_code: string | null
@@ -259,6 +261,11 @@ function RefundRow({
           {refund.refund_percentage !== null && (
             <Text size="small" leading="compact" className="text-ui-fg-subtle">
               Partial refund, {refund.refund_percentage}%
+            </Text>
+          )}
+          {refund.paid_amount !== null && (
+            <Text size="small" leading="compact" className="text-ui-fg-subtle">
+              Customer paid {money(refund.paid_amount, refund.currency_code)}
             </Text>
           )}
           <Text size="small" leading="compact" className="text-ui-fg-subtle">

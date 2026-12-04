@@ -21,11 +21,17 @@ const RefundObligation = model
     currency_code: model.text(),
     /**
      * An operator's Partial refund (#293; ADR-0025): the share refunded (25,
-     * 50 or 75) and what the Customer paid beyond `amount`, incl. VAT. Both
-     * null for a Full refund.
+     * 50 or 75) and the rest of what was still refundable, retained, incl.
+     * VAT. Both null for a Full refund.
      */
     refund_percentage: model.number().nullable(),
     retained_amount: model.bigNumber().nullable(),
+    /**
+     * What the Customer paid, shown beside a Partial refund (#312): the
+     * payment's captures at cancellation, incl. VAT, before any earlier
+     * refund. Recorded once and never changed; null for a Full refund.
+     */
+    paid_amount: model.bigNumber().nullable(),
     idempotency_key: model.text(),
     status: model.enum([...REFUND_OUTCOMES]).default("pending"),
     attempt_count: model.number().default(0),

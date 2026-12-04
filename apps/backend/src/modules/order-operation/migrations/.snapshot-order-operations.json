@@ -1308,6 +1308,22 @@
           "enumItems": [],
           "mappedType": "decimal"
         },
+        "paid_amount": {
+          "name": "paid_amount",
+          "type": "numeric",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "decimal"
+        },
         "idempotency_key": {
           "name": "idempotency_key",
           "type": "text",
@@ -1438,6 +1454,22 @@
         },
         "raw_retained_amount": {
           "name": "raw_retained_amount",
+          "type": "jsonb",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "json"
+        },
+        "raw_paid_amount": {
+          "name": "raw_paid_amount",
           "type": "jsonb",
           "unsigned": false,
           "autoincrement": false,

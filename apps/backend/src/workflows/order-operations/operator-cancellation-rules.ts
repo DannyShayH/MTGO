@@ -7,6 +7,7 @@ import { MathBN } from "@medusajs/framework/utils"
 import { isActiveOrderState } from "../delivery/assignment-rules"
 
 import type { RefundPercentage } from "./refund-percentages"
+import type { OwedRefund } from "./refund-rules"
 
 export { REFUND_PERCENTAGES, type RefundPercentage } from "./refund-percentages"
 
@@ -73,8 +74,6 @@ export function decideOperatorCancellation(
   return { outcome: "cancel", category: "operator_cancelled" }
 }
 
-type OwedRefund = { payment_id: string; amount: string; currency_code: string }
-
 /**
  * The Operator cancellation rule with the Full refund the Order owes now,
  * shared by the cancellation and its preview (#311). A Partial refund of
@@ -102,7 +101,9 @@ export function decideOperatorCancellationWithOwedRefund(
  * The refund an operator's percentage owes (#293; ADR-0025): that share of
  * everything still refundable, VAT included, rounded once to two decimals
  * with halves away from zero. The retained amount is the rest, so the refund
- * and the retained amount always add up to what the Customer paid.
+ * and the retained amount add up to what was still refundable. `paid_amount`
+ * is what the Customer paid (#312): the full capture, which an earlier refund
+ * outside MTOGO's flows makes larger than refund and retained together.
  */
 export function partialRefund(owed: OwedRefund, percentage: RefundPercentage) {
   // bignumber.js ROUND_HALF_UP (4) rounds halves away from zero.
@@ -116,5 +117,6 @@ export function partialRefund(owed: OwedRefund, percentage: RefundPercentage) {
     amount: amount.toString(),
     retained_amount: MathBN.sub(owed.amount, amount).toString(),
     refund_percentage: percentage,
+    paid_amount: owed.paid_amount,
   }
 }

@@ -1,4 +1,3 @@
-import { MathBN } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ORDER_OPERATION_MODULE } from "../../modules/order-operation"
 import type OrderOperationModuleService from "../../modules/order-operation/service"
@@ -76,6 +75,7 @@ type ObligationRow = {
   currency_code: string
   refund_percentage: number | null
   retained_amount: unknown
+  paid_amount: unknown
   last_attempted_at: Date | string | null
   succeeded_at: Date | string | null
 }
@@ -104,10 +104,9 @@ const toRefundView = (row: ObligationRow): RefundOutcomeView => ({
   refund_percentage: row.refund_percentage ?? null,
   retained_amount_including_vat:
     row.retained_amount == null ? null : Number(row.retained_amount),
+  // Recorded at cancellation (#312), so a retry or a later refund never moves it.
   paid_amount_including_vat:
-    row.retained_amount == null
-      ? null
-      : Number(MathBN.add(row.amount as string, row.retained_amount as string)),
+    row.paid_amount == null ? null : Number(row.paid_amount),
   last_attempted_at: iso(row.last_attempted_at),
   succeeded_at: iso(row.succeeded_at),
 })
@@ -130,6 +129,7 @@ export async function refundOutcomesOf(
           "currency_code",
           "refund_percentage",
           "retained_amount",
+          "paid_amount",
           "last_attempted_at",
           "succeeded_at",
         ],

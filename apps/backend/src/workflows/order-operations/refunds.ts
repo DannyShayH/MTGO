@@ -46,6 +46,8 @@ export type OperatorRefund = {
   currency_code: string
   /** A Partial refund's share (#293); null for a Full refund. */
   refund_percentage: number | null
+  /** What the Customer paid beside a Partial refund (#312); null for a Full one. */
+  paid_amount: number | null
   status: RefundOutcome
   /** The safe failure class, never provider text. */
   failure_code: RefundFailureCode | null
@@ -75,6 +77,7 @@ type ObligationRow = {
   raw_amount: { value: string }
   currency_code: string
   refund_percentage: number | null
+  raw_paid_amount: { value: string } | null
   status: RefundOutcome
   failure_code: RefundFailureCode | null
   attempt_count: number
@@ -215,6 +218,9 @@ async function describeRefunds(
       amount: Number(obligation.raw_amount.value),
       currency_code: obligation.currency_code,
       refund_percentage: obligation.refund_percentage ?? null,
+      paid_amount: obligation.raw_paid_amount
+        ? Number(obligation.raw_paid_amount.value)
+        : null,
       status: obligation.status,
       failure_code: obligation.failure_code,
       attempt_count: obligation.attempt_count,
@@ -250,6 +256,8 @@ const OBLIGATION_FIELDS = [
   "raw_amount",
   "currency_code",
   "refund_percentage",
+  "paid_amount",
+  "raw_paid_amount",
   "status",
   "failure_code",
   "attempt_count",

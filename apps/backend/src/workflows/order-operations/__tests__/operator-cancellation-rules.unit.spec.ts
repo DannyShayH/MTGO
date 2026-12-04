@@ -206,7 +206,12 @@ describe("The Operator cancellation decision with the refund owed (#311)", () =>
     accepted_at: acceptedAt,
     preparation_started_at: new Date("2026-11-24T12:05:00.000Z"),
   } as const
-  const owed = { payment_id: "pay_1", amount: "95", currency_code: "dkk" }
+  const owed = {
+    payment_id: "pay_1",
+    amount: "95",
+    paid_amount: "95",
+    currency_code: "dkk",
+  }
   it.each([
     {
       order: prepared,
@@ -259,15 +264,17 @@ describe("The Operator cancellation decision with the refund owed (#311)", () =>
 })
 
 describe("The partial refund amount (#293; ADR-0025)", () => {
-  const owed = (amount: string) => ({
+  const owed = (amount: string, paid_amount: string) => ({
     payment_id: "pay_1",
     amount,
+    paid_amount,
     currency_code: "dkk",
   })
 
   it.each([
     {
       amount: "199.95",
+      paid: "199.95",
       percentage: 50,
       refund: "99.98",
       retained: "99.97",
@@ -275,6 +282,7 @@ describe("The partial refund amount (#293; ADR-0025)", () => {
     },
     {
       amount: "199.95",
+      paid: "199.95",
       percentage: 25,
       refund: "49.99",
       retained: "149.96",
@@ -282,6 +290,7 @@ describe("The partial refund amount (#293; ADR-0025)", () => {
     },
     {
       amount: "199.95",
+      paid: "199.95",
       percentage: 75,
       refund: "149.96",
       retained: "49.99",
@@ -289,6 +298,7 @@ describe("The partial refund amount (#293; ADR-0025)", () => {
     },
     {
       amount: "100",
+      paid: "100",
       percentage: 75,
       refund: "75",
       retained: "25",
@@ -296,6 +306,7 @@ describe("The partial refund amount (#293; ADR-0025)", () => {
     },
     {
       amount: "0.02",
+      paid: "0.02",
       percentage: 25,
       refund: "0.01",
       retained: "0.01",
@@ -303,20 +314,32 @@ describe("The partial refund amount (#293; ADR-0025)", () => {
     },
     {
       amount: "0.01",
+      paid: "0.01",
       percentage: 50,
       refund: "0.01",
       retained: "0",
       reason: "BVA: one øre rounds up, so nothing is retained",
     },
+    {
+      // DKK 200.00 captured, DKK 50.00 refunded by hand: 150.00 is left.
+      amount: "150",
+      paid: "200",
+      percentage: 50,
+      refund: "75",
+      retained: "75",
+      reason:
+        "EP: after an earlier refund outside MTOGO the full capture stays paid (#312)",
+    },
   ] as const)(
     "refunds $refund and retains $retained of $amount at $percentage% ($reason)",
-    ({ amount, percentage, refund, retained }) => {
-      expect(partialRefund(owed(amount), percentage)).toEqual({
+    ({ amount, paid, percentage, refund, retained }) => {
+      expect(partialRefund(owed(amount, paid), percentage)).toEqual({
         payment_id: "pay_1",
         currency_code: "dkk",
         amount: refund,
         retained_amount: retained,
         refund_percentage: percentage,
+        paid_amount: paid,
       })
     },
   )

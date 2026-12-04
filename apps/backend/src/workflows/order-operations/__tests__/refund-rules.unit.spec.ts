@@ -19,7 +19,12 @@ describe("The full refund owed at cancellation", () => {
   it.each([
     {
       payments: [payment("pay_1", [{ raw_amount: { value: "190" } }])],
-      expected: { payment_id: "pay_1", amount: "190", currency_code: "dkk" },
+      expected: {
+        payment_id: "pay_1",
+        amount: "190",
+        paid_amount: "190",
+        currency_code: "dkk",
+      },
       reason: "EP: one captured payment is owed in full",
     },
     {
@@ -30,12 +35,23 @@ describe("The full refund owed at cancellation", () => {
           [{ raw_amount: { value: "40.5" } }],
         ),
       ],
-      expected: { payment_id: "pay_1", amount: "149.5", currency_code: "dkk" },
+      expected: {
+        payment_id: "pay_1",
+        amount: "149.5",
+        // What the Customer paid stays the full capture (#312).
+        paid_amount: "190",
+        currency_code: "dkk",
+      },
       reason: "EP: an earlier refund is deducted with exact decimals",
     },
     {
       payments: [payment("pay_1", [{ raw_amount: 95 }, { raw_amount: "95" }])],
-      expected: { payment_id: "pay_1", amount: "190", currency_code: "dkk" },
+      expected: {
+        payment_id: "pay_1",
+        amount: "190",
+        paid_amount: "190",
+        currency_code: "dkk",
+      },
       reason: "EP: plain numbers and strings are summed like raw values",
     },
     {
@@ -47,7 +63,12 @@ describe("The full refund owed at cancellation", () => {
         ),
         payment("pay_2", [{ raw_amount: { value: "30" } }]),
       ],
-      expected: { payment_id: "pay_2", amount: "30", currency_code: "dkk" },
+      expected: {
+        payment_id: "pay_2",
+        amount: "30",
+        paid_amount: "30",
+        currency_code: "dkk",
+      },
       reason:
         "BVA: a fully refunded payment owes nothing, the next one is used",
     },

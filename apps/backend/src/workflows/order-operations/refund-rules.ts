@@ -27,24 +27,32 @@ const sumAmounts = (values: { raw_amount: MonetaryValue }[] = []) =>
     MathBN.convert(0),
   )
 
+/** A payment's owed refund and what the Customer paid on it. */
+export type OwedRefund = {
+  payment_id: string
+  amount: string
+  /** Everything captured on the payment, before any earlier refund (#312). */
+  paid_amount: string
+  currency_code: string
+}
+
 /**
  * What a pre-acceptance cancellation owes the Customer (#143): everything
  * captured and not yet refunded, with Medusa's exact decimal arithmetic.
  * Placement captures one payment; should a second one ever owe money, the
  * first owed payment is used and the rest is an operator case.
+ * `paid_amount` is what the Customer paid on that payment (#312), which an
+ * earlier refund outside MTOGO's flows makes larger than `amount`.
  */
-export function owedFullRefund(
-  payments: PaymentFacts[],
-): { payment_id: string; amount: string; currency_code: string } | null {
+export function owedFullRefund(payments: PaymentFacts[]): OwedRefund | null {
   for (const payment of payments) {
-    const owed = MathBN.sub(
-      sumAmounts(payment.captures),
-      sumAmounts(payment.refunds),
-    )
+    const captured = sumAmounts(payment.captures)
+    const owed = MathBN.sub(captured, sumAmounts(payment.refunds))
     if (MathBN.gt(owed, 0))
       return {
         payment_id: payment.id,
         amount: owed.toString(),
+        paid_amount: captured.toString(),
         currency_code: payment.currency_code,
       }
   }

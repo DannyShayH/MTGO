@@ -1116,6 +1116,8 @@ listed. `count` is the total matching the filter.
       "restaurant": { "id": "rest_01...", "name": "Pizzeria Nørrebro" },
       "amount": 190,
       "currency_code": "dkk",
+      "refund_percentage": null,
+      "paid_amount": null,
       "status": "failed",
       "failure_code": "refund_provider_failed",
       "attempt_count": 1,
@@ -1152,6 +1154,12 @@ listed. `count` is the total matching the filter.
   "offset": 0
 }
 ```
+
+`amount` is what the refund owes, incl. VAT. For a Partial refund (#293),
+`refund_percentage` is the share and `paid_amount` what the Customer paid
+(#312): everything captured, recorded at cancellation, so an earlier refund
+outside MTOGO's flows can make it more than the refund and the retained
+amount together. Both are `null` for a Full refund.
 
 `failure_code` is a safe class (`refund_provider_failed`, `refund_rejected`,
 `refund_unverified`, `refund_exceeds_remaining`, `refund_in_progress`), never
@@ -1208,8 +1216,12 @@ cancellation commits. Read-only.
 paid and what MTOGO retains:
 `{ "amount_including_vat": 95, "currency_code": "dkk", "refund_percentage": 50, "retained_amount_including_vat": 95, "paid_amount_including_vat": 190 }`.
 The refund is the share of the refundable amount rounded once to two
-decimals, halves away from zero; refund and retained amount add up to what
-was paid.
+decimals, halves away from zero; refund and retained amount add up to that
+refundable amount. `paid_amount_including_vat` is everything captured on the
+payment (#312), the figure the cancellation records. It equals refund plus
+retained unless part of the payment was already refunded outside MTOGO's
+flows, for example DKK 200 paid and DKK 50 refunded by hand: 50% refunds 75,
+retains 75 and shows 200 paid.
 
 With `refund_percentage` the preview decides with the same rule as the
 cancellation (#311) and refuses what `POST` would refuse, with the same code,
@@ -1246,16 +1258,17 @@ authentication, without effects.
 ```
 
 With `refund_percentage` the obligation owes that share of the refundable
-amount, rounded as in the preview, and records `refund_percentage` and
-`retained_amount`. The Restaurant's prepared-food credit is the same as for a
+amount, rounded as in the preview, and records `refund_percentage`,
+`retained_amount` and `paid_amount` (everything captured, #312). The Restaurant's prepared-food credit is the same as for a
 Full refund: full food value excluding VAT, no commission, funded by MTOGO.
 A repeat with another percentage, or none, returns the first recorded
 outcome. The response's `refund` then also carries `refund_percentage`,
 `retained_amount_including_vat` and `paid_amount_including_vat`; all three
-are `null` for a Full refund. `GET /admin/refunds` lists the
-`refund_percentage` of each refund, and the Customer's
-`GET /store/orders/{id}/progress` carries `paid_amount_including_vat`, never
-the reason.
+are `null` for a Full refund. `paid_amount_including_vat` is read from the
+obligation, so a retry or a later payment change never moves it.
+`GET /admin/refunds` lists the `refund_percentage` and `paid_amount` of each
+refund, and the Customer's `GET /store/orders/{id}/progress` carries
+`paid_amount_including_vat`, never the reason.
 
 Under the Order's guard, the cancellation (`operator_cancelled`, the operator
 as actor, the reason), the full-refund obligation and, when preparation had
