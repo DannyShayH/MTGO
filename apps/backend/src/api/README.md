@@ -1501,8 +1501,9 @@ messages name the field; email and postal-code errors include
 | `offset` | integer | 0       | Zero or greater                           |
 
 Results are newest first, with ID as the tie breaker. Each result includes
-participation, opening and Receiving new Orders status as above. **Failure:**
-`400` for invalid pagination or query input.
+participation, opening and Receiving new Orders status as above. With the
+`opening_hours` flag on, a result also has `next_change`, exactly as on the
+detail below. **Failure:** `400` for invalid pagination or query input.
 
 ### GET /admin/restaurants/{id}
 
@@ -1624,6 +1625,17 @@ after Copenhagen midnight. A `closes_at` before `opens_at` ends the next day,
 and the period stays under the weekday it starts. Periods are sorted by weekday
 and opening time; `[]` means no opening hours. With the flag off the field is
 absent. Operators have no route to change hours or to open or close.
+
+With the flag on, an active Restaurant whose hours will change it also has
+`next_change`, the same change staff see on the partner Overview (#275): the
+next closing while it is open, the next opening while it is closed.
+
+```json
+"next_change": { "kind": "open", "at": "2026-12-04T10:00:00.000Z" }
+```
+
+`kind` is `open` or `closed`, and `at` is an ISO instant. The field is absent
+for an inactive Restaurant, a Restaurant without hours, and with the flag off.
 
 ### POST /admin/restaurants/{id}
 

@@ -17,7 +17,10 @@ export type Restaurant = RestaurantDetails & {
   receiving_new_orders: boolean
   reason: string | null
   delivery_area_postal_codes: string[]
+  /** Only with the opening_hours flag on and hours that will change the Restaurant: the next scheduled opening or closing. */
+  next_change?: NextChange
 }
+export type NextChange = { kind: "open" | "closed"; at: string }
 export type RegisteredPostalCode = {
   postal_code: string
   name: string

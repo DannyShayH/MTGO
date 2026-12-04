@@ -529,6 +529,12 @@ Delivery agent over the same half-open handover-time range as Feedback, where a 
 open (`all_time`). It counts recorded handovers, including Orders without Feedback, and excludes other
 terminal outcomes.
 
+`listDeliveredHandovers` lists Restaurants' delivered handovers before a
+moment as plain rows (`restaurant_id`, `order_id`, `terminal_at`, in Order id
+order), one query without loading entities. Restaurant statements and
+Earnings use it to find earlier-month handovers finance has not accounted for
+(#292), a check over every handover ever.
+
 ### Work waiting for operators (#260)
 
 Two read-only counts feed the Operations page, each one query over this

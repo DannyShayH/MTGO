@@ -87,17 +87,26 @@ export const readRestaurantsStep = createStep(
   async (input: ReadInput, { container }) => {
     const service =
       container.resolve<RestaurantModuleService>(RESTAURANT_MODULE)
+    // With opening hours released, each row says when its hours next open or close it.
+    const isOpeningHoursShown = isOpeningHoursReleased(container)
     const [records, count] = await service.listAndCountRestaurants(
       input.q ? { q: input.q } : {},
       {
         skip: input.offset,
         take: input.limit,
         order: { created_at: "DESC", id: "ASC" },
-        relations: ["delivery_area_postal_codes"],
+        relations: [
+          "delivery_area_postal_codes",
+          ...(isOpeningHoursShown ? ["opening_hours_periods"] : []),
+        ],
       },
     )
+    const now = new Date()
     return new StepResponse({
-      restaurants: records.map(presentRestaurant),
+      restaurants: records.map((record) => ({
+        ...presentRestaurant(record),
+        ...(isOpeningHoursShown ? partnerNextChange(record, now) : {}),
+      })),
       count,
       limit: input.limit,
       offset: input.offset,
@@ -172,6 +181,8 @@ export const retrieveRestaurantDetailStep = createStep(
           : null,
       },
       ...(opening_hours ? { opening_hours } : {}),
+      // The change the hours make next, as staff see it on Overview.
+      ...(isOpeningHoursShown ? partnerNextChange(record, new Date()) : {}),
       staff,
       menu: { published_dish_count },
       readiness: {

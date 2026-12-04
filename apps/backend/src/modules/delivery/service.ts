@@ -1667,6 +1667,27 @@ class DeliveryModuleService extends MedusaService({
       context,
     )
   }
+
+  /**
+   * The Restaurants' delivered handovers before `before`, as plain rows in
+   * Order id order (#292): a statement's earlier-month warnings check every
+   * handover ever, so they are not loaded as entities.
+   */
+  @InjectManager()
+  async listDeliveredHandovers(
+    filter: { restaurant_id: string[]; before: Date },
+    @MedusaContext() context: Context = {},
+  ): Promise<{ restaurant_id: string; order_id: string; terminal_at: Date }[]> {
+    if (!filter.restaurant_id.length) return []
+    return (context.manager as EntityManager)
+      .getKnex()("intended_delivery")
+      .select("restaurant_id", "order_id", "terminal_at")
+      .whereNull("deleted_at")
+      .where("terminal_outcome", "delivered")
+      .whereIn("restaurant_id", filter.restaurant_id)
+      .where("terminal_at", "<", filter.before)
+      .orderBy("order_id")
+  }
 }
 
 export default DeliveryModuleService

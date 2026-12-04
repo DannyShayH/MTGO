@@ -15,6 +15,7 @@ import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { Restaurant, sdk, restaurantMessages } from "../../lib/restaurant-api"
 import { RestaurantForm } from "../../components/restaurant-form"
+import { availabilityLabel } from "../../lib/opening-hours"
 
 const helper = createDataTableColumnHelper<Restaurant>()
 const columns = [
@@ -36,7 +37,7 @@ const columns = [
   }),
   helper.accessor("is_open", {
     header: "Availability",
-    cell: ({ getValue }) => (getValue() ? "Open" : "Closed"),
+    cell: ({ row }) => availabilityLabel(row.original, new Date()),
   }),
   helper.accessor("receiving_new_orders", {
     header: "Receiving new Orders",

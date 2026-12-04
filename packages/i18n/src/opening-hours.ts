@@ -29,6 +29,9 @@ export const OPENING_HOURS_TEXT = {
     invalid_weekday: "Ugyldig ugedag.",
     closes_today: "Lukker kl. {time}",
     closes_on_day: "Lukker {weekday} kl. {time}",
+    next_day: "næste dag",
+    unsaved: "Du har ændringer, der ikke er gemt.",
+    unchanged: "Alle ændringer er gemt.",
   },
   en: {
     title: "Opening hours",
@@ -60,5 +63,8 @@ export const OPENING_HOURS_TEXT = {
     invalid_weekday: "Invalid weekday.",
     closes_today: "Closes at {time}",
     closes_on_day: "Closes {weekday} at {time}",
+    next_day: "next day",
+    unsaved: "You have unsaved changes.",
+    unchanged: "All changes are saved.",
   },
 } as const

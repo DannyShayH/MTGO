@@ -1153,6 +1153,15 @@ week at `/opening-hours`: each day is closed or has up to two periods in
 errors stay beside the period, and a stale save asks staff to reload. Emptying
 all days returns the Restaurant to a fully manual schedule.
 
+Each day is one row: the day name, then "Lukket" / "Closed" with an add
+button, or its periods as two time fields with a remove button (44 px). A
+period that ends past midnight says "(næste dag)" / "(next day)". The save
+bar sticks to the bottom of the window and says whether there are unsaved
+changes. Save is disabled while nothing has changed, and leaving the page
+with unsaved changes asks first. A successful save shows a toast. A refused
+save keeps the edits and shows an error alert above the bar. Editing a day
+clears that day's validation errors, because they name periods by position.
+
 The backend opens and closes the Restaurant from its hours within a minute,
 and a save applies at once (#275); a change by hand with the switch lasts
 until the next scheduled change. Overview shows that next change below the

@@ -7,6 +7,8 @@ import {
 import type { FlagRouter } from "@medusajs/framework/utils"
 import OpeningHoursFeatureFlag from "../../src/feature-flags/opening-hours"
 import { createRestaurantWorkflow } from "../../src/workflows/restaurants"
+import { RESTAURANT_MODULE } from "../../src/modules/restaurant"
+import type RestaurantModuleService from "../../src/modules/restaurant/service"
 import { createAuthorizedStaffWorkflow } from "../../src/workflows/restaurant-staff"
 
 jest.setTimeout(120000)
@@ -114,6 +116,42 @@ medusaIntegrationTestRunner({
 
       flag(false)
       expect(await detail()).not.toHaveProperty("opening_hours")
+    })
+
+    it("tells operators when the hours next open or close an active Restaurant, on the detail and the list, only with the flag on", async () => {
+      const staffId = await authorize("mette@pizzeria.example")
+      await getContainer()
+        .resolve<RestaurantModuleService>(RESTAURANT_MODULE)
+        .updateRestaurants({ id: restaurantId, is_active: true })
+      flag(true)
+      expect(await detail()).not.toHaveProperty("next_change")
+
+      await saveHours(staffId, [
+        { weekday: 1, opens_at: 660, closes_at: 1320 },
+        { weekday: 5, opens_at: 1020, closes_at: 120 },
+      ])
+      const restaurant = await detail()
+      // The save applies the hours at once, so the change is the one away from today's state.
+      expect(restaurant.next_change).toEqual({
+        kind: restaurant.is_open ? "closed" : "open",
+        at: expect.any(String),
+      })
+      expect(Date.parse(restaurant.next_change.at)).toBeGreaterThan(Date.now())
+      const listed = await api.get("/admin/restaurants", operator)
+      expect(
+        listed.data.restaurants.find(
+          ({ id }: { id: string }) => id === restaurantId,
+        ).next_change,
+      ).toEqual(restaurant.next_change)
+
+      flag(false)
+      expect(await detail()).not.toHaveProperty("next_change")
+      const unflagged = await api.get("/admin/restaurants", operator)
+      expect(
+        unflagged.data.restaurants.find(
+          ({ id }: { id: string }) => id === restaurantId,
+        ),
+      ).not.toHaveProperty("next_change")
     })
 
     it("warns before revoking the last staff member that opening hours will still open the Restaurant", async () => {

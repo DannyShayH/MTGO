@@ -7,6 +7,7 @@ import type { CancellationCategory } from "../../modules/order-operation/models/
 import { RESTAURANT_FINANCE_MODULE } from "../../modules/restaurant-finance"
 import type RestaurantFinanceModuleService from "../../modules/restaurant-finance/service"
 import { exactAmount } from "./calculation"
+import { inChunks } from "./in-chunks"
 import {
   cancellationRecognition,
   type CancellationFacts,
@@ -41,35 +42,39 @@ export async function cancelledOrdersOf(
 ): Promise<CancelledOrder[]> {
   const cancelled = records.filter(({ cancelled_at }) => !!cancelled_at)
   if (!cancelled.length) return []
-  const order_id = cancelled.map(({ order_id }) => order_id)
+  const order_ids = cancelled.map(({ order_id }) => order_id)
   const [credits, deliveries] = await Promise.all([
-    container
-      .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
-      .listFoodCredits(
-        { order_id },
-        {
-          take: null,
-          select: [
-            "id",
-            "order_id",
-            "amount",
-            "raw_amount",
-            "commission_amount",
-            "raw_commission_amount",
-            "currency_code",
-            "funded_by",
-            "reason",
-            "preparation_started_at",
-            "ready_at",
-          ],
-        },
-      ),
-    container
-      .resolve<DeliveryModuleService>(DELIVERY_MODULE)
-      .listIntendedDeliveries(
-        { order_id },
-        { take: null, select: ["order_id", "claim_deadline"] },
-      ),
+    inChunks(order_ids, (order_id) =>
+      container
+        .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
+        .listFoodCredits(
+          { order_id },
+          {
+            take: null,
+            select: [
+              "id",
+              "order_id",
+              "amount",
+              "raw_amount",
+              "commission_amount",
+              "raw_commission_amount",
+              "currency_code",
+              "funded_by",
+              "reason",
+              "preparation_started_at",
+              "ready_at",
+            ],
+          },
+        ),
+    ),
+    inChunks(order_ids, (order_id) =>
+      container
+        .resolve<DeliveryModuleService>(DELIVERY_MODULE)
+        .listIntendedDeliveries(
+          { order_id },
+          { take: null, select: ["order_id", "claim_deadline"] },
+        ),
+    ),
   ])
   const creditOf = new Map(credits.map((credit) => [credit.order_id, credit]))
   const deadlineOf = new Map(
@@ -120,23 +125,21 @@ export async function unaccountedCancellations(
   const finance = container.resolve<RestaurantFinanceModuleService>(
     RESTAURANT_FINANCE_MODULE,
   )
-  const filters = {
-    source_id: recognitions.map(({ recognition }) => recognition.source.id),
-  }
+  const source_ids = recognitions.map(
+    ({ recognition }) => recognition.source.id,
+  )
   const [receipts, problems] = await Promise.all([
-    finance.listFinanceReceipts(
-      { ...filters, ...(cutoff ? { posted_at: { $lt: cutoff } } : {}) },
-      {
-        select: ["source_kind", "source_id"],
-        take: null,
-      },
+    inChunks(source_ids, (source_id) =>
+      finance.listFinanceReceipts(
+        { source_id, ...(cutoff ? { posted_at: { $lt: cutoff } } : {}) },
+        { select: ["source_kind", "source_id"], take: null },
+      ),
     ),
-    finance.listFinanceProblems(
-      { ...filters, ...(cutoff ? { detected_at: { $lt: cutoff } } : {}) },
-      {
-        select: ["source_kind", "source_id"],
-        take: null,
-      },
+    inChunks(source_ids, (source_id) =>
+      finance.listFinanceProblems(
+        { source_id, ...(cutoff ? { detected_at: { $lt: cutoff } } : {}) },
+        { select: ["source_kind", "source_id"], take: null },
+      ),
     ),
   ])
   const accounted = new Set(
@@ -151,17 +154,18 @@ export async function unaccountedCancellations(
 }
 
 /**
- * Every cancelled Order of a Restaurant, as the statement reads them to find
- * what is still owed processing.
+ * Every cancelled Order of the Restaurants, as the statement reads them to
+ * find what is still owed processing.
  */
 export async function restaurantCancellations(
   container: MedusaContainer,
-  restaurant_id: string,
+  restaurant_ids: string[],
 ) {
+  if (!restaurant_ids.length) return []
   const records = await container
     .resolve<OrderOperationModuleService>(ORDER_OPERATION_MODULE)
     .listOrderOperations(
-      { restaurant_id, state: "cancelled" },
+      { restaurant_id: restaurant_ids, state: "cancelled" },
       { take: null, select: CANCELLED_FIELDS },
     )
   return cancelledOrdersOf(container, records as unknown as CancelledRecord[])

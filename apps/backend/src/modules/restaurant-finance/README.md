@@ -151,16 +151,31 @@ names the purchase or terms evidence that is missing
   month also stores `finance_closure.summary` (`statementSummary` of the same
   snapshot: lifecycle, completeness, commission, service fee and MTOGO-funded
   credits), so Earnings reads a closed month in one query without its entries.
-  Closures stored before #256 have no summary and are read through
-  `readStatement` instead; the current month is always read live. Concurrent
-  Earnings reads for the same month and Restaurant set share the in-flight
-  statement summaries; the result is discarded as soon as the read finishes.
-  Each underlying live statement still takes its Restaurant's finance guard
-  so that it remains consistent with posting and closure.
-  Earnings reads the header and MTOGO-funded credits directly through the
-  shared statement rules, avoiding entry pages, Order display IDs, receipts
-  for those entries and daily breakdowns. In-flight sharing is scoped to the
-  finance service so requests with different HTTP containers can share it.
+  Closures stored before #256 have no summary and are summed up from their
+  snapshot instead; the current month, and an ended month not closed yet, are
+  read live. The live read is batched (#292): `readStatementSummaries` reads
+  every such Restaurant's month with one query per source for all of them
+  (journal entries, problems, handovers, cancellations, fee context) and runs
+  each Restaurant's rows through the statement's own header rules
+  (`readHeaders` in `statement-read.ts`), so Earnings and the statement page
+  cannot disagree and the cost no longer grows with the number of
+  Restaurants. Locking decision: the batched read holds the finance guard of
+  every Restaurant it reads live for the whole batch, so, like a statement
+  read, it stays consistent with posting and closure. Posting for those
+  Restaurants waits meanwhile (the batch takes a few hundred milliseconds,
+  against the guard's ten-second wait), and the read waits for any guard
+  that is busy. It takes the guards one at a time in id order, so two
+  batched reads never each hold a guard the other waits for; everything else
+  takes a single guard. Earlier-month handovers
+  are checked against every handover ever, so that check runs in the
+  database: the Delivery module lists the handovers as plain rows
+  (`listDeliveredHandovers`) and `listUnaccountedSources` returns only those
+  finance has not accounted for, without loading a receipt for each. Lists
+  of ids are queried in slices of `IDS_PER_QUERY` (`in-chunks.ts`), under
+  PostgreSQL's parameter limit. Concurrent Earnings reads for the same month
+  and Restaurant set share the in-flight read; the result is discarded as
+  soon as it finishes. In-flight sharing is scoped to the finance service so
+  requests with different HTTP containers can share it.
 - `pending-handovers.ts`, `cancellation-sources.ts` and `participation.ts`
   collect durable source evidence for recovery and boundary reads.
 - `statement.ts`, `statement-read.ts` and `statement-rules.ts`: the shared

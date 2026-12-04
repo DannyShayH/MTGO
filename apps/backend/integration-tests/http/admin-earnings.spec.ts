@@ -370,6 +370,69 @@ medusaIntegrationTestRunner({
       },
     )
 
+    it("reads every Restaurant at once as each one's own statement, unaccounted handovers included (#292)", async () => {
+      for (const id of [pizzeriaId, burgerId]) await participateFromNow(id)
+      await deliveredOrder(pizzeriaId)
+      const pending = await deliveredOrder(burgerId)
+      const earlier = await deliveredOrder(burgerId)
+      await recoverRestaurantFinanceWorkflow(getContainer()).run({ input: {} })
+      const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION)
+      // Finance has not accounted for these two handovers yet.
+      for (const table of ["finance_journal_entry", "finance_receipt"])
+        await pg(table)
+          .whereIn("order_id", [pending.id, earlier.id])
+          .update({ deleted_at: new Date() })
+      // One was handed over in an earlier month.
+      const [year, number] = month().split("-").map(Number)
+      await pg("intended_delivery")
+        .where({ order_id: earlier.id })
+        .update({ terminal_at: new Date(Date.UTC(year, number - 2, 15)) })
+
+      const { status, data } = await earnings()
+      const statements = await Promise.all(
+        [pizzeriaId, burgerId].map(statementOf),
+      )
+
+      expect(status).toBe(200)
+      const [, burger] = statements
+      expect(burger.problems).toEqual(
+        expect.arrayContaining([
+          {
+            code: "recognition_pending",
+            count: 1,
+            sources: [{ kind: "order_delivered", id: pending.id }],
+          },
+          {
+            code: "earlier_month_processing_pending",
+            count: 1,
+            sources: [{ kind: "order_delivered", id: earlier.id }],
+          },
+        ]),
+      )
+      for (const statement of statements)
+        expect(
+          data.restaurants.find(
+            ({ restaurant }: { restaurant: { id: string } }) =>
+              restaurant.id === statement.restaurant.id,
+          ),
+        ).toMatchObject({
+          restaurant: statement.restaurant,
+          lifecycle: statement.lifecycle,
+          completeness: statement.completeness,
+          totals: {
+            commission: statement.totals.commission,
+            service_fee: statement.totals.service_fee,
+            mtogo_funded_food_credits: statement.mtogo_funded_food_credits,
+          },
+        })
+      expect(data.earnings.withheld_restaurants).toEqual([
+        {
+          restaurant: burger.restaurant,
+          completeness: burger.completeness,
+        },
+      ])
+    })
+
     it("pages, sorts and searches a month's Restaurants while the summary covers them all", async () => {
       await deliveredOrder(pizzeriaId)
       await deliveredOrder(pizzeriaId)

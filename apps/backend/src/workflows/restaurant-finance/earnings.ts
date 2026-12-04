@@ -13,7 +13,7 @@ import {
   FINANCE_TIMEZONE,
   isCalendarMonth,
 } from "./calculation"
-import { readStatementSummary } from "./statement"
+import { readStatementSummaries } from "./statement"
 import { statementMonths } from "./statement-rules"
 import {
   earningsOfMonth,
@@ -28,9 +28,11 @@ import { shareInFlightReads } from "./in-flight-reads"
 
 /**
  * MTOGO's earnings across all Restaurants (#256), for operators only. Each
- * Restaurant's month comes from the shared statement read (`readStatement`),
- * the same one its statement page uses, so the live current-month service fee
- * and closed snapshots are both honoured and nothing is calculated twice.
+ * Restaurant's month comes from the statement's own rules: a closed month
+ * from its closure, an open one from the batched live read that runs the
+ * header rules of the statement page (#292), so the live current-month
+ * service fee and closed snapshots are both honoured and nothing is
+ * calculated twice.
  */
 
 type Restaurant = { id: string; name: string; created_at: Date | string }
@@ -67,64 +69,31 @@ function earningsMonths(restaurants: Restaurant[], now: Date) {
   return statementMonths(first, now)
 }
 
-/** At most this many statements are read at once, to spare the database. */
-const STATEMENT_READS_AT_ONCE = 10
 const shareSummaries = shareInFlightReads<RestaurantStatementSummary[]>()
 
 /**
- * Every Restaurant's statement summary for the month. A closed month is read
- * from the summaries its closures stored (one query, no entries); a Restaurant
- * without one (the current month, an ended month not closed yet, or a closure
- * stored before #256) goes through the statement read, a few at a time.
+ * Every Restaurant's statement summary for the month, in their order: closed
+ * months from the summaries their closures stored, the rest in one batched
+ * read (#292). Requests for the same month and Restaurants while one is still
+ * running share it, so the page's trend and month read the current month once.
  */
 async function readSummaries(
   container: MedusaContainer,
   restaurants: Restaurant[],
   month: string,
-  now: Date,
 ): Promise<RestaurantStatementSummary[]> {
   const ids = restaurants.map(({ id }) => id)
-  const stored = new Map<string, RestaurantStatementSummary>()
-  if (ids.length && month < copenhagenMonthOf(now)) {
-    const closures = await container
-      .resolve<RestaurantFinanceModuleService>(RESTAURANT_FINANCE_MODULE)
-      .listFinanceClosures(
-        { month, restaurant_id: ids },
-        { select: ["restaurant_id", "summary"], take: null },
-      )
-    for (const { restaurant_id, summary } of closures)
-      if (summary)
-        stored.set(
-          restaurant_id,
-          summary as unknown as RestaurantStatementSummary,
-        )
-  }
-  const summaries = new Map(stored)
-  const unread = ids.filter((id) => !stored.has(id))
-  const live = await shareSummaries(
+  const summaries = await shareSummaries(
     container.resolve<RestaurantFinanceModuleService>(
       RESTAURANT_FINANCE_MODULE,
     ),
-    JSON.stringify([month, [...unread].sort((a, b) => a.localeCompare(b))]),
-    async () => {
-      const results: RestaurantStatementSummary[] = []
-      for (
-        let start = 0;
-        start < unread.length;
-        start += STATEMENT_READS_AT_ONCE
-      )
-        results.push(
-          ...(await Promise.all(
-            unread
-              .slice(start, start + STATEMENT_READS_AT_ONCE)
-              .map((id) => readStatementSummary(container, id, month)),
-          )),
-        )
-      return results
-    },
+    JSON.stringify([month, [...ids].sort((a, b) => a.localeCompare(b))]),
+    () => readStatementSummaries(container, restaurants, month),
   )
-  for (const summary of live) summaries.set(summary.restaurant.id, summary)
-  return ids.map((id) => summaries.get(id)!)
+  const summaryOf = new Map(
+    summaries.map((summary) => [summary.restaurant.id, summary]),
+  )
+  return ids.map((id) => summaryOf.get(id)!)
 }
 
 async function readMonth(
@@ -139,7 +108,7 @@ async function readMonth(
   return earningsOfMonth(
     month,
     month === copenhagenMonthOf(now) ? "provisional" : "closed",
-    await readSummaries(container, existing, month, now),
+    await readSummaries(container, existing, month),
   )
 }
 

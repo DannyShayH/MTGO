@@ -23,6 +23,7 @@ import {
   type FinanceProblemCode,
 } from "../../modules/restaurant-finance/models/finance-problem"
 import { unaccountedHandovers } from "./pending-handovers"
+import { inChunks } from "./in-chunks"
 import {
   restaurantCancellations,
   unaccountedCancellations,
@@ -43,6 +44,7 @@ import {
   statementMonths,
   type StatementHeader,
   type StatementProblem,
+  type Total,
 } from "./statement-rules"
 
 /**
@@ -73,7 +75,12 @@ const exact = (
   key: "food_credit" | "commission" | "amount" | "service_fee",
 ) => exactAmount(entry, key)
 
-type Restaurant = { id: string; name: string; created_at: Date | string }
+/** A Restaurant as its statements name it and count their months from. */
+export type StatementRestaurant = {
+  id: string
+  name: string
+  created_at: Date | string
+}
 
 async function readRestaurant(container: MedusaContainer, id: string) {
   const [restaurant] = await container
@@ -83,7 +90,7 @@ async function readRestaurant(container: MedusaContainer, id: string) {
       { take: 1, select: ["id", "name", "created_at"], withDeleted: true },
     )
   if (!restaurant) throw statementNotFound()
-  return restaurant as Restaurant
+  return restaurant as StatementRestaurant
 }
 
 type ProblemSource = StatementProblem["sources"][number]
@@ -96,27 +103,15 @@ const problemOf = (
 const handoversOf = (ids: string[]): ProblemSource[] =>
   ids.map((id) => ({ kind: "order_delivered", id }))
 
-/**
- * The Orders handed over in `terminal_at`'s range that have neither a
- * receipt nor an evidence problem, identified one by one.
- */
-async function unaccountedHandoversIn(
-  container: MedusaContainer,
-  restaurant_id: string,
-  terminal_at: { $gte?: Date; $lt: Date },
-  cutoff?: Date,
-) {
-  const handovers = await container
-    .resolve<DeliveryModuleService>(DELIVERY_MODULE)
-    .listIntendedDeliveries(
-      { restaurant_id, terminal_outcome: "delivered", terminal_at },
-      { select: ["order_id"], take: null },
-    )
-  return unaccountedHandovers(
-    container,
-    handovers.map(({ order_id }) => order_id),
-    cutoff,
-  )
+/** Rows read for several Restaurants at once, by Restaurant. */
+function byRestaurant<T extends { restaurant_id: string }>(rows: T[]) {
+  const groups = new Map<string, T[]>()
+  for (const row of rows) {
+    const group = groups.get(row.restaurant_id)
+    if (group) group.push(row)
+    else groups.set(row.restaurant_id, [row])
+  }
+  return groups
 }
 
 type AccruedFee = {
@@ -139,88 +134,134 @@ type UnaccountedCancellation = {
  * obligations and the Restaurant's cancellations still owed processing.
  */
 type FeeContext = {
-  restaurant: Restaurant
+  restaurant: StatementRestaurant
   participation: ParticipationFacts
   accrued: Map<string, AccruedFee>
   cancellations: UnaccountedCancellation[]
   feeAdjustments: Map<string, string>
 }
 
+/** Each Restaurant's cancellations still owed processing. */
 async function readUnaccountedCancellations(
   container: MedusaContainer,
-  restaurant_id: string,
+  restaurant_ids: string[],
   cutoff?: Date,
-): Promise<UnaccountedCancellation[]> {
+): Promise<Map<string, UnaccountedCancellation[]>> {
   const owed = await unaccountedCancellations(
     container,
-    (await restaurantCancellations(container, restaurant_id)).filter(
+    (await restaurantCancellations(container, restaurant_ids)).filter(
       (order) => !cutoff || new Date(order.cancelled_at) < cutoff,
     ),
     cutoff,
   )
-  return owed.map(({ recognition }) => ({
-    source: recognition.source,
-    original_month: copenhagenMonthOf(recognition.occurred_at),
-    compensation: recognition.source.kind === "prepared_food_credit",
-  }))
+  const cancellations = new Map<string, UnaccountedCancellation[]>()
+  for (const { order, recognition } of owed) {
+    const owedBy = cancellations.get(order.restaurant_id) ?? []
+    owedBy.push({
+      source: recognition.source,
+      original_month: copenhagenMonthOf(recognition.occurred_at),
+      compensation: recognition.source.kind === "prepared_food_credit",
+    })
+    cancellations.set(order.restaurant_id, owedBy)
+  }
+  return cancellations
+}
+
+/**
+ * Each Restaurant's fee context, with one query per source for all of them
+ * (#292): a statement reads it for its own Restaurant, Earnings for every one.
+ */
+async function readFeeContexts(
+  container: MedusaContainer,
+  restaurants: StatementRestaurant[],
+  cutoff?: Date,
+): Promise<Map<string, FeeContext>> {
+  const restaurant_ids = restaurants.map(({ id }) => id)
+  const [participation, fees, cancellations, adjustments] = await Promise.all([
+    readParticipation(container, restaurant_ids),
+    resolveFinance(container).listFinanceServiceFees(
+      {
+        restaurant_id: restaurant_ids,
+        ...(cutoff ? { accrued_at: { $lt: cutoff } } : {}),
+      },
+      {
+        select: [
+          "restaurant_id",
+          "month",
+          "active_dates",
+          "amount",
+          "raw_amount",
+          "accrued_at",
+        ],
+        take: null,
+      },
+    ),
+    readUnaccountedCancellations(container, restaurant_ids, cutoff),
+    resolveFinance(container).listFinanceJournalEntries(
+      {
+        restaurant_id: restaurant_ids,
+        kind: "service_fee_difference",
+        ...(cutoff ? { posted_at: { $lt: cutoff } } : {}),
+      },
+      {
+        select: [
+          "restaurant_id",
+          "original_month",
+          "service_fee",
+          "raw_service_fee",
+        ],
+        take: null,
+      },
+    ),
+  ])
+  const feesOf = byRestaurant(fees)
+  const adjustmentsOf = byRestaurant(adjustments)
+  return new Map(
+    restaurants.map((restaurant): [string, FeeContext] => {
+      const feeAdjustments = new Map<string, string>()
+      for (const entry of adjustmentsOf.get(restaurant.id) ?? [])
+        feeAdjustments.set(
+          entry.original_month,
+          MathBN.add(
+            feeAdjustments.get(entry.original_month) ?? "0",
+            exact(entry, "service_fee"),
+          ).toString(),
+        )
+      return [
+        restaurant.id,
+        {
+          feeAdjustments,
+          restaurant,
+          cancellations: cancellations.get(restaurant.id) ?? [],
+          participation: participation.get(restaurant.id) ?? {
+            created_at: restaurant.created_at,
+            is_active: false,
+            changes: [],
+          },
+          accrued: new Map(
+            (feesOf.get(restaurant.id) ?? []).map((fee) => [
+              fee.month,
+              {
+                active_dates: fee.active_dates,
+                amount: exact(fee, "amount"),
+                accrued_at: new Date(fee.accrued_at).toISOString(),
+              },
+            ]),
+          ),
+        },
+      ]
+    }),
+  )
 }
 
 async function readFeeContext(
   container: MedusaContainer,
-  restaurant: Restaurant,
+  restaurant: StatementRestaurant,
   cutoff?: Date,
 ): Promise<FeeContext> {
-  const [participation, fees, cancellations, adjustments] = await Promise.all([
-    readParticipation(container, [restaurant.id]),
-    resolveFinance(container).listFinanceServiceFees(
-      {
-        restaurant_id: restaurant.id,
-        ...(cutoff ? { accrued_at: { $lt: cutoff } } : {}),
-      },
-      {
-        select: ["month", "active_dates", "amount", "raw_amount", "accrued_at"],
-        take: null,
-      },
-    ),
-    readUnaccountedCancellations(container, restaurant.id, cutoff),
-    resolveFinance(container).listFinanceJournalEntries(
-      {
-        restaurant_id: restaurant.id,
-        kind: "service_fee_difference",
-        ...(cutoff ? { posted_at: { $lt: cutoff } } : {}),
-      },
-      { take: null },
-    ),
-  ])
-  const feeAdjustments = new Map<string, string>()
-  for (const entry of adjustments)
-    feeAdjustments.set(
-      entry.original_month,
-      MathBN.add(
-        feeAdjustments.get(entry.original_month) ?? "0",
-        exact(entry, "service_fee"),
-      ).toString(),
-    )
-  return {
-    feeAdjustments,
-    restaurant,
-    cancellations,
-    participation: participation.get(restaurant.id) ?? {
-      created_at: restaurant.created_at,
-      is_active: false,
-      changes: [],
-    },
-    accrued: new Map(
-      fees.map((fee) => [
-        fee.month,
-        {
-          active_dates: fee.active_dates,
-          amount: exact(fee, "amount"),
-          accrued_at: new Date(fee.accrued_at).toISOString(),
-        },
-      ]),
-    ),
-  }
+  return (await readFeeContexts(container, [restaurant], cutoff)).get(
+    restaurant.id,
+  )!
 }
 
 /**
@@ -282,6 +323,36 @@ type RecordedProblem = {
   source_id: string
 }
 
+/** A recorded problem of one Restaurant, among several Restaurants' problems. */
+const sourceKey = (
+  restaurant_id: string,
+  { source_kind, source_id }: Omit<RecordedProblem, "code">,
+) => `${restaurant_id}:${source_kind}:${source_id}`
+
+/** The problem sources a receipt has recognized by `cutoff`, as `sourceKey`s. */
+async function recognizedSources(
+  container: MedusaContainer,
+  restaurant_ids: string[],
+  recorded: { source_id: string }[],
+  cutoff?: Date,
+) {
+  const receipts = await inChunks(
+    [...new Set(recorded.map(({ source_id }) => source_id))],
+    (source_id) =>
+      resolveFinance(container).listFinanceReceipts(
+        {
+          restaurant_id: restaurant_ids,
+          source_id,
+          ...(cutoff ? { posted_at: { $lt: cutoff } } : {}),
+        },
+        { take: null, select: ["restaurant_id", "source_kind", "source_id"] },
+      ),
+  )
+  return new Set(
+    receipts.map((receipt) => sourceKey(receipt.restaurant_id, receipt)),
+  )
+}
+
 /**
  * The recorded problems that still stand at `cutoff`: a source recognized
  * since, by legacy reconciliation (#231) for instance, no longer withholds
@@ -290,24 +361,13 @@ type RecordedProblem = {
  * earlier generic `missing_financial_basis` is not counted again. A closed
  * month reads with its boundary cutoff, so its warnings stay fixed.
  */
-async function standingProblems<T extends RecordedProblem>(
-  container: MedusaContainer,
+function standingProblems<T extends RecordedProblem>(
   restaurant_id: string,
   recorded: T[],
-  cutoff?: Date,
-): Promise<T[]> {
-  if (!recorded.length) return []
-  const receipts = await resolveFinance(container).listFinanceReceipts(
-    {
-      restaurant_id,
-      source_id: [...new Set(recorded.map(({ source_id }) => source_id))],
-      ...(cutoff ? { posted_at: { $lt: cutoff } } : {}),
-    },
-    { take: null, select: ["source_kind", "source_id"] },
-  )
-  const key = ({ source_kind, source_id }: Omit<RecordedProblem, "code">) =>
-    `${source_kind}:${source_id}`
-  const recognized = new Set(receipts.map(key))
+  recognized: Set<string>,
+): T[] {
+  const key = (problem: Omit<RecordedProblem, "code">) =>
+    sourceKey(restaurant_id, problem)
   const named = new Set(
     recorded.filter(({ code }) => SPECIFIC_BASIS_CODES.includes(code)).map(key),
   )
@@ -319,58 +379,34 @@ async function standingProblems<T extends RecordedProblem>(
   )
 }
 
+/** What one Restaurant's month header is calculated from. */
+type HeaderSources = {
+  booked: (object & { original_month: string; posting_month: string })[]
+  /** The month's recorded problems that still stand. */
+  recorded: RecordedProblem[]
+  /** Earlier months' recorded problems that still stand. */
+  earlierRecorded: RecordedProblem[]
+  /** Handovers of the month that finance has not accounted for. */
+  pending: string[]
+  /** Handovers of earlier months that finance has not accounted for. */
+  earlier: string[]
+  /** The month's failed deliveries. */
+  failed: string[]
+}
+
 /** The month's header facts: booked amounts and visible problems. */
-async function readHeader(
-  container: MedusaContainer,
+function headerOf(
   context: FeeContext,
   month: string,
   now: Date,
-  cutoff?: Date,
-): Promise<StatementHeader> {
+  sources: HeaderSources,
+): StatementHeader {
   const restaurant_id = context.restaurant.id
-  const finance = resolveFinance(container)
-  const period = copenhagenMonthPeriod(month)
   const isCurrent = month === copenhagenMonthOf(now)
-  const [booked, recorded] = await Promise.all([
-    finance.listFinanceJournalEntries(
-      {
-        restaurant_id,
-        posting_month: month,
-        ...(cutoff ? { posted_at: { $lt: cutoff } } : {}),
-      },
-      {
-        select: [
-          "food_credit",
-          "raw_food_credit",
-          "commission",
-          "raw_commission",
-          "original_month",
-          "posting_month",
-          "service_fee",
-          "raw_service_fee",
-        ],
-        take: null,
-      },
-    ),
-    finance.listFinanceProblems(
-      {
-        restaurant_id,
-        original_month: month,
-        ...(cutoff ? { detected_at: { $lt: cutoff } } : {}),
-      },
-      { select: ["code", "source_kind", "source_id"], take: null },
-    ),
-  ])
-  const standingRecorded = await standingProblems(
-    container,
-    restaurant_id,
-    recorded,
-    cutoff,
-  )
   const problems: StatementProblem[] = FINANCE_PROBLEM_CODES.map((code) =>
     problemOf(
       code,
-      standingRecorded
+      sources.recorded
         .filter((problem) => problem.code === code)
         .map(({ source_kind, source_id }) => ({
           kind: source_kind,
@@ -378,37 +414,6 @@ async function readHeader(
         })),
     ),
   )
-  // Earlier-source warnings belong to the posting month even after it closes.
-  // The cutoff retains what was unresolved then, regardless of later recovery.
-  const [pending, earlier, failed] = await Promise.all([
-    unaccountedHandoversIn(
-      container,
-      restaurant_id,
-      {
-        $gte: period.starts_at,
-        $lt: period.ends_at,
-      },
-      cutoff,
-    ),
-    unaccountedHandoversIn(
-      container,
-      restaurant_id,
-      { $lt: period.starts_at },
-      cutoff,
-    ),
-    // A failed outcome has no supported responsibility journey: nothing is
-    // inferred from it (spec #52 §4).
-    container
-      .resolve<DeliveryModuleService>(DELIVERY_MODULE)
-      .listIntendedDeliveries(
-        {
-          restaurant_id,
-          terminal_outcome: "failed",
-          terminal_at: { $gte: period.starts_at, $lt: period.ends_at },
-        },
-        { select: ["order_id"], take: null },
-      ),
-  ])
   const cancellationsOf = (
     compensation: boolean,
     inMonth: (original: string) => boolean,
@@ -417,10 +422,12 @@ async function readHeader(
       .filter((owed) => owed.compensation === compensation)
       .filter(({ original_month }) => inMonth(original_month))
       .map(({ source }) => source)
+  // Earlier-source warnings belong to the posting month even after it closes.
+  // The cutoff retains what was unresolved then, regardless of later recovery.
   problems.push(
-    problemOf("recognition_pending", handoversOf(pending)),
+    problemOf("recognition_pending", handoversOf(sources.pending)),
     problemOf("earlier_month_processing_pending", [
-      ...handoversOf(earlier),
+      ...handoversOf(sources.earlier),
       // Compensation of an ended month reaches this one as an adjustment.
       ...cancellationsOf(true, (original) => original < month),
     ]),
@@ -432,9 +439,11 @@ async function readHeader(
       "cancellation_processing_pending",
       cancellationsOf(false, (original) => original === month),
     ),
+    // A failed outcome has no supported responsibility journey: nothing is
+    // inferred from it (spec #52 §4).
     problemOf(
       "responsibility_unknown",
-      failed.map(({ order_id }) => ({ kind: "delivery_failed", id: order_id })),
+      sources.failed.map((id) => ({ kind: "delivery_failed", id })),
     ),
   )
   const { standing } = feeOf(context, month, now)
@@ -467,18 +476,8 @@ async function readHeader(
     (earlier) =>
       feeOf(context, earlier, now).evidence.status === "evidence_missing",
   )
-  const earlierProblems = await finance.listFinanceProblems(
-    {
-      restaurant_id,
-      original_month: { $lt: month },
-      ...(cutoff ? { detected_at: { $lt: cutoff } } : {}),
-    },
-    { take: null },
-  )
   const earlierSources = new Map(
-    (
-      await standingProblems(container, restaurant_id, earlierProblems, cutoff)
-    ).map(({ source_kind, source_id }) => [
+    sources.earlierRecorded.map(({ source_kind, source_id }) => [
       `${source_kind}:${source_id}`,
       { kind: source_kind, id: source_id },
     ]),
@@ -494,7 +493,7 @@ async function readHeader(
   )
   return assembleStatementHeader({
     lifecycle: isCurrent ? "provisional" : "closed",
-    booked: booked.map((entry) => ({
+    booked: sources.booked.map((entry) => ({
       food_credit: exact(entry, "food_credit"),
       commission: exact(entry, "commission"),
       service_fee: exact(entry, "service_fee"),
@@ -505,6 +504,148 @@ async function readHeader(
   })
 }
 
+/**
+ * Each Restaurant's month header and MTOGO-funded food credits, with one
+ * query per source for all of them (#292), then `headerOf` per Restaurant.
+ */
+async function readHeaders(
+  container: MedusaContainer,
+  contexts: FeeContext[],
+  month: string,
+  now: Date,
+  cutoff?: Date,
+): Promise<
+  Map<string, { header: StatementHeader; mtogo_funded_food_credits: Total }>
+> {
+  const restaurant_ids = contexts.map(({ restaurant }) => restaurant.id)
+  const finance = resolveFinance(container)
+  const delivery = container.resolve<DeliveryModuleService>(DELIVERY_MODULE)
+  const period = copenhagenMonthPeriod(month)
+  const [booked, recorded, delivered, failed] = await Promise.all([
+    finance.listFinanceJournalEntries(
+      {
+        restaurant_id: restaurant_ids,
+        posting_month: month,
+        ...(cutoff ? { posted_at: { $lt: cutoff } } : {}),
+      },
+      {
+        select: [
+          "restaurant_id",
+          "food_credit",
+          "raw_food_credit",
+          "commission",
+          "raw_commission",
+          "original_month",
+          "posting_month",
+          "service_fee",
+          "raw_service_fee",
+          "funded_by",
+        ],
+        take: null,
+      },
+    ),
+    // The month's problems and every earlier month's.
+    finance.listFinanceProblems(
+      {
+        restaurant_id: restaurant_ids,
+        original_month: { $lte: month },
+        ...(cutoff ? { detected_at: { $lt: cutoff } } : {}),
+      },
+      {
+        select: [
+          "restaurant_id",
+          "original_month",
+          "code",
+          "source_kind",
+          "source_id",
+        ],
+        take: null,
+      },
+    ),
+    // The month's handovers and every earlier one.
+    delivery.listDeliveredHandovers({
+      restaurant_id: restaurant_ids,
+      before: period.ends_at,
+    }),
+    delivery.listIntendedDeliveries(
+      {
+        restaurant_id: restaurant_ids,
+        terminal_outcome: "failed",
+        terminal_at: { $gte: period.starts_at, $lt: period.ends_at },
+      },
+      { select: ["restaurant_id", "order_id"], take: null },
+    ),
+  ])
+  const [recognized, unaccounted] = await Promise.all([
+    recognizedSources(container, restaurant_ids, recorded, cutoff),
+    unaccountedHandovers(
+      container,
+      delivered.map(({ order_id }) => order_id),
+      cutoff,
+    ).then((ids) => new Set(ids)),
+  ])
+  const bookedOf = byRestaurant(booked)
+  const recordedOf = byRestaurant(recorded)
+  const unaccountedOf = byRestaurant(
+    delivered.filter(({ order_id }) => unaccounted.has(order_id)),
+  )
+  const failedOf = byRestaurant(failed)
+  const inMonth = ({ terminal_at }: { terminal_at: Date }) =>
+    new Date(terminal_at) >= period.starts_at
+  return new Map(
+    contexts.map((context) => {
+      const id = context.restaurant.id
+      const own = bookedOf.get(id) ?? []
+      const problems = recordedOf.get(id) ?? []
+      const handovers = unaccountedOf.get(id) ?? []
+      const header = headerOf(context, month, now, {
+        booked: own,
+        recorded: standingProblems(
+          id,
+          problems.filter(({ original_month }) => original_month === month),
+          recognized,
+        ),
+        earlierRecorded: standingProblems(
+          id,
+          problems.filter(({ original_month }) => original_month < month),
+          recognized,
+        ),
+        pending: handovers.filter(inMonth).map(({ order_id }) => order_id),
+        earlier: handovers
+          .filter((handover) => !inMonth(handover))
+          .map(({ order_id }) => order_id),
+        failed: (failedOf.get(id) ?? []).map(({ order_id }) => order_id),
+      })
+      return [
+        id,
+        {
+          header,
+          mtogo_funded_food_credits: mtogoFundedFoodCredits(
+            header.totals.food_credits,
+            own.map((entry) => ({
+              food_credit: exact(entry, "food_credit"),
+              funded_by: entry.funded_by,
+              is_adjustment: entry.original_month !== entry.posting_month,
+            })),
+          ),
+        },
+      ]
+    }),
+  )
+}
+
+async function readHeader(
+  container: MedusaContainer,
+  context: FeeContext,
+  month: string,
+  now: Date,
+  cutoff?: Date,
+) {
+  return (await readHeaders(container, [context], month, now, cutoff)).get(
+    context.restaurant.id,
+  )!
+}
+
 export type StatementReadInput = {
   restaurant_id: string
   month: string
@@ -512,47 +653,35 @@ export type StatementReadInput = {
   offset: number
 }
 
-/** Earnings needs the header and funding totals, without entries or day views. */
-export async function readLiveStatementSummary(
+/**
+ * Earnings (#292): each Restaurant's month as `statementSummary` sums up its
+ * statement, read with one query per source for all the Restaurants instead
+ * of a statement read each. It runs the statement's own header rules, so the
+ * two cannot disagree; entries, receipts and day views are left out.
+ */
+export async function readLiveStatementSummaries(
   container: MedusaContainer,
-  restaurant_id: string,
+  restaurants: StatementRestaurant[],
   month: string,
   now: Date,
   cutoff?: Date,
 ) {
-  const restaurant = await readRestaurant(container, restaurant_id)
-  const context = await readFeeContext(container, restaurant, cutoff)
-  const [header, booked] = await Promise.all([
-    readHeader(container, context, month, now, cutoff),
-    resolveFinance(container).listFinanceJournalEntries(
-      {
-        restaurant_id,
-        posting_month: month,
-        ...(cutoff ? { posted_at: { $lt: cutoff } } : {}),
-      },
-      {
-        select: [
-          "food_credit",
-          "raw_food_credit",
-          "funded_by",
-          "original_month",
-          "posting_month",
-        ],
-        take: null,
-      },
-    ),
-  ])
-  return statementSummary({
-    restaurant: { id: restaurant.id, name: restaurant.name },
-    ...header,
-    mtogo_funded_food_credits: mtogoFundedFoodCredits(
-      header.totals.food_credits,
-      booked.map((entry) => ({
-        food_credit: exact(entry, "food_credit"),
-        funded_by: entry.funded_by,
-        is_adjustment: entry.original_month !== entry.posting_month,
-      })),
-    ),
+  if (!restaurants.length) return []
+  const contexts = await readFeeContexts(container, restaurants, cutoff)
+  const headers = await readHeaders(
+    container,
+    [...contexts.values()],
+    month,
+    now,
+    cutoff,
+  )
+  return restaurants.map((restaurant) => {
+    const { header, mtogo_funded_food_credits } = headers.get(restaurant.id)!
+    return statementSummary({
+      restaurant: { id: restaurant.id, name: restaurant.name },
+      ...header,
+      mtogo_funded_food_credits,
+    })
   })
 }
 
@@ -577,7 +706,12 @@ export async function readLiveStatement(
   if (!statementMonths(restaurant.created_at, now).includes(input.month))
     throw statementNotFound()
   const context = await readFeeContext(container, restaurant, cutoff)
-  const [header, [entries, count], monthBooked, zero] = await Promise.all([
+  const [
+    { header, mtogo_funded_food_credits },
+    [entries, count],
+    monthBooked,
+    zero,
+  ] = await Promise.all([
     readHeader(container, context, input.month, now, cutoff),
     resolveFinance(container).listAndCountFinanceJournalEntries(
       {
@@ -656,14 +790,7 @@ export async function readLiveStatement(
       ...header,
       currency_code: "dkk",
       amounts_exclude_vat: true,
-      mtogo_funded_food_credits: mtogoFundedFoodCredits(
-        header.totals.food_credits,
-        monthBooked.map((entry) => ({
-          food_credit: exact(entry, "food_credit"),
-          funded_by: entry.funded_by,
-          is_adjustment: entry.original_month !== entry.posting_month,
-        })),
-      ),
+      mtogo_funded_food_credits,
       service_fee_evidence: serviceFeeEvidenceView(fee),
       days: statementDays({
         month: input.month,

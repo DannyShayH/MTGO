@@ -26,10 +26,14 @@ import {
 } from "./statement-rules"
 import {
   readLiveStatement,
-  readLiveStatementSummary,
+  readLiveStatementSummaries,
   type StatementReadInput,
+  type StatementRestaurant,
 } from "./statement-read"
-import { statementSummary } from "./earnings-rules"
+import {
+  statementSummary,
+  type RestaurantStatementSummary,
+} from "./earnings-rules"
 export type { StatementReadInput } from "./statement-read"
 import type { StatementSnapshot } from "../../types/restaurant-statement"
 export type { StatementSnapshot } from "../../types/restaurant-statement"
@@ -103,49 +107,120 @@ const assertCalendarMonth = (month: string) => {
     )
 }
 
-/** The same guarded statement rules, omitting the detail views Earnings discards. */
-export async function readStatementSummary(
+/**
+ * Each Restaurant's month as Earnings adds it up (#256), in the given order.
+ * A closed month comes from the summary its closure stored, or, for a
+ * closure stored before #256, from its snapshot. Every other Restaurant is
+ * read live in one batch (#292) while holding each one's finance guard, as
+ * its own statement read would, so posting and closing cannot interleave.
+ */
+export async function readStatementSummaries(
   container: MedusaContainer,
-  restaurant_id: string,
+  restaurants: StatementRestaurant[],
   month: string,
-) {
+): Promise<RestaurantStatementSummary[]> {
   assertCalendarMonth(month)
-  const input = { restaurant_id, month, limit: 0, offset: 0 }
-  const closed =
-    month === copenhagenMonthOf(new Date())
-      ? null
-      : await readClosedStatement(container, input)
-  if (closed)
-    return statementSummary(
-      closed.statement as Parameters<typeof statementSummary>[0],
-    )
-  const lock = restaurantFinanceLock(restaurant_id)
-  return container.resolve(Modules.LOCKING).execute(
-    lock.key,
+  const summaries =
+    month < copenhagenMonthOf(new Date())
+      ? await readClosedSummaries(
+          container,
+          restaurants.map(({ id }) => id),
+          month,
+        )
+      : new Map<string, RestaurantStatementSummary>()
+  const open = restaurants.filter(({ id }) => !summaries.has(id))
+  const live = await underFinanceGuards(
+    container,
+    open.map(({ id }) => id),
     async () => {
       const now = new Date()
-      const closed =
-        month === copenhagenMonthOf(now)
-          ? null
-          : await readClosedStatement(container, input)
-      if (closed)
-        return statementSummary(
-          closed.statement as Parameters<typeof statementSummary>[0],
+      if (month < copenhagenMonthOf(now)) {
+        // A closure may have been stored while waiting for the guards.
+        const closed = await readClosedSummaries(
+          container,
+          open.map(({ id }) => id),
+          month,
         )
-      const cutoff =
-        month < copenhagenMonthOf(now)
-          ? copenhagenMonthPeriod(month).ends_at
-          : undefined
-      return readLiveStatementSummary(
-        container,
-        restaurant_id,
-        month,
-        cutoff ?? now,
-        cutoff,
-      )
+        const cutoff = copenhagenMonthPeriod(month).ends_at
+        return [
+          ...closed.values(),
+          ...(await readLiveStatementSummaries(
+            container,
+            open.filter(({ id }) => !closed.has(id)),
+            month,
+            cutoff,
+            cutoff,
+          )),
+        ]
+      }
+      return readLiveStatementSummaries(container, open, month, now)
     },
-    { timeout: lock.timeout, expire: lock.ttl },
   )
+  for (const summary of live) summaries.set(summary.restaurant.id, summary)
+  return restaurants.map(({ id }) => summaries.get(id)!)
+}
+
+/**
+ * Runs `job` holding the finance guard of every Restaurant named. The guards
+ * are taken one at a time in id order, so two such reads never each hold a
+ * guard the other waits for. Everything else takes one guard at a time.
+ */
+function underFinanceGuards<T>(
+  container: MedusaContainer,
+  restaurant_ids: string[],
+  job: () => Promise<T>,
+): Promise<T> {
+  const ids = [...restaurant_ids].sort((a, b) => a.localeCompare(b))
+  const guarded = (index: number): Promise<T> => {
+    if (index === ids.length) return job()
+    const lock = restaurantFinanceLock(ids[index])
+    return container
+      .resolve(Modules.LOCKING)
+      .execute(lock.key, () => guarded(index + 1), {
+        timeout: lock.timeout,
+        expire: lock.ttl,
+      })
+  }
+  return ids.length ? guarded(0) : job()
+}
+
+/** The summaries of the Restaurants' closed statements of the month. */
+async function readClosedSummaries(
+  container: MedusaContainer,
+  restaurant_ids: string[],
+  month: string,
+) {
+  const summaries = new Map<string, RestaurantStatementSummary>()
+  if (!restaurant_ids.length) return summaries
+  const finance = container.resolve<RestaurantFinanceModuleService>(
+    RESTAURANT_FINANCE_MODULE,
+  )
+  const closures = await finance.listFinanceClosures(
+    { month, restaurant_id: restaurant_ids },
+    { select: ["restaurant_id", "summary"], take: null },
+  )
+  for (const { restaurant_id, summary } of closures)
+    if (summary)
+      summaries.set(
+        restaurant_id,
+        summary as unknown as RestaurantStatementSummary,
+      )
+  const withoutSummary = closures
+    .filter(({ summary }) => !summary)
+    .map(({ restaurant_id }) => restaurant_id)
+  if (withoutSummary.length)
+    for (const closure of await finance.listFinanceClosures(
+      { month, restaurant_id: withoutSummary },
+      { select: ["restaurant_id", "snapshot"], take: null },
+    ))
+      summaries.set(
+        closure.restaurant_id,
+        statementSummary(
+          closedStatementOf(closure.snapshot, { limit: 0, offset: 0 })
+            .statement as Parameters<typeof statementSummary>[0],
+        ),
+      )
+  return summaries
 }
 
 /** The month's fixed closed statement, one page of it, or null before closure. */
@@ -159,8 +234,12 @@ async function readClosedStatement(
       { restaurant_id: input.restaurant_id, month: input.month },
       { take: 1 },
     )
-  if (!closure) return null
-  const snapshot = closure.snapshot as unknown as StatementSnapshot
+  return closure ? closedStatementOf(closure.snapshot, input) : null
+}
+
+/** One page of a closure's fixed snapshot. */
+function closedStatementOf(stored: unknown, page: Page): StatementSnapshot {
+  const snapshot = stored as StatementSnapshot
   return {
     ...snapshot,
     statement: {
@@ -178,9 +257,9 @@ async function readClosedStatement(
           })),
         ),
     },
-    entries: snapshot.entries.slice(input.offset, input.offset + input.limit),
-    limit: input.limit,
-    offset: input.offset,
+    entries: snapshot.entries.slice(page.offset, page.offset + page.limit),
+    limit: page.limit,
+    offset: page.offset,
   }
 }
 

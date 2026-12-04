@@ -41,7 +41,10 @@ the postal code register, add or remove a whole town or single codes) and the co
 with the commission tiers and service fee read-only). Requirement and error codes
 are turned into English text in `lib/restaurant-api.ts` (ADR-0018). With the
 `opening_hours` flag on, the page shows the week's opening hours read-only next
-to Open/Closed, History names the `opening_hours` actor "Opening hours", and
+to Open/Closed, with today's row marked "Today" and a past-midnight period
+marked "(next day)". Open/Closed on the page and in the Restaurants list says
+when the hours change it next, in Copenhagen time ("Closed · opens today at
+11:00"). History names the `opening_hours` actor "Opening hours", and
 revoking the last staff member of a Restaurant with opening hours warns that the
 hours will still open it (#276). React Query is pinned to the Dashboard version
 (5.64.2). The Admin Vite configuration deduplicates React Query and its core so

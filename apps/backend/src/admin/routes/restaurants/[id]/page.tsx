@@ -19,6 +19,7 @@ import { StaffSection } from "../../../components/staff-section"
 import { StatementLink } from "../../../components/statement-link"
 import { HistorySection } from "../../../components/history-section"
 import { OpeningHoursSummary } from "../../../components/opening-hours-summary"
+import { availabilityLabel } from "../../../lib/opening-hours"
 
 const RestaurantPage = () => {
   const { id } = useParams()
@@ -44,7 +45,7 @@ const RestaurantPage = () => {
           <Heading>{restaurant.name}</Heading>
           <Text>
             {restaurant.is_active ? "Active" : "Inactive"} ·{" "}
-            {restaurant.is_open ? "Open" : "Closed"}
+            {availabilityLabel(restaurant, new Date())}
           </Text>
           <Text>
             Receiving new Orders:{" "}
