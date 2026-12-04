@@ -98,6 +98,35 @@ stop and the gate does not run, so a delivery cannot pass on partial coverage.
 Locally you never run shards: `test:affected -- --coverage` runs only the specs
 your change touches.
 
+## Latency checks and their measurements
+
+Seven HTTP specs check ADR-0014's response-time target: twenty simultaneous
+journeys, with 95% of the requests within two seconds. They are
+`restaurant-menu`, `customer-auth`, `customer-order-progress`,
+`partner-orders`, `delivery-assignment`, `delivery-location` and
+`operator-feedback-statistics`. A miss fails the shard like any other test.
+
+Each check also records its measurements with `recordLatency`
+(`apps/backend/src/lib/latency-report.ts`, #320): requests, p50, p95, maximum
+and the share within 1 s, 1.5 s and 2 s. In the ready flow every shard uploads
+them as a `latency-report-*` artifact (kept 30 days), even when the shard
+failed. The **Latency checks summary** job writes them as a table on the run's
+summary page. These figures are information only: the job never fails a
+delivery, and the pass/fail limit stays two seconds.
+
+To see what a stricter limit would have done over recent deliveries, run:
+
+```bash
+node scripts/latency-report.mjs history 15
+```
+
+It prints, per workload, the p95 range over the last fifteen ready runs and
+how many runs would have failed at 1 s, 1.5 s and 2 s. Use it, together with
+the staging Droplet measurements (#316), before agreeing a stricter target in
+ADR-0014. The CI figures are pessimistic for a single server, because three
+Jest workers share each 4-CPU runner with PostgreSQL. Locally, without
+`LATENCY_REPORT_DIR`, the checks only log their figures.
+
 ## When a check fails
 
 - **Before delivery** (hook or wrapup workflow): fix the cause on the issue

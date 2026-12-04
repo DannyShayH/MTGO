@@ -23,6 +23,7 @@ import {
 } from "../../src/workflows/menu"
 import seedFoodCatalogue from "../../src/migration-scripts/food-catalogue"
 import seedDemoMenu from "../../src/scripts/seed-demo-menu"
+import { recordLatency } from "../../src/lib/latency-report"
 
 jest.setTimeout(120000)
 
@@ -645,20 +646,9 @@ medusaIntegrationTestRunner({
         await timed(`/store/restaurants/${restaurantId}/menu`)
       }
       await Promise.all(Array.from({ length: 20 }, journey))
-      durations.sort((a, b) => a - b)
-      const percentile = (share: number) =>
-        durations[Math.ceil(durations.length * share) - 1]
-      const withinTwoSeconds =
-        durations.filter((duration) => duration <= 2000).length /
-        durations.length
-      console.info(
-        `menu browsing workload: ${durations.length} requests, ` +
-          `p50 ${Math.round(percentile(0.5))} ms, p95 ${Math.round(percentile(0.95))} ms, ` +
-          `max ${Math.round(durations[durations.length - 1])} ms, ` +
-          `${Math.round(withinTwoSeconds * 100)}% within 2 s`,
-      )
+      const latency = recordLatency("Menu browsing", durations)
       expect(durations).toHaveLength(60)
-      expect(withinTwoSeconds).toBeGreaterThanOrEqual(0.95)
+      expect(latency.shareWithin(2000)).toBeGreaterThanOrEqual(0.95)
     })
   },
 })

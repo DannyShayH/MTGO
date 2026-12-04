@@ -10,6 +10,7 @@ import { FEEDBACK_MODULE } from "../../src/modules/feedback"
 import type FeedbackModuleService from "../../src/modules/feedback/service"
 import { planDemoFeedback } from "../../src/lib/demo-feedback-plan"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
+import { recordLatency } from "../../src/lib/latency-report"
 
 jest.setTimeout(240000)
 
@@ -496,16 +497,13 @@ medusaIntegrationTestRunner({
       expect(
         observations.every((observation) => observation.status === 200),
       ).toBe(true)
-      expect(
-        observations.filter((observation) => observation.duration <= 2000)
-          .length,
-      ).toBeGreaterThanOrEqual(19)
-      console.log(
-        `Feedback statistics: p95 ${observations
-          .map((x) => x.duration)
-          .sort((a, b) => a - b)[18]
-          .toFixed(0)} ms, 500 planned Orders, 20 concurrent reads`,
+      // 500 planned Orders.
+      const latency = recordLatency(
+        "Feedback statistics",
+        observations.map(({ duration }) => duration),
       )
+      // 19 of the 20 reads within two seconds.
+      expect(latency.shareWithin(2000)).toBeGreaterThanOrEqual(0.95)
     })
   },
 })

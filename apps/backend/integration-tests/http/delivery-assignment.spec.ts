@@ -7,6 +7,7 @@ import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
 import { claimDeliveryWorkflow } from "../../src/workflows/delivery/assignment"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
+import { recordLatency } from "../../src/lib/latency-report"
 
 jest.setTimeout(240000)
 
@@ -542,11 +543,7 @@ medusaIntegrationTestRunner({
           return performance.now() - started
         }),
       )
-      const p95 = samples.sort((x, y) => x - y)[18]
-      console.log(
-        `Current delivery, 20 concurrent reads: p95 ${Math.round(p95)} ms`,
-      )
-      expect(p95).toBeLessThan(2000)
+      expect(recordLatency("Current delivery", samples).p95).toBeLessThan(2000)
     })
   },
 })

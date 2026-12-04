@@ -18,6 +18,7 @@ import {
   createSalesChannelsWorkflow,
   linkSalesChannelsToApiKeyWorkflow,
 } from "@medusajs/medusa/core-flows"
+import { recordLatency } from "../../src/lib/latency-report"
 
 jest.setTimeout(120000)
 
@@ -287,17 +288,10 @@ medusaIntegrationTestRunner({
             await timed(`/store/orders/${ids[0]}`),
           ]),
         )
-      )
-        .flat()
-        .sort((a, b) => a - b)
-      const percentile = (share: number) =>
-        timings[Math.ceil(share * timings.length) - 1]
-      console.log(
-        `History 20 concurrent journeys (list + detail), 12 placed + 3 provisional orders: ` +
-          `p50 ${Math.round(percentile(0.5))} ms, p95 ${Math.round(percentile(0.95))} ms`,
-      )
+      ).flat()
+      // List + detail, 12 placed and 3 provisional Orders.
       expect(
-        timings.filter((ms) => ms <= 2000).length / timings.length,
+        recordLatency("Customer Order history", timings).shareWithin(2000),
       ).toBeGreaterThanOrEqual(0.95)
     })
 

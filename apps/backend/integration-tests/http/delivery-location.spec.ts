@@ -10,6 +10,7 @@ import type DeliveryModuleService from "../../src/modules/delivery/service"
 import { endDeliveryWorkflow } from "../../src/workflows/delivery/terminal"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
 import { openEventStream, type EventStream } from "../helpers/event-stream"
+import { recordLatency } from "../../src/lib/latency-report"
 
 jest.setTimeout(240000)
 
@@ -602,9 +603,9 @@ medusaIntegrationTestRunner({
             return performance.now() - started
           }),
         )
-        const sorted = durations.sort((a, b) => a - b)
-        const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1]
-        expect(p95).toBeLessThan(2000)
+        expect(
+          recordLatency("Customer delivery location", durations).p95,
+        ).toBeLessThan(2000)
       })
     })
 

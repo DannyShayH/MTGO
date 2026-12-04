@@ -94,6 +94,8 @@ jobs:
           # specs' latency gates (95% within two seconds) failed. Locally the
           # default stays 1 (in band) to fit an 8 GB devcontainer.
           JEST_MAX_WORKERS: 3
+          # The latency checks write their measurements here (#320).
+          LATENCY_REPORT_DIR: ${{ github.workspace }}/tmp/latency
           INSITU_REPORT_STATUSES: ${{ inputs.report-statuses }}
           LOCKING_TEST_REDIS_URL: redis://localhost:6379
           DB_HOST: localhost
@@ -124,6 +126,19 @@ jobs:
           path: tmp/coverage-shard-${{ matrix.shard }}.log
           if-no-files-found: ignore
           retention-days: 3
+
+      # Information only (#320): never fails the shard, and runs after a
+      # failure too, when a latency check that missed its target is most
+      # worth reading.
+      - name: Upload the shard's latency measurements
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: latency-report-${{ matrix.shard }}-${{ github.sha }}
+          path: tmp/latency
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload the shard's coverage
         uses: actions/upload-artifact@v7
@@ -175,3 +190,29 @@ jobs:
           path: apps/backend/coverage/lcov.info
           if-no-files-found: error
           retention-days: 3
+
+  # The latency checks' p50, p95 and share within 1 s, 1.5 s and 2 s on the
+  # run's summary page (#320). Information only: it never fails the run, and
+  # scripts/latency-report.mjs history aggregates the last ready runs.
+  latency:
+    name: Latency checks summary
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: shard
+    if: always()
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+
+      - name: Download the shards' latency measurements
+        uses: actions/download-artifact@v8
+        with:
+          pattern: latency-report-*-${{ github.sha }}
+          path: tmp/latency
+
+      - name: Write the latency table to the run summary
+        run: node scripts/latency-report.mjs summary tmp/latency >> "$GITHUB_STEP_SUMMARY"

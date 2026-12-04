@@ -13,6 +13,7 @@ import {
   restaurantOrdersHarness,
   type QueueOrder,
 } from "../helpers/restaurant-orders"
+import { recordLatency } from "../../src/lib/latency-report"
 
 jest.setTimeout(240000)
 
@@ -441,17 +442,10 @@ medusaIntegrationTestRunner({
               ]
             }),
           )
-        )
-          .flat()
-          .sort((a, b) => a - b)
-        const percentile = (share: number) =>
-          durations[Math.ceil(share * durations.length) - 1]
-        console.log(
-          `Partner Orders queue, 20 concurrent journeys (list + detail), 5 Orders: ` +
-            `p50 ${Math.round(percentile(0.5))} ms, p95 ${Math.round(percentile(0.95))} ms`,
-        )
+        ).flat()
+        // List + detail, 5 Orders.
         expect(
-          durations.filter((d) => d <= 2000).length / durations.length,
+          recordLatency("Partner Orders queue", durations).shareWithin(2000),
         ).toBeGreaterThanOrEqual(0.95)
       })
     })

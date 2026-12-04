@@ -4,6 +4,7 @@ import { createOrderWorkflow } from "@medusajs/medusa/core-flows"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
 import { DELIVERY_MODULE } from "../../src/modules/delivery"
 import type DeliveryModuleService from "../../src/modules/delivery/service"
+import { recordLatency } from "../../src/lib/latency-report"
 
 jest.setTimeout(240000)
 
@@ -284,17 +285,10 @@ medusaIntegrationTestRunner({
             ]
           }),
         )
-      )
-        .flat()
-        .sort((a, b) => a - b)
-      const percentile = (share: number) =>
-        durations[Math.ceil(share * durations.length) - 1]
-      console.log(
-        `Customer Order progress, 20 concurrent journeys (detail + 2 progress reads), 5 Orders: ` +
-          `p50 ${Math.round(percentile(0.5))} ms, p95 ${Math.round(percentile(0.95))} ms`,
-      )
+      ).flat()
+      // Detail + 2 progress reads, 5 Orders.
       expect(
-        durations.filter((d) => d <= 2000).length / durations.length,
+        recordLatency("Customer Order progress", durations).shareWithin(2000),
       ).toBeGreaterThanOrEqual(0.95)
     })
   },
