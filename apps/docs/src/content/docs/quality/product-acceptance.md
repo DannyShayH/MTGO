@@ -18,32 +18,46 @@ Agreed on 11 November 2026 in the issue #10 business review. These requirements 
 
 ## Droplet evidence
 
-The reporting reads' timings on the staging Droplet (#315, #316): a smaller,
-shared CPU, a 768 MB backend limit and the finance jobs in the same process,
+The reporting reads' timings on the staging Droplet (#315, #316, #327),
+measured on 5 December 2026 with release `43191e01`. The Droplet has 1 shared
+vCPU, 2 GB, a 768 MB backend limit and the finance jobs in the same process,
 unlike the CI and devcontainer runs the pages also record. Each run is twenty
 simultaneous journeys on staging's own data with the 100-Customer, 500-Order
 population seeded into it (the data decision and commands are in the
 [staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks)).
 
-| Read                                       | Droplet result                                                                 | Within 2 s | p95 ms | Follow-up |
-| ------------------------------------------ | ------------------------------------------------------------------------------ | ---------: | -----: | --------- |
-| Partner and Admin Operations (#264)        | [Outstanding](/MTGO/product/operations-performance/#droplet-evidence)          |          – |      – | –         |
-| Partner and Admin statements (#235)        | [Outstanding](/MTGO/product/restaurant-statement-population/#droplet-evidence) |          – |      – | –         |
-| Agent Bonus and Admin Agent bonuses (#243) | [Outstanding](/MTGO/quality/agent-bonus-performance/#droplet-evidence)         |          – |      – | –         |
-| Admin Earnings (#315)                      | [Outstanding](/MTGO/quality/earnings-performance/#droplet-evidence)            |          – |      – | –         |
+**No read meets the target on the Droplet yet.** Each has a follow-up issue.
+
+| Read                                       | Droplet result                                                                    | Within 2 s | p95 ms | Follow-up                                             |
+| ------------------------------------------ | --------------------------------------------------------------------------------- | ---------: | -----: | ----------------------------------------------------- |
+| Partner and Admin Operations (#264)        | [Missed](/MTGO/product/operations-performance/#droplet-evidence)                  |      69.0% |  3,597 | [#330](https://github.com/DannyShayH/MTGO/issues/330) |
+| Partner and Admin statements (#235)        | [Missed](/MTGO/product/restaurant-statement-population/#droplet-evidence)         |      78.5% |  3,467 | [#331](https://github.com/DannyShayH/MTGO/issues/331) |
+| Agent Bonus and Admin Agent bonuses (#243) | [Missed](/MTGO/quality/agent-bonus-performance/#droplet-evidence)                 |      17.6% | 10,979 | [#329](https://github.com/DannyShayH/MTGO/issues/329) |
+| Admin Earnings (#315)                      | [Missed, 178 of 300 failed](/MTGO/quality/earnings-performance/#droplet-evidence) |      27.3% | 12,123 | [#328](https://github.com/DannyShayH/MTGO/issues/328) |
 
 Order submission (#317) has its own target: every one of twenty simultaneous
 submissions within five seconds, each placing exactly one paid Order, with
-the mock payment provider answering at once. The run uses the demo Pizzeria
-Nørrebro and cancels its Orders afterwards (command in the
+the mock payment provider answering at once. The Droplet run used the
+demo-world Restaurant Addis Café and cancelled its Orders afterwards (command
+in the
 [staging runbook](/MTGO/quality/staging-deployment/#order-submission-check)).
-On the devcontainer and CI the target is missed today (p95 6.7 s, see
-[browser verification](/MTGO/quality/browser-verification/#order-submission-workload));
-#326 brings it within five seconds.
+The target is missed on the devcontainer and CI too (p95 6.7 s, see
+[browser verification](/MTGO/quality/browser-verification/#order-submission-workload)).
+On the Droplet every submission took 20.5 to 21.2 seconds: the twenty queue
+and finish together, so the backend spent about 1 s on each (21 s for
+twenty), against about 0.3 s on the devcontainer. #326 brings it within five
+seconds.
 
-| Workload                | Droplet result | Within 5 s | p95 ms | Max ms | One Order each | Follow-up |
-| ----------------------- | -------------- | ---------: | -----: | -----: | -------------- | --------- |
-| Order submission (#317) | Outstanding    |          – |      – |      – | –              | #326      |
+| Workload                | Droplet result | Within 5 s | p50 ms | p95 ms | Max ms | One Order each | Follow-up                                             |
+| ----------------------- | -------------- | ---------: | -----: | -----: | -----: | -------------- | ----------------------------------------------------- |
+| Order submission (#317) | Missed         |       0.0% | 20,810 | 21,151 | 21,161 | Yes, 20 of 20  | [#326](https://github.com/DannyShayH/MTGO/issues/326) |
+
+**A bigger Droplet alone would not meet the targets.** The backend serves
+requests on one Node.js thread, so more vCPUs help only with more backend
+processes, and a faster CPU would at best bring staging to the devcontainer's
+figures, where submission still misses five seconds. The follow-up issues
+fix the cost in code first, then a rerun with the finance jobs in their own
+worker (#330) shows how much the shared CPU adds.
 
 These exercise baselines are testable assumptions to revisit with evidence, rather than production service guarantees. Discovery #223, Q19, revised the shared reporting dataset on 24 November 2026 from 50,000 Customers and 200,000 Orders to 100 synthetic Customers and 500 Orders. The assignment's growth figures remain context; this smaller dataset does not establish that future capacity. Concurrency and response-time targets remain.
 

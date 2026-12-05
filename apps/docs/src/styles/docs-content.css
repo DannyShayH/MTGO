@@ -45,12 +45,21 @@
   overflow-wrap: anywhere;
 }
 
+/* Starlight makes a table a scrolling block; sizing the block to its rows keeps
+   the border and header band on the table instead of the whole column. */
 .sl-markdown-content table:not(:where(.not-content *)) {
+  width: fit-content;
   max-width: 100%;
   border: 1px solid var(--docs-control-border);
   border-radius: var(--docs-control-radius);
   font-size: 1rem;
   line-height: 1.6;
+}
+
+/* In a cell, short code (a release, a status) stays whole: "anywhere" would
+   let the table squeeze it to one character per line. Long code still wraps. */
+.sl-markdown-content :is(th, td) code:not(:where(.not-content *)) {
+  overflow-wrap: break-word;
 }
 
 .sl-markdown-content :is(th, td):not(:where(.not-content *)) {
@@ -108,6 +117,17 @@
 .sidebar-content .large {
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+/* A group inside a section (Product > Customers) reads one level below the
+   section itself, and returns to full strength while open. */
+.sidebar-content ul ul .large {
+  color: var(--sl-color-gray-2);
+  font-size: 0.8125rem;
+}
+
+.sidebar-content ul ul details[open] > summary .large {
+  color: var(--sl-color-white);
 }
 
 .sidebar-content a,
@@ -184,6 +204,26 @@
 .docs-directory svg {
   flex: none;
   color: var(--docs-interactive-text);
+}
+
+/* A kind badge sits after the title; the title still wraps first. */
+.docs-directory strong .sl-badge {
+  margin-inline-start: 0.5rem;
+  vertical-align: 0.1em;
+}
+
+/* A Feature's specification is its own target beside the decisions row. */
+.docs-directory li.has-spec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.docs-directory a.docs-directory-spec {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  justify-content: center;
+  padding: 0.5rem 0.75rem;
 }
 
 /* Keep page-turn controls compact even on a wide dashboard. */
@@ -283,6 +323,10 @@ main footer .meta a {
   .sidebar-content a:not([aria-current="page"]):hover {
     background: var(--docs-control-surface);
     color: var(--docs-interactive-text);
+  }
+
+  .docs-directory a.docs-directory-spec:hover .sl-badge {
+    border-color: var(--docs-interactive-text);
   }
 
   .docs-page-link:hover .docs-page-title,

@@ -235,15 +235,31 @@ sign (`−DKK 4,567.89`).
 
 ## Droplet evidence
 
-Outstanding (#316). Run `check-statement-population.js` on the staging Droplet as the
-[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks)
-describes, on staging's own data with the statement verification
-population seeded into it. Record each run here: the date, the release
-(`environment.release`), the worker mode (`environment.staging_split_worker`),
-the data counts from the report, and the twenty-journey timings, and whether every statement reconciled:
+Measured on the staging Droplet on 5 December 2026 (#327), on the 100-Customer,
+500-Order population seeded into staging's own data (4 Restaurants, October
+to December 2026). The run used release `43191e01`, `STAGING_SPLIT_WORKER=false` (the finance
+jobs share the backend process), on 1 shared vCPU (`DO-Regular`) with 2 GB,
+and the commands in the
+[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks).
 
-| Date | Release | Worker mode | Data | Requests | Within 2 s | p50 ms | p95 ms | Max ms | Met |
-| ---- | ------- | ----------- | ---- | -------: | ---------: | -----: | -----: | -----: | :-: |
+**Reconciliation passed.** All 12 statements matched the expected manifest on
+both the partner and the Admin surface, with no mismatches.
 
-Add the same figures by read below the table. A read under 95% within two
-seconds gets its own follow-up issue, linked here.
+| Date       | Release    | Worker mode | Requests | Within 2 s | p50 ms | p95 ms | Max ms | Met |
+| ---------- | ---------- | ----------- | -------: | ---------: | -----: | -----: | -----: | :-: |
+| 2026‑12‑05 | `43191e01` | in process  |      480 |      78.5% |  1,021 |  3,467 |  4,904 | No  |
+
+| Read                                 | Requests | Within 2 s | p50 ms | p95 ms | Max ms |
+| ------------------------------------ | -------: | ---------: | -----: | -----: | -----: |
+| Partner: month list                  |       60 |      40.0% |  2,373 |  4,156 |  4,854 |
+| Partner: closed month, entries 1-20  |       60 |      90.0% |    553 |  2,187 |  2,206 |
+| Partner: closed month, entries 21-40 |       60 |     100.0% |    611 |  1,042 |  1,179 |
+| Partner: current month, entries 1-20 |       60 |      43.3% |  2,086 |  4,055 |  4,430 |
+| Admin: month list                    |       60 |      56.7% |  1,737 |  3,467 |  4,904 |
+| Admin: closed month, entries 1-20    |       60 |     100.0% |    328 |  1,651 |  1,693 |
+| Admin: closed month, entries 21-40   |       60 |     100.0% |    383 |  1,790 |  1,813 |
+| Admin: current month, entries 1-20   |       60 |      98.3% |  1,150 |  1,940 |  2,469 |
+
+None of the 480 requests failed. Closed months' entry pages meet the target;
+the month lists and the partner's current month do not.
+[#331](https://github.com/DannyShayH/MTGO/issues/331) follows up.

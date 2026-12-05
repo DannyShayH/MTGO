@@ -3,6 +3,22 @@ title: Staging request monitoring
 description: Private Prometheus, Grafana and Node Exporter beside the staging application on the Droplet, with a login-protected Viewer dashboard, memory readings, and monitoring that survives application releases and rollback.
 ---
 
+**What this page is for:** the private Prometheus and Grafana beside the
+staging application on the Droplet. It shows real staging traffic on a
+login-protected dashboard, with memory, host and alert-mail readings. Most of
+the page is the repository admin's setup and operation runbook.
+
+| To …                          | Go to                                                                                                       |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| See what can reach what       | [Access model](#access-model)                                                                               |
+| Set it up on the Droplet      | [Activation (repository admin)](#activation-repository-admin)                                               |
+| Operate, release or roll back | [Operation](#operation), [Releases and rollback](#releases-and-rollback), [Rollback](#rollback)             |
+| Read host load and capacity   | [Host CPU, memory and disk](#host-cpu-memory-and-disk), [Capacity across deploys](#capacity-across-deploys) |
+| Know which alerts are mailed  | [Alert mails](#alert-mails)                                                                                 |
+| Fix a problem                 | [Troubleshooting](#troubleshooting)                                                                         |
+
+**Background.**
+
 This is issue [#194](https://github.com/DannyShayH/MTGO/issues/194), part of
 [#167](https://github.com/DannyShayH/MTGO/issues/167). It runs the request
 metrics from [local monitoring](/MTGO/quality/local-request-monitoring/)

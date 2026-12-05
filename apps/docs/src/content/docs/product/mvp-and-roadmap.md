@@ -1,8 +1,6 @@
 ---
 title: MVP boundary and evolving roadmap
 description: Agreed channel boundaries and provisional supervision demo goals from the issue 10 domain review.
-sidebar:
-  order: 6
 ---
 
 The team agreed the boundaries below on 11 November 2026. The complete business model, MoSCoW scope, ordered Features and dependencies are agreed; the backlog and demo groups remain open to explicit revision.

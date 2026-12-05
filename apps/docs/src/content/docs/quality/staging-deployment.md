@@ -3,6 +3,19 @@ title: Staging deployment
 description: Hosting plan, release flow, server setup and the runbook for the staging environment on the DigitalOcean Droplet.
 ---
 
+**What this page is for:** how each delivery to `main` reaches the staging
+Droplet, and the administrator's runbook for operating it: status, logs,
+seeding demo data, the performance checks, backups and rollback.
+
+| To …                              | Go to                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Know how a delivery is deployed   | [Release flow](#release-flow)                                                                                |
+| Check what runs, or read its logs | [Status and release identity](#status-and-release-identity), [Logs](#logs)                                   |
+| Seed the demo world               | [Seed the demo world](#seed-the-demo-world)                                                                  |
+| Run the performance checks        | [Reporting reads](#reporting-reads-performance-checks), [Order submission](#order-submission-check)          |
+| Back up, restore or roll back     | [Database backup and restore](#database-backup-and-restore), [Roll back](#roll-back-to-the-previous-release) |
+| Set up a new Droplet              | [Server setup (repository admin)](#server-setup-repository-admin)                                            |
+
 Every normal TakT delivery to `main` can end with the delivered commit running
 on one staging environment: the Medusa backend with its admin, the Next.js
 storefront and the Next.js partner app, with Redis, on a DigitalOcean Droplet.
@@ -10,11 +23,12 @@ It reuses the Caddy reverse proxy and the PostgreSQL 16 container that already
 run there. It is a school project: the data is synthetic, payments are mocked
 and there is no production environment.
 
-**Status:** prepared in the repository, not activated. The staging jobs stay
-skipped until the repository admin sets `STAGING_DEPLOY_ENABLED=true`.
+**Status:** active since 15 November 2026, when the repository admin set
+`STAGING_DEPLOY_ENABLED=true`. Every delivery to `main` is deployed to the
+Droplet.
 
-**Public URLs:** filled in by the repository admin after activation. Until then
-the hostnames below are the placeholders from `deploy/staging/.env.template`.
+**Public URLs:** not yet filled in by the repository admin. The hostnames
+below are the placeholders from `deploy/staging/.env.template`.
 
 | Service               | URL                                   | Notes                                                            |
 | --------------------- | ------------------------------------- | ---------------------------------------------------------------- |
@@ -574,17 +588,32 @@ results.
 `check-order-submission-performance` times Order submission (#317;
 ADR-0014: every submission within five seconds, with the mock payment
 provider answering at once) under twenty simultaneous Customers, against the
-running backend over the Compose network:
+running backend over the Compose network.
+
+It places real Orders, so it runs only on a database the seed guard accepts,
+and only with a Restaurant that is active, open, and has a dish and a
+delivery-area postal code. By default it looks for the synthetic Pizzeria
+Nørrebro, but `mtogo-deploy.sh seed` only registers that Restaurant: it stays
+inactive and closed, with no delivery area, so the check refuses it. On
+staging, name an active, open demo-world Restaurant instead:
 
 ```bash
-sudo mtogo-deploy.sh compose run --rm -T -e MEDUSA_BACKEND_URL=http://backend:9000 migrate npm exec --no -- medusa exec ./src/scripts/check-order-submission-performance.js > submission.txt
+# 1. Find a Restaurant that can take Orders
+sudo mtogo-deploy.sh psql -c "
+select r.id, r.name
+from restaurant r
+where r.is_active and r.is_open and r.deleted_at is null
+  and exists (select 1 from delivery_area_postal_code d
+              where d.restaurant_id = r.id and d.deleted_at is null)
+order by r.name limit 5;"
+
+# 2. Run the check with one of its ids
+sudo mtogo-deploy.sh compose run --rm -T -e MEDUSA_BACKEND_URL=http://backend:9000 -e ORDER_SUBMISSION_RESTAURANT_ID=<id> migrate npm exec --no -- medusa exec ./src/scripts/check-order-submission-performance.js > submission.txt
 ```
 
-It places real Orders, so it runs only on a database the seed guard accepts
-and only with a demo Restaurant: the synthetic Pizzeria Nørrebro from
-`mtogo-deploy.sh seed`, or the one named with
-`-e ORDER_SUBMISSION_RESTAURANT_ID=<id>`. That Restaurant must be active,
-open, and have a dish and a delivery-area postal code. Then:
+If it answers "must be active and open, with a dish", every dish of that
+Restaurant is sold out: take the next id. The run on 5 December 2026 used
+Addis Café. Then:
 
 1. Twenty synthetic Customers, `order-submission-check-01@example.test` to
    `-20@example.test`, are created on the first run. Each run gives them a
@@ -612,7 +641,7 @@ Record the run under
 product acceptance page: the date, the release, the worker mode, p50, p95,
 maximum, the share within five seconds and whether each submission placed
 exactly one Order. A miss is expected until #326 lands (the devcontainer
-measures 6.7 s); link #326 from the row.
+measures 6.7 s, the Droplet 21 s); link #326 from the row.
 
 ### End legacy Orders without timing
 

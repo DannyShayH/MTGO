@@ -1,8 +1,6 @@
 ---
 title: Quality gate to main
 description: Every check a change passes from the first commit until it lands on main, and what runs after.
-sidebar:
-  order: 1
 ---
 
 A change reaches `main` only through the ready flow. Before that, each commit

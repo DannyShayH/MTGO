@@ -73,7 +73,7 @@ git sweep                     # after Done: back to main, delete the old branch
 
 The isolated regression demo is `cd apps/docs && npm test -- scripts/workon.test.ts`. It controls the instant, stubs GitHub and Git commands, and covers winter and summer midnight, daylight-saving transitions, different process timezones and existing dates. It verifies outgoing Start-date edits without changing a live board or starting a real branch; it does not verify GitHub authentication or live project configuration.
 
-The ready flow on GitHub runs the full checks, merges to `main` as one commit and closes the issue. A merge to `main` deploys the docs site, runs the SonarQube analysis and, once the repository admin has activated it, deploys the delivered commit to [staging](/MTGO/quality/staging-deployment/). After you have checked the delivered commit on stage, label it as a SemVer release as described in [Releasing a version](/MTGO/way-of-working/releasing/).
+The ready flow on GitHub runs the full checks, merges to `main` as one commit and closes the issue. A merge to `main` deploys the docs site, runs the SonarQube analysis and deploys the delivered commit to [staging](/MTGO/quality/staging-deployment/). After you have checked the delivered commit on stage, label it as a SemVer release as described in [Releasing a version](/MTGO/way-of-working/releasing/).
 
 After merging, Ready removes the development branch. If it is already absent, cleanup succeeds; a branch that changes during cleanup is kept and the workflow reports the failure. A failed cleanup does not undo a merge or reopen the issue.
 

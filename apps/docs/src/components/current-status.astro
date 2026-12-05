@@ -1,0 +1,17 @@
+---
+import { getCollection } from "astro:content"
+import {
+  formatReleaseDate,
+  sortReleasesNewestFirst,
+  toHeadline,
+  toVersion,
+} from "../lib/releases.ts"
+
+// The latest release comes from the release pages; the staging line is kept by
+// hand on the start page, next to this component.
+const [latest] = sortReleasesNewestFirst(await getCollection("docs"))
+---
+{latest && <p class="docs-status-release">
+  <strong>Latest release:</strong> <a href={`/MTGO/${latest.id}/`}>{toVersion(latest.id)}</a>,
+  published {formatReleaseDate(latest.data.releaseDate!)}: {toHeadline(latest.data.title)}.
+</p>}

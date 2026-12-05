@@ -43,6 +43,10 @@ interface GeneratedPage {
   source: string
   title: string
   body: string
+  /** False for a page made from several sources, which has no one file to edit */
+  isEditable?: false
+  /** The page's label in the sidebar, listed first in its group */
+  sidebarLabel?: string
 }
 
 /** Splits a Markdown file into its first level-one heading and the rest */
@@ -60,6 +64,7 @@ function readSource(repoRoot: string, source: string) {
 
 function collectPages(
   repoRoot: string,
+  base: string,
   dependencyGraph?: DependencyGraph,
 ): GeneratedPage[] {
   const pages: GeneratedPage[] = []
@@ -86,16 +91,21 @@ function collectPages(
   const adrs = existsSync(adrDir)
     ? readdirSync(adrDir).filter((name) => /^\d{4}-.+\.md$/.test(name))
     : []
+  const decisions: GeneratedPage[] = []
   for (const name of adrs.sort((a, b) => a.localeCompare(b))) {
     const source = `docs/adr/${name}`
     const { heading, body } = readSource(repoRoot, source)
     const number = name.slice(0, 4)
-    pages.push({
+    decisions.push({
       path: `architecture/decisions/${name}`,
       source,
       title: `ADR-${number}: ${heading ?? name.slice(5, -3)}`,
       body,
     })
+  }
+  pages.push(...decisions)
+  if (decisions.length) {
+    pages.push(buildDecisionsOverview(decisions, base))
   }
 
   for (const source of findModuleReadmes(repoRoot)) {
@@ -120,6 +130,31 @@ function collectPages(
   }
 
   return pages
+}
+
+/**
+ * Builds one list of every ADR, so a reader can find a decision without
+ * opening each one. Each ADR's title states its decision; its first sentences
+ * are often provenance or background, so they are not used as a summary.
+ */
+function buildDecisionsOverview(decisions: GeneratedPage[], base: string) {
+  const escapeLinkText = (text: string) => text.replace(/[[\]]/g, "\\$&")
+  return {
+    path: "architecture/decisions/index.md",
+    source: "docs/adr",
+    title: "Architecture decisions",
+    isEditable: false,
+    sidebarLabel: "All decisions",
+    body: [
+      "Every architecture decision record (ADR) in `docs/adr`, oldest first. Each title states the decision; the record gives its context, the options considered and its consequences. This list is generated at every build of this site.",
+      "",
+      ...decisions.map(
+        ({ path, title }) =>
+          `- [${escapeLinkText(title)}](${pageUrl(base, path)})`,
+      ),
+      "",
+    ].join("\n"),
+  } satisfies GeneratedPage
 }
 
 /**
@@ -312,7 +347,16 @@ function render(page: GeneratedPage, body: string, repoUrl: string) {
     generatedMarker,
     `# Source: ${page.source}`,
     `title: ${JSON.stringify(page.title)}`,
-    `editUrl: ${JSON.stringify(`${repoUrl}/edit/main/${page.source}`)}`,
+    page.isEditable === false
+      ? "editUrl: false"
+      : `editUrl: ${JSON.stringify(`${repoUrl}/edit/main/${page.source}`)}`,
+    ...(page.sidebarLabel
+      ? [
+          "sidebar:",
+          `  label: ${JSON.stringify(page.sidebarLabel)}`,
+          "  order: 0",
+        ]
+      : []),
     "---",
     "",
     body,
@@ -373,7 +417,7 @@ function findClashes(pages: GeneratedPage[], docsDir: string) {
  */
 export function copyRootDocs(options: CopyRootDocsOptions): string[] {
   const { repoRoot, docsDir, base, repoUrl, dependencyGraph } = options
-  const pages = collectPages(repoRoot, dependencyGraph)
+  const pages = collectPages(repoRoot, base, dependencyGraph)
 
   findClashes(pages, docsDir)
 

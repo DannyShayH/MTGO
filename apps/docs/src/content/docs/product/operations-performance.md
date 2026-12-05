@@ -96,15 +96,25 @@ reads are served by the existing composite indexes that begin with
 
 ## Droplet evidence
 
-Outstanding (#316). Run `check-operations-performance.js` on the staging Droplet as the
-[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks)
-describes, on staging's own data with the statement verification
-population seeded into it. Record each run here: the date, the release
-(`environment.release`), the worker mode (`environment.staging_split_worker`),
-the data counts from the report, and the twenty-journey timings:
+Measured on the staging Droplet on 5 December 2026 (#327), twenty
+simultaneous journeys over staging's own data: the demo world and the
+statement verification population, 33 Restaurants with authorized staff,
+509 Customers and 4,472 Orders. The run used release `43191e01`, `STAGING_SPLIT_WORKER=false` (the finance
+jobs share the backend process), on 1 shared vCPU (`DO-Regular`) with 2 GB,
+and the commands in the
+[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks).
 
-| Date | Release | Worker mode | Data | Requests | Within 2 s | p50 ms | p95 ms | Max ms | Met |
-| ---- | ------- | ----------- | ---- | -------: | ---------: | -----: | -----: | -----: | :-: |
+| Date       | Release    | Worker mode | Requests | Within 2 s | p50 ms | p95 ms | Max ms | Met |
+| ---------- | ---------- | ----------- | -------: | ---------: | -----: | -----: | -----: | :-: |
+| 2026‑12‑05 | `43191e01` | in process  |      300 |      69.0% |  1,534 |  3,597 |  3,730 | No  |
 
-Add the same figures by read below the table. A read under 95% within two
-seconds gets its own follow-up issue, linked here.
+| Read                    | Requests | Failed | Within 2 s | p50 ms | p95 ms | Max ms |
+| ----------------------- | -------: | -----: | ---------: | -----: | -----: | -----: |
+| Partner: own Restaurant |      100 |      0 |      66.0% |  1,252 |  3,652 |  3,730 |
+| Admin: one Restaurant   |      100 |      0 |      62.0% |  1,826 |  2,691 |  3,194 |
+| Admin: all Restaurants  |      100 |      0 |      79.0% |  1,512 |  3,018 |  3,108 |
+
+The target is missed on the Droplet, although it is met in CI and on the
+devcontainer. Every read is slower, rather than one read standing out.
+[#330](https://github.com/DannyShayH/MTGO/issues/330) profiles the reads and
+compares a run with the finance jobs in their own worker.

@@ -10,7 +10,8 @@
  * disposable CI or staging, and uses only a demo Restaurant: the synthetic
  * "Pizzeria Nørrebro" of `seed-demo-restaurant`, or the Restaurant named by
  * ORDER_SUBMISSION_RESTAURANT_ID. That Restaurant must be active, open and
- * have a dish and a delivery-area postal code.
+ * have a dish and a delivery-area postal code; `seed-demo-restaurant` alone
+ * leaves it inactive, so on staging name an active demo-world Restaurant.
  *
  * Twenty synthetic Customers (`order-submission-check-NN@example.test`,
  * created on the first run) get a fresh random password each run, which is
@@ -77,7 +78,7 @@ async function demoRestaurant(container: MedusaContainer) {
       MedusaError.Types.NOT_FOUND,
       wanted
         ? `No Restaurant ${wanted}`
-        : "No demo Pizzeria Nørrebro; run the staging seed or set ORDER_SUBMISSION_RESTAURANT_ID",
+        : "No demo Pizzeria Nørrebro; set ORDER_SUBMISSION_RESTAURANT_ID to an active, open Restaurant",
     )
   const dish = found.menu
     .flatMap(({ dishes }) => dishes)

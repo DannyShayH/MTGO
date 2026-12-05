@@ -1,21 +1,28 @@
 ---
 title: Quality
-description: CI results, code coverage and static code analysis with quality gates.
-sidebar:
-  label: Overview
-  order: 0
+description: How a change is checked before main, how fast the system is on staging, and how it is monitored, grouped by purpose.
 tableOfContents: false
 ---
 
 import SectionLinks from "../../../components/section-links.astro"
 
-The ready flow checks changes before delivery. SonarQube Cloud analyzes `main`
-after each delivery and publishes the latest quality gate below.
+The ready flow checks every change before delivery. SonarQube Cloud analyzes
+`main` after each delivery and publishes the latest quality gate below.
 
 [![SonarQube Cloud quality gate](https://sonarcloud.io/api/project_badges/measure?project=DannyShayH_MTGO&metric=alert_status)](https://sonarcloud.io/project/overview?id=DannyShayH_MTGO)
 
+:::caution[Performance on staging]
+On the staging Droplet no reporting read and no Order submission meets its
+target yet. The figures and their follow-up issues are under
+[Droplet evidence](/MTGO/quality/product-acceptance/#droplet-evidence).
+:::
+
+## Gates and acceptance
+
+What a change must pass, and what the product must meet.
+
 <SectionLinks
-  label="Quality resources"
+  label="Gates and acceptance"
   links={[
     {
       title: "Quality gate to main",
@@ -23,40 +30,16 @@ after each delivery and publishes the latest quality gate below.
       description: "Every check from the first commit to main, as one diagram.",
     },
     {
-      title: "Test inventory",
-      href: "/MTGO/quality/test-inventory/",
+      title: "Product acceptance and FURPS",
+      href: "/MTGO/quality/product-acceptance/",
       description:
-        "How many unit, integration and browser tests we have, counted each build.",
+        "Cross-cutting requirements, and the Droplet evidence for each performance target.",
     },
     {
-      title: "Browser verification",
-      href: "/MTGO/quality/browser-verification/",
+      title: "Static analysis",
+      href: "/MTGO/quality/static-analysis/",
       description:
-        "Admin editing, cart changes and a manual-payment order in Chromium.",
-    },
-    {
-      title: "Application builds",
-      href: "/MTGO/quality/application-builds/",
-      description:
-        "Required backend, admin and storefront builds with isolated CI data.",
-    },
-    {
-      title: "Staging deployment",
-      href: "/MTGO/quality/staging-deployment/",
-      description:
-        "Hosting plan, release flow, runbook, backups and rollback on the Droplet.",
-    },
-    {
-      title: "Staging request monitoring",
-      href: "/MTGO/quality/staging-request-monitoring/",
-      description:
-        "Private Prometheus and a login-protected Grafana Viewer dashboard on staging.",
-    },
-    {
-      title: "Non-functional requirements and their metrics",
-      href: "/MTGO/quality/monitoring-requirements/",
-      description:
-        "Which panel shows each requirement, what monitoring cannot prove, and the acceptance.",
+        "SonarQube Cloud findings, coverage and the main quality gate.",
     },
     {
       title: "Dependency security",
@@ -67,19 +50,155 @@ after each delivery and publishes the latest quality gate below.
     {
       title: "CI runs",
       href: "https://github.com/DannyShayH/MTGO/actions",
+      description: "The ready flow's runs on GitHub Actions.",
+    },
+  ]}
+/>
+
+## Tests and builds
+
+What the automated tests cover, and the builds every change must pass.
+
+<SectionLinks
+  label="Tests and builds"
+  links={[
+    {
+      title: "Test inventory",
+      href: "/MTGO/quality/test-inventory/",
       description:
-        "The ready flow runs quality checks before a change reaches main.",
+        "How many unit, integration and browser tests we have, counted each build.",
     },
     {
       title: "Coverage threshold",
       href: "/MTGO/quality/coverage/",
-      description: "An 80% minimum enforced once backend unit tests exist.",
+      description: "The 80% branch coverage the ready flow enforces.",
     },
     {
-      title: "Static analysis",
-      href: "/MTGO/quality/static-analysis/",
+      title: "Browser verification",
+      href: "/MTGO/quality/browser-verification/",
       description:
-        "SonarQube Cloud findings, coverage and the main quality gate.",
+        "Playwright journeys, and the browsing and Order submission workloads.",
+    },
+    {
+      title: "Application builds",
+      href: "/MTGO/quality/application-builds/",
+      description:
+        "Required backend, admin, storefront and partner builds with isolated CI data.",
+    },
+  ]}
+/>
+
+## Performance
+
+Each read's timings under twenty simultaneous journeys, in CI, on the
+devcontainer and on the staging Droplet.
+
+<SectionLinks
+  label="Performance"
+  links={[
+    {
+      title: "Operations reads",
+      href: "/MTGO/product/operations-performance/",
+      description: "Partner and Admin Operations, with their query plans.",
+      badge: "Timing",
+    },
+    {
+      title: "Statements",
+      href: "/MTGO/product/restaurant-statement-population/",
+      description:
+        "The 100-Customer, 500-Order population, reconciled and timed.",
+      badge: "Timing",
+    },
+    {
+      title: "Agent bonuses",
+      href: "/MTGO/quality/agent-bonus-performance/",
+      description: "Agent Bonus and Admin Agent bonuses, and finalization.",
+      badge: "Timing",
+    },
+    {
+      title: "Earnings",
+      href: "/MTGO/quality/earnings-performance/",
+      description: "Admin Earnings, with its query-count guard.",
+      badge: "Timing",
+    },
+  ]}
+/>
+
+## Monitoring and logging
+
+What staging measures and logs, and what monitoring cannot prove.
+
+<SectionLinks
+  label="Monitoring and logging"
+  links={[
+    {
+      title: "Non-functional requirements and their metrics",
+      href: "/MTGO/quality/monitoring-requirements/",
+      description:
+        "Which panel shows each requirement, what monitoring cannot prove, and the acceptance.",
+    },
+    {
+      title: "Staging request monitoring",
+      href: "/MTGO/quality/staging-request-monitoring/",
+      description:
+        "Private Prometheus and a login-protected Grafana dashboard on staging.",
+    },
+    {
+      title: "Local request monitoring",
+      href: "/MTGO/quality/local-request-monitoring/",
+      description:
+        "Request counts, errors and p95 latency on a developer machine.",
+    },
+    {
+      title: "Application events in Grafana",
+      href: "/MTGO/quality/approved-application-events/",
+      description:
+        "The allowlisted events collected by Alloy and searchable in Loki.",
+    },
+    {
+      title: "Application logging",
+      href: "/MTGO/quality/logging/",
+      description:
+        "Safe application events, sign-in correlation and local log retrieval.",
+    },
+    {
+      title: "Logging strategy research",
+      href: "/MTGO/quality/logging-strategy/",
+      description: "Primary-source research behind the logging rules.",
+    },
+    {
+      title: "Metrics and logs discovery",
+      href: "/MTGO/quality/prometheus-monitoring-discovery/",
+      description:
+        "Confirmed scope for Prometheus metrics and Loki log viewing.",
+    },
+  ]}
+/>
+
+## Environments
+
+Where the application runs, and how to recover a local setup.
+
+<SectionLinks
+  label="Environments"
+  links={[
+    {
+      title: "Local setup",
+      href: "/MTGO/quality/local-setup/",
+      description:
+        "From a fresh clone to the running apps, and the TakT commands for every change.",
+    },
+    {
+      title: "Staging deployment",
+      href: "/MTGO/quality/staging-deployment/",
+      description:
+        "Hosting, release flow, runbook, performance checks, backups and rollback.",
+    },
+    {
+      title: "Local development troubleshooting",
+      href: "/MTGO/quality/local-development/",
+      description:
+        "Recover admin and storefront sessions after dependency updates.",
     },
   ]}
 />

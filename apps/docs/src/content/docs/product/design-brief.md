@@ -1,8 +1,6 @@
 ---
 title: Design brief
 description: One direction for the Customer storefront and the partner app — users, tone, colour, logo, layout, states and accessibility.
-sidebar:
-  order: 8
 ---
 
 > **Status: agreed** by the team on 12 November 2026 in [issue #70](https://github.com/DannyShayH/MTGO/issues/70). Change this page through an issue, like code, and record what changed and why.

@@ -183,15 +183,31 @@ not establish production capacity or the assignment's growth target.
 
 ## Droplet evidence
 
-Outstanding (#316). Run `check-bonus-population.js` on the staging Droplet as the
-[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks)
-describes, on staging's own data with the statement verification
-population seeded into it. Record each run here: the date, the release
-(`environment.release`), the worker mode (`environment.staging_split_worker`),
-the data counts from the report, and the twenty-journey timings after finalization (`reads_after_finalization`), the reads before it when a due month was pending, and the finalization run:
+Measured on the staging Droplet on 5 December 2026 (#327), on staging's own
+data with the statement verification population seeded into it: 5 delivery
+agents, and from September to December 2026 4,219 delivered Orders, 4,296
+journal entries and 2,023 Feedback. The run used release `43191e01`, `STAGING_SPLIT_WORKER=false` (the finance
+jobs share the backend process), on 1 shared vCPU (`DO-Regular`) with 2 GB,
+and the commands in the
+[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks).
 
-| Date | Release | Worker mode | Data | Requests | Within 2 s | p50 ms | p95 ms | Max ms | Met |
-| ---- | ------- | ----------- | ---- | -------: | ---------: | -----: | -----: | -----: | :-: |
+**Finalization.** September and October were already finalized by the daily
+job's run at the 30 November cut-off, which took 5.6 s (2.5 s and 3.1 s).
+The check's own run found nothing due (`already_finalized`, 62 ms), so the
+reads were measured only after finalization.
 
-Add the same figures by read below the table. A read under 95% within two
-seconds gets its own follow-up issue, linked here.
+| Date       | Release    | Worker mode | Requests | Within 2 s | p50 ms | p95 ms | Max ms | Met |
+| ---------- | ---------- | ----------- | -------: | ---------: | -----: | -----: | -----: | :-: |
+| 2026‑12‑05 | `43191e01` | in process  |      500 |      17.6% |  5,601 | 10,979 | 14,995 | No  |
+
+| Read                  | Requests | Within 2 s | p50 ms | p95 ms | Max ms |
+| --------------------- | -------: | ---------: | -----: | -----: | -----: |
+| Agent: session        |      100 |      86.0% |    479 |  3,239 |  4,342 |
+| Agent: Bonus page     |      100 |       2.0% |  4,027 |  6,102 |  7,220 |
+| Admin: month list     |      100 |       0.0% |  8,213 | 11,802 | 13,255 |
+| Admin: current month  |      100 |       0.0% |  5,998 |  9,206 |  9,827 |
+| Admin: previous month |      100 |       0.0% |  8,782 | 13,240 | 14,995 |
+
+None of the 500 requests failed, but the Admin pages take 6 to 13 seconds,
+even for finalized months whose results are stored.
+[#329](https://github.com/DannyShayH/MTGO/issues/329) follows up.

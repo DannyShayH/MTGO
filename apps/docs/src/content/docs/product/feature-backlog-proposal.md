@@ -1,8 +1,6 @@
 ---
 title: Feature backlog
 description: Agreed Feature parents, user stories, business rules and provisional demo milestone groups.
-sidebar:
-  order: 7
 ---
 
 **Agreed on 11 November 2026.** Fifteen parent issues are published as #42–#56 and were verified in Project #2 Backlog, with only the development label, their milestones and native blockers. No sub-issues were created. The team approved the business model, MoSCoW scope, Feature ordering, native blockers and provisional milestone groups below. This is an evolving backlog, with implementation refined when each Feature is pulled.

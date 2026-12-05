@@ -1,8 +1,6 @@
 ---
 title: Customer accounts and delivery details
 description: Feature 45 discovery decisions, existing starter capabilities and acceptance examples.
-sidebar:
-  order: 3
 ---
 
 Discovery [#69](https://github.com/DannyShayH/MTGO/issues/69) refines [Feature #45](https://github.com/DannyShayH/MTGO/issues/45). Interview questions Q1–Q24 and final confirmation Q25 were agreed on 12 November 2026. The team confirmed shared understanding and explicitly invoked the specification step. The [Feature specification](/MTGO/product/customer-accounts-spec/) synthesizes this discovery. This page does not claim implemented or verified behavior.

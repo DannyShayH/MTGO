@@ -1,8 +1,6 @@
 ---
 title: Customer accounts specification
 description: Feature 45 specification synthesized from the agreed Customer accounts and delivery-details discovery.
-sidebar:
-  order: 4
 ---
 
 Specification for [Feature #45](https://github.com/DannyShayH/MTGO/issues/45), synthesized on 12 November 2026 from [discovery #69](https://github.com/DannyShayH/MTGO/issues/69) and the team's answers to Q1–Q25. The [discovery record](/MTGO/product/customer-accounts/) contains source evidence and acceptance examples. Browser and direct HTTP testing boundaries were confirmed in Q24. This document specifies required behavior; implementation and verification remain outstanding.

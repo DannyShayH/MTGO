@@ -1,68 +1,260 @@
 ---
 title: Product
-description: The agreed MTOGO business model, actor workflows and evolving Feature backlog.
-sidebar:
-  label: Overview
-  order: 0
+description: The agreed MTOGO business model, actor journeys and Feature decisions, specifications and evidence, grouped by area.
 tableOfContents: false
 ---
 
 import SectionLinks from "../../../components/section-links.astro"
 
-MTOGO connects customers, restaurants and employed delivery agents. These documents record how ordering, Restaurant content, delivery work and internal setup fit together, with implementation refined per Feature.
+MTOGO connects Customers, Restaurants and employed delivery agents. These
+pages record the agreed business model and, for each Feature, its decisions,
+specification and evidence.
 
 :::note[Business model agreed on 11 November 2026]
-The team has agreed the business rules, shared language, MVP boundary, evolving Feature backlog and provisional supervision milestones. The glossary and ADRs record decisions; explicitly parked optional questions have reasons. Detailed interactions and implementation are refined in later Feature grills. These documents do not claim implemented functionality.
+The glossary and ADRs record decisions; explicitly parked questions have
+reasons. Detailed interactions are refined in each Feature grill. A page
+describes agreed behavior; it does not by itself claim the behavior is
+implemented.
 :::
 
-## Model and workflows
+**How to read a Feature.** Each area below lists a Feature's pages
+together. The plain entry holds the **decisions** from its discovery; the
+**Spec** entry is the specification synthesized from them; **Timing** pages
+record measured performance; a **Demo** page explains how the demo world
+shows it. The sidebar marks the same pages with the same badges.
 
-Start with the domain model for the concepts and relationships. Use the workflow pages to follow what each actor does and discuss exceptions before writing implementation issues.
+## Foundations
+
+Start here: the assignment, the shared concepts and the agreed scope.
 
 <SectionLinks
-  label="Product model and workflows"
+  label="Foundations"
   links={[
     {
       title: "MTOGO case",
       href: "/MTGO/product/case/",
       description:
-        "The assignment from school: scenario, fees, bonus, tracking, feedback, dashboard and project requirements.",
+        "The assignment: scenario, fees, bonus, tracking, feedback, dashboard and project requirements.",
     },
     {
       title: "Domain model",
       href: "/MTGO/product/domain-model/",
       description:
-        "Business concepts, relationships, delivery states, commission examples and shared open questions.",
+        "Business concepts, relationships, delivery states, commission examples and parked questions.",
     },
     {
-      title: "Customer ordering",
+      title: "MVP boundary and roadmap",
+      href: "/MTGO/product/mvp-and-roadmap/",
+      description: "Agreed channel boundaries and provisional demo goals.",
+    },
+    {
+      title: "Feature backlog",
+      href: "/MTGO/product/feature-backlog-proposal/",
+      description:
+        "Agreed Feature parents, MoSCoW scope, user stories and business rules.",
+    },
+    {
+      title: "Design brief",
+      href: "/MTGO/product/design-brief/",
+      description:
+        "One direction for the storefront and the partner app: tone, colour, layout and accessibility.",
+    },
+  ]}
+/>
+
+## Customers
+
+Ordering, accounts, tracking and feedback: what a Customer sees.
+
+<SectionLinks
+  label="Customer Features"
+  links={[
+    {
+      title: "Ordering journey",
       href: "/MTGO/product/customer-ordering/",
       description:
-        "From choosing food to payment, delivery updates and feedback, including checkout failure scenarios.",
+        "From choosing food to payment, delivery updates and feedback, with checkout failures.",
     },
     {
-      title: "Restaurant menu management",
-      href: "/MTGO/product/restaurant-menu-management/",
-      description:
-        "How restaurant staff propose to maintain their own categories, dishes, prices and availability.",
+      title: "Accounts and delivery details",
+      href: "/MTGO/product/customer-accounts/",
+      description: "Feature 45 decisions and acceptance examples.",
+      specHref: "/MTGO/product/customer-accounts-spec/",
     },
     {
-      title: "MTOGO restaurant onboarding",
+      title: "Order tracking",
+      href: "/MTGO/product/customer-order-tracking/",
+      description: "Feature 50: live timeline, delivery map and recovery.",
+      specHref: "/MTGO/product/customer-order-tracking-spec/",
+    },
+    {
+      title: "Scheduled Orders",
+      href: "/MTGO/product/scheduled-orders-spec/",
+      description: "Feature 189: choosing a delivery time.",
+      badge: "Spec",
+    },
+    {
+      title: "Arrival estimates",
+      href: "/MTGO/product/arrival-estimates-spec/",
+      description: "Feature 56: estimated arrival, updated at each milestone.",
+      badge: "Spec",
+    },
+    {
+      title: "Feedback and ratings",
+      href: "/MTGO/product/customer-feedback/",
+      description: "Feature 51 decisions and rating statistics.",
+    },
+  ]}
+/>
+
+## Restaurants
+
+How a Restaurant joins, keeps its menu and hours, and prepares Orders.
+
+<SectionLinks
+  label="Restaurant Features"
+  links={[
+    {
+      title: "Onboarding",
       href: "/MTGO/product/restaurant-onboarding/",
       description:
-        "How internal staff propose to add restaurants and arrange staff access through Medusa Admin.",
+        "Feature 43: how operators add Restaurants and arrange staff access.",
     },
     {
-      title: "Delivery agent workflow",
+      title: "Menu management",
+      href: "/MTGO/product/restaurant-menu-management/",
+      description:
+        "Bilingual categories, dishes, prices, availability and photos.",
+    },
+    {
+      title: "Opening hours",
+      href: "/MTGO/product/restaurant-opening-hours/",
+      description: "Feature 55 decisions.",
+      specHref: "/MTGO/product/restaurant-opening-hours-spec/",
+    },
+    {
+      title: "Order acceptance and preparation",
+      href: "/MTGO/product/restaurant-order-preparation/",
+      description: "Feature 47 stories, decisions and acceptance examples.",
+    },
+  ]}
+/>
+
+## Fees and statements
+
+What a Restaurant earns and owes each month, and how the figures are kept
+trustworthy.
+
+<SectionLinks
+  label="Fees and statements"
+  links={[
+    {
+      title: "Fees and statements",
+      href: "/MTGO/product/restaurant-statements/",
+      description: "Feature 52 decisions and open questions.",
+      specHref: "/MTGO/product/restaurant-statements-spec/",
+    },
+    {
+      title: "Closed statements and late adjustments",
+      href: "/MTGO/product/restaurant-statement-closure/",
+      description: "Fixed monthly statements and how later postings appear.",
+    },
+    {
+      title: "Incomplete statement history",
+      href: "/MTGO/product/restaurant-statement-history/",
+      description: "Legacy evidence, and amounts withheld when unverifiable.",
+    },
+    {
+      title: "Interrupted processing",
+      href: "/MTGO/product/restaurant-statement-recovery/",
+      description: "How reconciliation finishes financial work left behind.",
+    },
+    {
+      title: "Verification population",
+      href: "/MTGO/product/restaurant-statement-population/",
+      description:
+        "The 100-Customer, 500-Order population, reconciliation and read timings.",
+      badge: "Timing",
+    },
+    {
+      title: "Admin Earnings performance",
+      href: "/MTGO/quality/earnings-performance/",
+      description: "The operator's Earnings overview under twenty journeys.",
+      badge: "Timing",
+    },
+  ]}
+/>
+
+## Delivery agents
+
+The employed agents' delivery work and their monthly bonus.
+
+<SectionLinks
+  label="Delivery agent Features"
+  links={[
+    {
+      title: "Delivery journey",
       href: "/MTGO/product/driver-delivery/",
       description:
-        "Follow the delivery agent from receiving a delivery to pickup, customer handover and completion.",
+        "The phone workspace: claiming, pickup, handover and location sharing.",
+    },
+    {
+      title: "Agent bonuses",
+      href: "/MTGO/product/agent-bonuses/",
+      description: "Feature 53 decisions.",
+      specHref: "/MTGO/product/agent-bonuses-spec/",
+    },
+    {
+      title: "Demonstrating agent bonuses",
+      href: "/MTGO/product/agent-bonuses-demo/",
+      description:
+        "A carried-loss month, a finalized month and the provisional month.",
+      badge: "Demo",
+    },
+    {
+      title: "Agent bonus performance",
+      href: "/MTGO/quality/agent-bonus-performance/",
+      description: "The agent and Admin bonus pages, and finalization.",
+      badge: "Timing",
+    },
+  ]}
+/>
+
+## Operations
+
+What operators watch during service, and how they handle refunds and
+problems.
+
+<SectionLinks
+  label="Operations Features"
+  links={[
+    {
+      title: "Operations monitoring",
+      href: "/MTGO/product/operations-monitoring/",
+      description: "Feature 54 decisions.",
+      specHref: "/MTGO/product/operations-monitoring-spec/",
+    },
+    {
+      title: "Operations read performance",
+      href: "/MTGO/product/operations-performance/",
+      description:
+        "Operator and staff reads under twenty simultaneous journeys, with query plans.",
+      badge: "Timing",
+    },
+    {
+      title: "Refunds and problem reports",
+      href: "/MTGO/product/operator-refunds/",
+      description: "Feature 49 scope, decisions and acceptance examples.",
     },
   ]}
 />
 
 ## Refine one Feature at a time
 
-When a Feature is pulled, walk through its user stories and exceptions with an agent, preserving the shared business rules. The team then calls `/to-spec` for that existing Feature parent and `/to-tickets` for its vertical work-item sub-issues. New issues remain in Backlog; humans move work to Ready and start it.
+When a Feature is pulled, walk through its user stories and exceptions with an
+agent, preserving the shared business rules. The team then calls `/to-spec`
+for that Feature parent and `/to-tickets` for its vertical work items. New
+issues remain in Backlog; humans move work to Ready and start it.
 
-The case permits a coherent working subset of the product. Describing a workflow here does not commit every step or channel to the MVP. The [MVP boundary and provisional demo goals](/MTGO/product/mvp-and-roadmap/) are agreed; the [Feature backlog](/MTGO/product/feature-backlog-proposal/) records agreed MoSCoW scope, stories and native blockers. The prioritised [project board](https://github.com/users/DannyShayH/projects/2) tracks the work selected for implementation.
+The prioritised [project board](https://github.com/users/DannyShayH/projects/2)
+tracks the work selected for implementation.

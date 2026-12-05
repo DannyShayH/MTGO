@@ -1,16 +1,32 @@
 ---
-import { Icon } from "@astrojs/starlight/components"
+import { Badge, Icon } from "@astrojs/starlight/components"
+import { badges } from "../sidebar.ts"
+
 interface Props {
   label: string
-  links: { title: string; href: string; description: string }[]
+  links: {
+    title: string
+    href: string
+    description: string
+    /** What kind of page the row opens. */
+    badge?: keyof typeof badges
+    /** The Feature's specification page, offered beside its decisions page. */
+    specHref?: string
+  }[]
 }
 const { label, links } = Astro.props
 ---
 <nav class="docs-directory not-content" aria-label={label}>
-  <ul>{links.map(({ title, href, description }) => <li>
+  <ul>{links.map(({ title, href, description, badge, specHref }) => <li class:list={{ "has-spec": specHref }}>
     <a href={href}>
-      <span><strong>{title}</strong><span>{description}</span></span>
+      <span>
+        <strong>{title}{badge && <Badge {...badges[badge]} size="small" />}</strong>
+        <span>{description}</span>
+      </span>
       <Icon name="right-arrow" size="1.1rem" />
     </a>
+    {specHref && <a class="docs-directory-spec" href={specHref} aria-label={`${title} specification`}>
+      <Badge {...badges.Spec} size="small" />
+    </a>}
   </li>)}</ul>
 </nav>

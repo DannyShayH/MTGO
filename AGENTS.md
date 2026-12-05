@@ -56,7 +56,7 @@ Medusa DTC Starter — a Turborepo workspace monorepo containing a Medusa backen
 │   │       ├── subscribers/      # Event subscribers
 │   │       └── workflows/        # Workflows and workflow steps
 │   ├── docs/                     # Docs site, Astro Starlight (@dtc/docs), deployed to GitHub Pages under /MTGO/
-│   │   ├── astro.config.mjs      # Site, base path, sidebar, Mermaid and link validator
+│   │   ├── astro.config.mjs      # Site, base path, Mermaid and link validator (sidebar in src/sidebar.ts)
 │   │   ├── scripts/              # Build steps and checks (copy-root-docs.ts, build-flow-metrics.ts, build-test-inventory.ts, check-base-links.mjs)
 │   │   └── src/content/docs/     # The pages, one folder per sidebar section
 │   ├── partner/                  # Next.js partner app for Restaurant staff (@dtc/partner), port 8100
@@ -139,7 +139,7 @@ cd apps/docs && <pm> run test          # Vitest (ADR-0001), *.test.ts next to th
 <pm> run test:inventory                # from the root: count the tests of each kind (also on the Test inventory page)
 ```
 
-`dev`, `check` and `build` first run `scripts/copy-root-docs.ts`, which copies `GLOSSARY.md`, `docs/adr/` and every module `README.md` under `apps/` (except the docs app) into `src/content/docs/architecture/` and generates the dependency graph page from `<pm> run arch:graph`. Those pages, and the `architecture/decisions/` and `architecture/modules/` folders, are git-ignored: edit the source file, never the copy, and put no hand-written page in those two folders. Links between copied documents are rewritten to their pages on the site, and links to other repository files go to GitHub. A hand-written page at the path of a generated page fails the build instead of being overwritten.
+`dev`, `check` and `build` first run `scripts/copy-root-docs.ts`, which copies `GLOSSARY.md`, `docs/adr/` and every module `README.md` under `apps/` (except the docs app) into `src/content/docs/architecture/` and generates the list of decisions and the dependency graph page from `<pm> run arch:graph`. Those pages, and the `architecture/decisions/` and `architecture/modules/` folders, are git-ignored: edit the source file, never the copy, and put no hand-written page in those two folders. Links between copied documents are rewritten to their pages on the site, and links to other repository files go to GitHub. A hand-written page at the path of a generated page fails the build instead of being overwritten.
 
 In Markdown pages, write internal links as absolute links with the base (`/MTGO/way-of-working/`). The link validator checks those and rejects relative links. The ready flow runs all of these as the `docs-tests` and `docs-build` checks.
 

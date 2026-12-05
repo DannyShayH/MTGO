@@ -91,15 +91,31 @@ exercise dataset and this shared devcontainer, not production capacity.
 
 ## Droplet evidence
 
-The staging Droplet run is still outstanding: staging is prepared but not
-yet activated (see
-[staging deployment](/MTGO/quality/staging-deployment/)). Record that run on
-this page, with the command from the staging runbook, once the Droplet is
-available, with the release and worker mode the report's `environment.release` and
-`environment.staging_split_worker` show (`MTOGO_RELEASE`, and
-`STAGING_SPLIT_WORKER` from the Droplet `.env`). The
-[product acceptance](/MTGO/quality/product-acceptance/#droplet-evidence)
-page links it with the other reporting reads (#316).
+Measured on the staging Droplet on 5 December 2026 (#327), on staging's own
+data: 33 Restaurants and 4,472 Orders. The run used release `43191e01`, `STAGING_SPLIT_WORKER=false` (the finance
+jobs share the backend process), on 1 shared vCPU (`DO-Regular`) with 2 GB,
+and the commands in the
+[staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks).
+
+**Reconciliation passed** for December and November, for all 33 Restaurants.
+
+| Date       | Release    | Worker mode | Requests | Failed | Within 2 s | p50 ms | p95 ms | Max ms | Met |
+| ---------- | ---------- | ----------- | -------: | -----: | ---------: | -----: | -----: | -----: | :-: |
+| 2026‑12‑05 | `43191e01` | in process  |      300 |    178 |      27.3% | 10,802 | 12,123 | 14,104 | No  |
+
+| Read           | Requests | Failed | Within 2 s | p50 ms | p95 ms | Max ms |
+| -------------- | -------: | -----: | ---------: | -----: | -----: | -----: |
+| Trend          |      100 |     85 |       0.0% | 10,997 | 12,143 | 14,104 |
+| Current month  |      100 |     93 |       0.0% | 11,060 | 12,147 | 13,319 |
+| Previous month |      100 |      0 |      82.0% |    646 |  2,168 |  2,989 |
+
+178 of the 300 requests did not answer 200. The report does not record which
+status they returned. The closed previous month is fast; the trend and the
+open month are not.
+[#328](https://github.com/DannyShayH/MTGO/issues/328) finds the failure and
+brings both reads within the target. The query-count guard below is a
+separate check: it keeps the query count from growing with the number of
+Restaurants, but does not bound the time of a single read.
 
 ## The query-count guard
 

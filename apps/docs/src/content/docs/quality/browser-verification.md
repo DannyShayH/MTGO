@@ -349,7 +349,10 @@ visible. When #326 lands, the spec's limit becomes `SUBMISSION_TARGET_MS`
   two active, open Restaurants with demo menus, twenty newly registered and
   verified Customers, one dish each.
 
-The staging Droplet run is recorded under
+On the staging Droplet (5 December 2026, release `43191e01`, 1 shared vCPU)
+the same twenty submissions took p50 20.8 s, p95 21.2 s and at most 21.2 s,
+each placing exactly one paid Order. That is the same queueing, at about 1 s
+per completion (21 s for twenty) instead of about 0.3 s. The run is recorded under
 [product acceptance](/MTGO/quality/product-acceptance/#droplet-evidence),
 with the command in the
 [staging runbook](/MTGO/quality/staging-deployment/#order-submission-check).

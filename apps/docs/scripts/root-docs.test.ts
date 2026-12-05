@@ -88,6 +88,38 @@ describe("copyRootDocs", () => {
     )
   })
 
+  it("lists every ADR by its title on a decisions overview, oldest first", () => {
+    write("GLOSSARY.md", "# MTOGO\n")
+    write(
+      "docs/adr/0002-timeline.md",
+      "# Status from the timeline\n\nAgreed on 11 November 2026. Some background.\n",
+    )
+    write("docs/adr/0001-use-vitest.md", "# Use Vitest\n\nWe use Vitest.\n")
+
+    copy()
+
+    const overview = page("architecture/decisions/index.md")
+    expect(overview).toContain('\ntitle: "Architecture decisions"\n')
+    expect(overview).toContain("\neditUrl: false\n")
+    expect(overview).toContain(
+      '\nsidebar:\n  label: "All decisions"\n  order: 0\n',
+    )
+    // The title states the decision; a sentence from the body may be background
+    expect(overview).toContain(
+      [
+        "- [ADR-0001: Use Vitest](/MTGO/architecture/decisions/0001-use-vitest/)",
+        "- [ADR-0002: Status from the timeline](/MTGO/architecture/decisions/0002-timeline/)",
+      ].join("\n"),
+    )
+    expect(overview).not.toContain("background")
+  })
+
+  it("writes no decisions overview when there are no ADRs", () => {
+    write("GLOSSARY.md", "# MTOGO\n")
+
+    expect(copy()).not.toContain("architecture/decisions/index.md")
+  })
+
   it("copies module READMEs and points links to files outside the site at GitHub", () => {
     write("GLOSSARY.md", "# MTOGO\n")
     write(

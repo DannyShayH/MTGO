@@ -3,6 +3,22 @@ title: Local backend request monitoring
 description: Completed ordinary backend API responses, including early refusals, 5xx proportion and p95 latency, plus the HTTP-serving process's CPU, memory and event-loop delay, through a private exporter, Prometheus and a provisioned Grafana Viewer dashboard.
 ---
 
+**What this page is for:** running the backend's request monitoring on your
+own machine. Prometheus and Grafana (at `127.0.0.1:3000`) show the rate, 5xx
+proportion and p95 latency of ordinary API responses, beside the CPU, memory
+and event-loop delay of the backend process and the host. It runs against a
+disposable database with synthetic data, never staging.
+
+| To …                            | Go to                                                                                                                                                                       |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start the stack                 | [Fresh local startup](#fresh-local-startup)                                                                                                                                 |
+| See one request arrive          | [Observe one request](#observe-one-request)                                                                                                                                 |
+| Read the dashboard              | [Reading the dashboard at a glance](#reading-the-dashboard-at-a-glance-246), then [Interpret the view](#interpret-the-view)                                                 |
+| Understand a panel's numbers    | [Latency and 5xx](#latency-5xx-proportion-and-data-states-171), [process](#http-serving-process-cpu-memory-and-event-loop-delay-172), [host](#host-cpu-memory-and-disk-182) |
+| Stop, clean up or fix a problem | [Operation, failure and cleanup](#operation-failure-and-cleanup), [Troubleshooting](#troubleshooting)                                                                       |
+
+**Background.**
+
 This implements the local journeys of
 [#169](https://github.com/DannyShayH/MTGO/issues/169),
 [#170](https://github.com/DannyShayH/MTGO/issues/170),
