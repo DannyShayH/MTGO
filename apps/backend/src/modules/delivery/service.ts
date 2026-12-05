@@ -1452,6 +1452,7 @@ class DeliveryModuleService extends MedusaService({
       pickup: { latitude: number; longitude: number } | null
       destination: { latitude: number; longitude: number } | null
       trip_distance_m: number | null
+      trip_duration_s: number | null
       measured_at: Date
     },
     @MedusaContext() context: Context = {},
@@ -1465,6 +1466,7 @@ class DeliveryModuleService extends MedusaService({
           destination_latitude: input.destination?.latitude ?? null,
           destination_longitude: input.destination?.longitude ?? null,
           trip_distance_m: input.trip_distance_m,
+          trip_duration_s: input.trip_duration_s,
           trip_measured_at: input.measured_at,
         },
       },

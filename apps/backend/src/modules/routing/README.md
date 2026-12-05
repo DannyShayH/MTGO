@@ -14,8 +14,11 @@ Route distances on OpenStreetMap data from
   town or district centre answers `null`, so no made-up trip is measured. DAWA,
   the Danish public address API, is being retired during 2026, so it is not
   used.
-- `tripDistance(from, to)`: one directions call without geometry or
-  instructions, in meters rounded to 100 m.
+- `trip(from, to)`: one directions call without geometry or instructions,
+  answering `{ distance_m, duration_s }`: the distance in meters rounded to
+  100 m and the cycling duration in whole seconds (#306). Each is `null` when
+  the provider gives none, so a distance is kept without a duration; every
+  failure below answers `null` for both.
 - `distancesFrom(origin, destinations)`: one matrix call from the origin to
   every destination, in the same order, rounded to 100 m.
 

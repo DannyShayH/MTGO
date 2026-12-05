@@ -4,6 +4,9 @@ import type { Logger } from "@medusajs/framework/types"
 /** A point on the map, in decimal degrees (WGS 84). */
 export type Coordinates = { latitude: number; longitude: number }
 
+/** A measured route; either part is null when the provider gives none. */
+export type Trip = { distance_m: number | null; duration_s: number | null }
+
 /** A Danish street address as the geocoder takes it. */
 export type StreetAddress = {
   street: string
@@ -61,12 +64,13 @@ const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value)
 
 /**
- * The openrouteservice adapter (#191): geocoding, one trip distance and
- * distances from one origin to many pickups, on OpenStreetMap data. Every
- * method answers null for "no distance" (no key, a provider error, a timeout,
- * an over-quota response or no route) and never throws, so a missing distance
- * never blocks work. The key travels in a header, never in a URL, and nothing
- * here logs coordinates or addresses.
+ * The openrouteservice adapter (#191): geocoding, one trip's distance and
+ * duration (#306) and distances from one origin to many pickups, on
+ * OpenStreetMap data. Every method answers null for "no distance" (no key, a
+ * provider error, a timeout, an over-quota response or no route), and `trip`
+ * answers null for both its parts. None throws, so a missing distance never
+ * blocks work. The key travels in a header, never in a URL, and nothing here
+ * logs coordinates or addresses.
  */
 export default class RoutingModuleService {
   protected logger_: Logger
@@ -121,11 +125,12 @@ export default class RoutingModuleService {
       : null
   }
 
-  /** The route distance in meters, rounded to 100 m. */
-  async tripDistance(
-    from: Coordinates,
-    to: Coordinates,
-  ): Promise<number | null> {
+  /**
+   * The route between two points from one directions call: its distance in
+   * meters, rounded to 100 m, and its duration in whole seconds. Each is null
+   * when the provider gives none, so a distance is kept without a duration.
+   */
+  async trip(from: Coordinates, to: Coordinates): Promise<Trip> {
     const body = (await this.request(
       `${ROUTING_PATH}/directions/:profile`,
       `${ROUTING_PATH}/directions/${this.options_.profile}`,
@@ -134,9 +139,14 @@ export default class RoutingModuleService {
         instructions: false,
         geometry: false,
       },
-    )) as { routes?: { summary?: { distance?: unknown } }[] } | null
-    const distance = body?.routes?.[0]?.summary?.distance
-    return isFiniteNumber(distance) ? roundDistance(distance) : null
+    )) as {
+      routes?: { summary?: { distance?: unknown; duration?: unknown } }[]
+    } | null
+    const { distance, duration } = body?.routes?.[0]?.summary ?? {}
+    return {
+      distance_m: isFiniteNumber(distance) ? roundDistance(distance) : null,
+      duration_s: isFiniteNumber(duration) ? Math.round(duration) : null,
+    }
   }
 
   /** Route distances in meters from `origin` to each destination, in order. */

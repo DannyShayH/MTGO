@@ -66,15 +66,14 @@ async function measureTrip(container: MedusaContainer, order_id: string) {
         })
       : null,
   ])
-  const trip_distance_m =
-    pickup && destination
-      ? await routing.tripDistance(pickup, destination)
-      : null
+  const trip =
+    pickup && destination ? await routing.trip(pickup, destination) : null
   await delivery.recordTrip({
     order_id,
     pickup,
     destination,
-    trip_distance_m,
+    trip_distance_m: trip?.distance_m ?? null,
+    trip_duration_s: trip?.duration_s ?? null,
     measured_at: new Date(),
   })
 }
@@ -83,8 +82,8 @@ async function measureTrip(container: MedusaContainer, order_id: string) {
  * Measures accepted work's trip once (#191), after the Order's lock is
  * released so the provider never holds acceptance up. It never fails: a
  * missing key, a provider failure or an unknown address leaves the distance
- * unavailable, and the accepted work stays claimable. It is the
- * workflow's last step and has no compensation: the measurement is a
+ * and duration (#306) unavailable, and the accepted work stays claimable. It
+ * is the workflow's last step and has no compensation: the measurement is a
  * write-once fact of the delivery, like its acceptance, and a failure here
  * must never undo the committed acceptance (ADR-0021).
  */

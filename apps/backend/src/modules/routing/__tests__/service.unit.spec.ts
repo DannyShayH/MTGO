@@ -17,6 +17,7 @@ const service = (options: Record<string, unknown> = {}) =>
 
 const pickup = { latitude: 55.6926, longitude: 12.5536 }
 const customer = { latitude: 55.7012, longitude: 12.5391 }
+const noTrip = { distance_m: null, duration_s: null }
 
 describe("RoutingModuleService", () => {
   beforeEach(() => {
@@ -133,11 +134,15 @@ describe("RoutingModuleService", () => {
     ).toEqual(found ? pickup : null)
   })
 
-  it("measures a cycling trip rounded to 100 m without asking for geometry", async () => {
+  it("measures a cycling trip's distance to 100 m and duration to the second in one call, without asking for geometry", async () => {
     fetchMock.mockResolvedValue(
-      json({ routes: [{ summary: { distance: 3249.7 } }] }),
+      json({ routes: [{ summary: { distance: 3249.7, duration: 754.5 } }] }),
     )
-    expect(await service().tripDistance(pickup, customer)).toBe(3200)
+    expect(await service().trip(pickup, customer)).toEqual({
+      distance_m: 3200,
+      duration_s: 755,
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toBe(
       "https://ors.example/openrouteservice/v2/directions/cycling-regular",
@@ -150,6 +155,50 @@ describe("RoutingModuleService", () => {
       instructions: false,
       geometry: false,
     })
+  })
+
+  it.each([
+    {
+      reason: "BVA: a duration just over half a second over rounds up",
+      distance: 3249.7,
+      duration: 754.51,
+      expected: { distance_m: 3200, duration_s: 755 },
+    },
+    {
+      reason: "BVA: a duration just under half a second over rounds down",
+      distance: 3249.7,
+      duration: 754.49,
+      expected: { distance_m: 3200, duration_s: 754 },
+    },
+    {
+      reason: "EP: a missing duration keeps the distance",
+      distance: 3249.7,
+      duration: undefined,
+      expected: { distance_m: 3200, duration_s: null },
+    },
+    {
+      reason: "EP: a text duration keeps the distance",
+      distance: 3249.7,
+      duration: "754",
+      expected: { distance_m: 3200, duration_s: null },
+    },
+    {
+      reason: "EP: a null duration keeps the distance",
+      distance: 3249.7,
+      duration: null,
+      expected: { distance_m: 3200, duration_s: null },
+    },
+    {
+      reason: "EP: a missing distance keeps the duration",
+      distance: undefined,
+      duration: 754.49,
+      expected: { distance_m: null, duration_s: 754 },
+    },
+  ])("$reason", async ({ distance, duration, expected }) => {
+    fetchMock.mockResolvedValue(
+      json({ routes: [{ summary: { distance, duration } }] }),
+    )
+    expect(await service().trip(pickup, customer)).toEqual(expected)
   })
 
   it("measures from one origin to many pickups in one matrix call", async () => {
@@ -200,7 +249,7 @@ describe("RoutingModuleService", () => {
     expect(
       await routing.geocode({ street: "x", postal_code: "2200", city: "y" }),
     ).toBeNull()
-    expect(await routing.tripDistance(pickup, customer)).toBeNull()
+    expect(await routing.trip(pickup, customer)).toEqual(noTrip)
     expect(await routing.distancesFrom(pickup, [customer])).toEqual([null])
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -212,7 +261,7 @@ describe("RoutingModuleService", () => {
     ["no route", () => json({ routes: [] })],
   ])("returns no distance on %s and logs no coordinates", async (_, reply) => {
     fetchMock.mockResolvedValue(reply())
-    expect(await service().tripDistance(pickup, customer)).toBeNull()
+    expect(await service().trip(pickup, customer)).toEqual(noTrip)
     expect(await service().distancesFrom(pickup, [customer])).toEqual([null])
     // Without the record's own timestamp: a log written at second 55 of a
     // minute ("18:20:55.119Z") would otherwise match the coordinate pattern.
@@ -240,9 +289,9 @@ describe("RoutingModuleService", () => {
           ),
         ),
     )
-    expect(
-      await service({ timeout_ms: 20 }).tripDistance(pickup, customer),
-    ).toBeNull()
+    expect(await service({ timeout_ms: 20 }).trip(pickup, customer)).toEqual(
+      noTrip,
+    )
   })
 
   it("returns no distance when the network fails", async () => {

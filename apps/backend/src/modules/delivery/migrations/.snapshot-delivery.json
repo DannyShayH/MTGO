@@ -1684,6 +1684,22 @@
           "enumItems": [],
           "mappedType": "integer"
         },
+        "trip_duration_s": {
+          "name": "trip_duration_s",
+          "type": "integer",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
         "trip_measured_at": {
           "name": "trip_measured_at",
           "type": "timestamptz",

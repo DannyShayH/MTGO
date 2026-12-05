@@ -80,16 +80,18 @@ const IntendedDelivery = model
     arrival_request_id: model.text().nullable(),
     /**
      * The trip (#191), measured once after acceptance: geocoded pickup and
-     * destination, and the route distance rounded to 100 m. The destination
-     * coordinates never leave the backend. `trip_measured_at` marks the one
-     * attempt, so a retry never calls the provider again; null distance
-     * after it (or on legacy work) shows as unavailable.
+     * destination, the route distance rounded to 100 m and, from the same
+     * provider call, the cycling duration in whole seconds (#306). The
+     * destination coordinates never leave the backend. `trip_measured_at`
+     * marks the one attempt, so a retry never calls the provider again; null
+     * distance after it (or on legacy work) shows as unavailable.
      */
     pickup_latitude: model.float().nullable(),
     pickup_longitude: model.float().nullable(),
     destination_latitude: model.float().nullable(),
     destination_longitude: model.float().nullable(),
     trip_distance_m: model.number().nullable(),
+    trip_duration_s: model.number().nullable(),
     trip_measured_at: model.dateTime().nullable(),
     /**
      * The terminal outcome (#161), recorded once with its server time and

@@ -288,15 +288,19 @@ Acceptance measures the trip once, after the Order's lock is released
 Restaurant's address and the Order's shipping address through the routing
 module and asks for the cycling route between them. `recordTrip` stores
 `pickup_latitude`, `pickup_longitude`, `destination_latitude`,
-`destination_longitude`, `trip_distance_m` (rounded to 100 m) and
-`trip_measured_at` in one update whose selector requires
+`destination_longitude`, `trip_distance_m` (rounded to 100 m),
+`trip_duration_s` (the cycling duration in whole seconds, from the same
+provider call, #306) and `trip_measured_at` in one update whose selector requires
 `trip_measured_at IS NULL`. So a retried acceptance never calls the provider
 again or changes the trip, and a failed attempt stays without a distance.
 Without `ORS_API_KEY` nothing is called or recorded. Legacy work and the
 `db:migrate` backfill are not measured. The step never fails acceptance.
 
 The available list, the detail route and the current delivery add
-`trip_distance_km` (one decimal, or `null`). No projection contains
+`trip_distance_km` (one decimal, or `null`). No read returns
+`trip_duration_s` yet; the Arrival estimate (#307) is its first reader.
+Deliveries measured before #306 keep it `null` and are not backfilled, since
+the trip is measured once. No projection contains
 coordinates; destination coordinates never leave the backend.
 
 `POST /partner/delivery-agent/pickup-distances` takes

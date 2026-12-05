@@ -75,7 +75,9 @@ beforeAll(async () => {
         })
       }
       if (url.pathname === "/openrouteservice/v2/directions/cycling-regular")
-        return reply(200, { routes: [{ summary: { distance: 3249.7 } }] })
+        return reply(200, {
+          routes: [{ summary: { distance: 3249.7, duration: 754.5 } }],
+        })
       if (url.pathname === "/openrouteservice/v2/matrix/cycling-regular")
         return reply(200, {
           distances: [
@@ -206,7 +208,7 @@ medusaIntegrationTestRunner({
       })
 
     describe("trip distance on acceptance", () => {
-      it("stores both points and one rounded trip distance, and shows only the distance before assignment", async () => {
+      it("stores both points and one rounded trip distance and duration from one route call, and shows only the distance before assignment", async () => {
         const order = await acceptedOrder()
         expect(await recordOf(order.id)).toMatchObject({
           pickup_latitude: expect.closeTo(55.6926, 4),
@@ -214,6 +216,7 @@ medusaIntegrationTestRunner({
           destination_latitude: expect.closeTo(55.7012, 4),
           destination_longitude: expect.closeTo(12.5391, 4),
           trip_distance_m: 3200,
+          trip_duration_s: 755,
           trip_measured_at: expect.any(Date),
         })
         // The key goes in a header; no route geometry is ever requested.
@@ -257,6 +260,7 @@ medusaIntegrationTestRunner({
         expect(provider.calls).toEqual([])
         expect(await recordOf(order.id)).toMatchObject({
           trip_distance_m: measured.trip_distance_m,
+          trip_duration_s: measured.trip_duration_s,
           trip_measured_at: measured.trip_measured_at,
         })
       })
@@ -268,6 +272,7 @@ medusaIntegrationTestRunner({
           const order = await acceptedOrder()
           expect(await recordOf(order.id)).toMatchObject({
             trip_distance_m: null,
+            trip_duration_s: null,
             trip_measured_at: expect.any(Date),
           })
           const agent = await agentFor()
