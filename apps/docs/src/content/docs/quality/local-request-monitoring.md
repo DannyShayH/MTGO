@@ -532,9 +532,12 @@ _Unavailable_ meaning no current evidence. The panels sit in rows:
 | Latency by route over time                  | No              | The p95 of every route pattern over the displayed range                                                                   |
 | How to read this dashboard                  | No              | The coverage, interpretation, threshold and process-scope texts                                                           |
 
-The Requirements, Traffic and Latency rows fit on one 1080p screen; for that
-the five charts and bars of Traffic and Latency are four grid rows high instead
-of five (#184). Headline values are coloured by
+The Requirements and Traffic rows fit on one 1080p screen; for that the charts
+of Traffic and Latency are four grid rows high instead of five (#184). Since the
+strip's second line (#318), Latency starts just below that screen. Below it,
+every chart is at least nine grid rows high so its legend shows without
+scrolling, and the Host stats sit on two lines of four so their titles are
+whole. Headline values are coloured by
 the agreed targets; a value with no current evidence reads _Unavailable_ in
 neutral grey, never green:
 

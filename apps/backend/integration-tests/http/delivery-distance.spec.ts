@@ -130,7 +130,11 @@ medusaIntegrationTestRunner({
       jest
         .spyOn(winston.transports.Console.prototype, "log")
         .mockImplementation(function (info: any, callback) {
-          output += `${info[Symbol.for("message")]}\n`
+          // Without the record's own timestamps: a log written at second 55
+          // of a minute ("16:56:55.663Z") would match the coordinate checks.
+          output += `${JSON.stringify(info, (key, value) =>
+            key === "time" || key === "timestamp" ? undefined : value,
+          )}\n`
           write.call(this, info, callback)
         })
     })
@@ -242,7 +246,8 @@ medusaIntegrationTestRunner({
         // No projection before assignment holds the destination's position.
         for (const body of [list, one])
           expect(JSON.stringify(body)).not.toMatch(
-            /55\.70|12\.539|latitude|longitude|Testvej|geometry/,
+            // Not after ":", so a time such as "…T16:12:12.539Z" cannot match.
+            /(?<![\d:])(?:55\.70|12\.539)|latitude|longitude|Testvej|geometry/,
           )
 
         expect((await claim(agent.headers, order.id)).status).toBe(200)

@@ -10,11 +10,16 @@ Which panel shows which non-functional requirement is in
 ## Requirements strip (#184)
 
 The **Requirements** row at the top of the request dashboard has one stat per
-measured requirement. Each reuses the query and colours of an existing panel
-(the events one from `application-events.json`), so it needs no promtool case
-of its own, and links to its row in that table.
-`requirements-strip.unit.spec.ts` in the backend fails when a stat's query is
-not another panel's promtool-tested query, or its link has no table row.
+measured requirement, on two lines. Each reuses the query and colours of an
+existing panel (the events one from `application-events.json`), so it needs no
+promtool case of its own, and links to its row in that table. The exception is
+**Slowest route p95** (#318): its query picks the slowest route pattern without
+streaming routes and Order submission, and marks it as an estimate below an
+applied **Low traffic below**, so `dashboard-queries.test.yaml` holds its own
+cases, one per Viewer setting class as for the traffic indications.
+`requirements-strip.unit.spec.ts` in the backend fails when another stat's query is
+not another panel's promtool-tested query, or a stat's link has no table row;
+`dashboard-queries.unit.spec.ts` fails when the Slowest route p95 cases are missing.
 
 ## Local
 
@@ -107,7 +112,10 @@ scrapes, recovered and absent), and the Host row of #182 (CPU and load, healthy,
 threshold, DOWN, absent, one scrape, no swap, a full disk and an unreadable
 disk), and its two range stats of #183 (a dip inside and a deeper one outside
 the displayed range, DOWN for part of it with an older value still within the
-lookback, DOWN for all of it, and no swap). The backend unit
+lookback, DOWN for all of it, and no swap), and the Slowest route p95 stat
+(#318: a slow, rarely opened route among fast browsing, with slower Order
+submission and stream refusals left out, against each Viewer setting class;
+only left-out routes; DOWN). The backend unit
 tests `dashboard-queries.unit.spec.ts` and `log-pipeline-health.unit.spec.ts` in
 `src/observability/__tests__/` fail when a dashboard query is not in that file. Change both together.
 

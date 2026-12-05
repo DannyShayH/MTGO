@@ -60,14 +60,15 @@ installed by `post-create` and `prep-runner`; in an existing container run
 
 Local checks cover these findings from issue #80:
 
-| Cloud rule                        | Local coverage                                        | Fix                                                             |
-| --------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------- |
-| S2871, missing sort comparator    | `sonarjs/no-alphabetical-sort`, with type information | Postal-code lists use `localeCompare`                           |
-| S9383, unhandled promise          | `@typescript-eslint/no-floating-promises`             | Await navigation and propagate the async saved callback         |
-| S5145, log injection              | No equivalent taint analysis in this ESLint plugin    | Log only the count, without the external source timestamp       |
-| S6505, on-demand npm installation | ShellCheck does not model npm package resolution      | Use `npm exec --no -- medusa ...` to require installed packages |
-| S4036, command found through PATH | `sonarjs/no-os-command-from-path` in `scripts/`       | Start `resolveExecutable(name)`, an absolute path (#321)        |
-| S6959, `reduce()` without initial | `sonarjs/reduce-initial-value` in `scripts/`          | Give every `reduce()` an initial value (#322)                   |
+| Cloud rule                        | Local coverage                                               | Fix                                                                      |
+| --------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| S2871, missing sort comparator    | `sonarjs/no-alphabetical-sort`, with type information        | Postal-code lists use `localeCompare`                                    |
+| S9383, unhandled promise          | `@typescript-eslint/no-floating-promises`                    | Await navigation and propagate the async saved callback                  |
+| S5145, log injection              | No equivalent taint analysis in this ESLint plugin           | Log only the count, without the external source timestamp                |
+| S6505, on-demand npm installation | ShellCheck does not model npm package resolution             | Use `npm exec --no -- medusa ...` to require installed packages          |
+| S4036, command found through PATH | `sonarjs/no-os-command-from-path` in `scripts/`              | Start `resolveExecutable(name)`, an absolute path (#321)                 |
+| S6959, `reduce()` without initial | `sonarjs/reduce-initial-value` in `scripts/`                 | Give every `reduce()` an initial value (#322)                            |
+| S7727, function passed to `map()` | None: `unicorn/no-array-callback-reference` is not installed | Pass the arguments explicitly, `map((id, index) => f(id, index))` (#318) |
 
 ShellCheck catches shell syntax and common shell mistakes, but does not catch
 S6505. Review every `npm exec` change for `--no` before its argument separator.

@@ -5,6 +5,7 @@ import {
   flattenRows,
   pickColor,
   readRequestDashboard,
+  type Panel,
   type ThresholdStep,
 } from "./dashboard"
 
@@ -138,17 +139,42 @@ const sourceOf = (title: string, panels = requestPanels) => {
 }
 
 describe("Requirements strip on the request dashboard (#184)", () => {
-  it("opens the dashboard, above Traffic and Latency, one row of stats", () => {
+  // Two full-width lines (#318): response time and failures first, then
+  // capacity, so no stat is narrower than four columns and titles fit.
+  const STRIP_LINES = [
+    [
+      "Browsing p95 within 2 s",
+      "Slowest route p95",
+      "Order submission p95 within 5 s",
+      "Server failures (5xx)",
+    ],
+    [
+      "Event-loop delay p99",
+      "Backend memory, 768 MiB cap",
+      "Host memory headroom",
+      "Host disk headroom",
+      "Event collection",
+    ],
+  ]
+
+  it("opens the dashboard, above Traffic and Latency, two lines of stats", () => {
     expect(stripRow).toBe(1)
     expect(topLevel[stripRow]).toMatchObject({ type: "row", collapsed: false })
     expect(topLevel[nextRow].title).toBe("Traffic and thresholds")
-    expect(strip.length).toBe(requirements.length + 1)
+    expect(strip.length).toBe(requirements.length + 2)
+    expect(strip.map(({ title }) => title)).toEqual(STRIP_LINES.flat())
     const { y } = topLevel[stripRow].gridPos
-    for (const panel of strip) {
-      expect(panel.type).toBe("stat")
-      expect(panel.gridPos).toMatchObject({ y: y + 1, h: 3 })
-    }
-    expect(strip.reduce((width, { gridPos }) => width + gridPos.w, 0)).toBe(24)
+    STRIP_LINES.forEach((titles, line) => {
+      const stats = titles.map(findStat)
+      let x = 0
+      for (const panel of stats) {
+        expect(panel.type).toBe("stat")
+        expect(panel.gridPos).toMatchObject({ x, y: y + 1 + line * 3, h: 3 })
+        expect(panel.gridPos.w).toBeGreaterThanOrEqual(4)
+        x += panel.gridPos.w
+      }
+      expect(x).toBe(24)
+    })
   })
 
   describe.each(requirements)(
@@ -206,6 +232,30 @@ describe("Requirements strip on the request dashboard (#184)", () => {
       value: 5,
       color: "red",
       reason: "BVA: at 5 s, beyond the submission target",
+    },
+    {
+      title: "Slowest route p95",
+      value: 1.999,
+      color: "green",
+      reason: "BVA: just below 2 s",
+    },
+    {
+      title: "Slowest route p95",
+      value: 2,
+      color: "orange",
+      reason: "BVA: at 2 s, one route misses the browsing target",
+    },
+    {
+      title: "Slowest route p95",
+      value: 4.999,
+      color: "orange",
+      reason: "BVA: just below 5 s",
+    },
+    {
+      title: "Slowest route p95",
+      value: 5,
+      color: "red",
+      reason: "BVA: at 5 s",
     },
     {
       title: "Order submission p95 within 5 s",
@@ -336,6 +386,87 @@ describe("Requirements strip on the request dashboard (#184)", () => {
     expect(route).toMatch(/export (const|async function) POST\b/)
   })
 
+  describe("Slowest route p95 (#318)", () => {
+    const title = "Slowest route p95"
+    const stat = () => findStat(title)
+    const expr = () => stat().targets![0].expr
+    const byRoute = sourceOf(
+      "Ordinary API p95 by route pattern — rolling 5 minutes",
+    )
+
+    it("names the one slowest route pattern, now", () => {
+      const { targets, options } = stat() as Panel & {
+        options: { textMode: string }
+      }
+      expect(targets).toHaveLength(1)
+      expect(targets![0]).toMatchObject({
+        instant: true,
+        legendFormat: "{{method}} {{route}}{{traffic}}",
+      })
+      expect(expr()).toMatch(/^label_replace\(\(topk\(1, /)
+      expect(options.textMode).toBe("value_and_name")
+    })
+
+    it("uses the per-route p95 of Latency by route over time, five-minute window", () => {
+      expect(expr()).toContain(
+        "histogram_quantile(0.95, sum by (le, method, route) (rate(mtogo_http_request_duration_seconds_bucket{",
+      )
+      expect(
+        expr()
+          .match(/\[[0-9a-z]+\]/g)!
+          .every((r) => r === "[5m]"),
+      ).toBe(true)
+      expect(stat().fieldConfig!.defaults.unit).toBe(
+        byRoute.fieldConfig!.defaults.unit,
+      )
+    })
+
+    it("leaves out streaming routes and Order submission, which have their own treatment", () => {
+      const selectors = expr().match(
+        /mtogo_http_request_duration_seconds_(bucket|count)\{[^}]*\}/g,
+      )!
+      expect(selectors.length).toBeGreaterThan(0)
+      for (const selector of selectors)
+        expect(selector).toContain(
+          'route!~"/store/carts/:id/complete|.+/stream"',
+        )
+    })
+
+    it("is coloured like Browsing p95 and reads Unavailable in grey", () => {
+      const { color, thresholds, noValue } = stat().fieldConfig!.defaults
+      expect(color).toEqual({ mode: "thresholds" })
+      expect(thresholds!.steps).toEqual(
+        findStat("Browsing p95 within 2 s").fieldConfig!.defaults.thresholds!
+          .steps,
+      )
+      expect(noValue).toMatch(/^Unavailable/)
+    })
+
+    it("marks a route below Low traffic below as an estimate, in grey instead of red", () => {
+      expect(expr()).toContain("${low_traffic_threshold:percentencode}")
+      expect(expr()).toContain('"traffic", " — low traffic, estimate"')
+      const { overrides } = stat().fieldConfig as unknown as {
+        overrides: { matcher: unknown; properties: unknown[] }[]
+      }
+      expect(overrides).toEqual([
+        {
+          matcher: { id: "byRegexp", options: ".* — low traffic, estimate$" },
+          properties: [
+            { id: "color", value: { mode: "fixed", fixedColor: NEUTRAL } },
+          ],
+        },
+      ])
+    })
+
+    it("links to its history on Latency by route over time", () => {
+      const panelId = (byRoute as Panel & { id: number }).id
+      expect(stat().links![1]).toEqual({
+        title: "Latency by route over time",
+        url: `/d/mtogo-backend-requests/?\${__url_time_range}&\${__all_variables}&viewPanel=panel-${panelId}`,
+      })
+    })
+  })
+
   describe("the docs table it links to", () => {
     const PAGE =
       "https://dannyshayh.github.io/MTGO/quality/monitoring-requirements/"
@@ -359,7 +490,8 @@ describe("Requirements strip on the request dashboard (#184)", () => {
       "%s links to its own row in the table",
       (title) => {
         const { links } = findStat(title)
-        expect(links).toHaveLength(1)
+        // Only Slowest route p95 adds a second link, to its history (#318).
+        expect(links).toHaveLength(title === "Slowest route p95" ? 2 : 1)
         const [page, anchor] = links![0].url.split("#")
         expect(page).toBe(PAGE)
         expect(tableRows.map(anchorOf)).toContain(anchor)
@@ -369,6 +501,7 @@ describe("Requirements strip on the request dashboard (#184)", () => {
     it.each([
       ...requirements.map(({ title, anchor }) => ({ title, anchor })),
       { title: "Event collection", anchor: "event-collection" },
+      { title: "Slowest route p95", anchor: "slowest-route-p95" },
     ])("$title links to the $anchor row", ({ title, anchor }) => {
       expect(findStat(title).links![0].url).toBe(`${PAGE}#${anchor}`)
     })

@@ -785,16 +785,50 @@ describe("provisioned backend dashboard queries", () => {
     })
 
     // About 22 grid rows fit under Grafana's header and controls at 1080p.
-    it("fits Traffic and Latency on one 1080p screen", () => {
-      const process = rows.find(
-        ({ title }) => title === "HTTP-serving process",
-      )!
+    // Since the strip's second line (#318), Latency and errors starts below.
+    it("fits the Requirements strip and Traffic on one 1080p screen", () => {
+      const latency = rows.find(({ title }) => title === "Latency and errors")!
       const above = topLevel.filter(
-        ({ gridPos }) => gridPos.y < process.gridPos.y,
+        ({ gridPos }) => gridPos.y < latency.gridPos.y,
       )
       expect(
         Math.max(...above.map(({ gridPos }) => gridPos.y + gridPos.h)),
       ).toBeLessThanOrEqual(22)
+    })
+
+    // Below the 1080p screen nothing competes for height (#318): a chart's
+    // legend fits without scrolling and a stat's title is not cut off.
+    const belowTheFold = (() => {
+      const first = topLevel.findIndex(
+        ({ title }) => title === "HTTP-serving process",
+      )
+      return flattenRows(topLevel.slice(first)).filter(
+        ({ type }) => type !== "row" && type !== "text",
+      )
+    })()
+
+    it.each(
+      belowTheFold
+        .filter(({ type }) => type === "timeseries")
+        .map(({ title, gridPos }) => ({ title, h: gridPos.h })),
+    )("$title is at least 9 grid rows high, its legend unscrolled", ({ h }) => {
+      expect(h).toBeGreaterThanOrEqual(9)
+    })
+
+    it("gives the per-route chart room for a legend row per route pattern", () => {
+      const byRoute = panelOf(
+        "Ordinary API p95 by route pattern — rolling 5 minutes",
+        "timeseries",
+      )
+      expect(byRoute.gridPos.h).toBeGreaterThanOrEqual(14)
+    })
+
+    it.each(
+      belowTheFold
+        .filter(({ type }) => type !== "timeseries")
+        .map(({ title, gridPos }) => ({ title, w: gridPos.w })),
+    )("$title is at least 6 columns wide, its title whole", ({ w }) => {
+      expect(w).toBeGreaterThanOrEqual(6)
     })
 
     it("keeps the scope and limits visible above the rows", () => {

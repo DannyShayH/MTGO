@@ -326,7 +326,9 @@ export default async function checkOrderSubmissionPerformance({
       }
     }
   }
-  const submissions = await Promise.all(carts.map(submit))
+  const submissions = await Promise.all(
+    carts.map((cartId, index) => submit(cartId, index)),
+  )
 
   const placed = (await ordersOf(container, customerIds)).filter(
     ({ id }) => !before.has(id),

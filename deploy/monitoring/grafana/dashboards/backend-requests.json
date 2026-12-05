@@ -147,7 +147,7 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
+        "w": 6,
         "x": 0,
         "y": 3
       },
@@ -216,13 +216,109 @@
       }
     },
     {
+      "id": 72,
+      "title": "Slowest route p95",
+      "type": "stat",
+      "gridPos": {
+        "h": 3,
+        "w": 6,
+        "x": 6,
+        "y": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mtogo-prometheus"
+      },
+      "description": "The one ordinary API route pattern with the highest p95 in the last five minutes, and its name, from the per-route p95 of Latency by route over time. A slow page that is opened rarely hardly moves Browsing p95; here it shows. Streaming routes and Order submission are left out: they have their own panels and target. Green below 2 s, amber from 2 s, red from 5 s. With Low traffic below set, a route with fewer duration observations than that is named \"low traffic, estimate\" and shown in grey, never red: a p95 of a few requests is weak evidence. Unavailable without duration observations.",
+      "links": [
+        {
+          "title": "This requirement in the docs table",
+          "url": "https://dannyshayh.github.io/MTGO/quality/monitoring-requirements/#slowest-route-p95",
+          "targetBlank": true
+        },
+        {
+          "title": "Latency by route over time",
+          "url": "/d/mtogo-backend-requests/?${__url_time_range}&${__all_variables}&viewPanel=panel-15"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Unavailable",
+          "unit": "s",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#B8BEC9",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "orange",
+                "value": 2
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* — low traffic, estimate$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B8BEC9"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace((topk(1, histogram_quantile(0.95, sum by (le, method, route) (rate(mtogo_http_request_duration_seconds_bucket{job=\"mtogo-backend\",route!~\"/store/carts/:id/complete|.+/stream\"}[5m]) and on(job, instance) (up{job=\"mtogo-backend\"} == 1))) and on(method, route) (sum by (method, route) (increase(mtogo_http_request_duration_seconds_count{job=\"mtogo-backend\",route!~\"/store/carts/:id/complete|.+/stream\"}[5m]) and on(job, instance) (up{job=\"mtogo-backend\"} == 1)) > 0))) and on(method, route) (sum by (method, route) (increase(mtogo_http_request_duration_seconds_count{job=\"mtogo-backend\",route!~\"/store/carts/:id/complete|.+/stream\"}[5m]) and on(job, instance) (up{job=\"mtogo-backend\"} == 1)) < on() group_left() ((histogram_quantile(1, sum by (le) ((label_replace(label_replace(vector(1), \"threshold_text\", \"${low_traffic_threshold:percentencode}\", \"\", \"\"), \"le\", \"$1\", \"threshold_text\", \"(0|[1-9][0-9]{0,14})\") unless on(le) vector(1)) or label_replace(vector(1), \"le\", \"+Inf\", \"\", \"\"))) >= 0) and on() (histogram_quantile(1, sum by (le) ((label_replace(label_replace(vector(1), \"threshold_text\", \"${high_traffic_threshold:percentencode}\", \"\", \"\"), \"le\", \"$1\", \"threshold_text\", \"(0|[1-9][0-9]{0,14})\") unless on(le) vector(1)) or label_replace(vector(1), \"le\", \"+Inf\", \"\", \"\"))) >= 0) and on() ((label_replace(label_replace(vector(1), \"warning_text\", \"${high_traffic_warning:percentencode}\", \"\", \"\"), \"warning\", \"$1\", \"warning_text\", \"(off)\") unless on(warning) vector(1)) or on() (label_replace(label_replace(vector(1), \"warning_text\", \"${high_traffic_warning:percentencode}\", \"\", \"\"), \"warning\", \"$1\", \"warning_text\", \"(on)\") unless on(warning) vector(1))) unless on() (((histogram_quantile(1, sum by (le) ((label_replace(label_replace(vector(1), \"threshold_text\", \"${low_traffic_threshold:percentencode}\", \"\", \"\"), \"le\", \"$1\", \"threshold_text\", \"(0|[1-9][0-9]{0,14})\") unless on(le) vector(1)) or label_replace(vector(1), \"le\", \"+Inf\", \"\", \"\"))) >= 0) > on() (histogram_quantile(1, sum by (le) ((label_replace(label_replace(vector(1), \"threshold_text\", \"${high_traffic_threshold:percentencode}\", \"\", \"\"), \"le\", \"$1\", \"threshold_text\", \"(0|[1-9][0-9]{0,14})\") unless on(le) vector(1)) or label_replace(vector(1), \"le\", \"+Inf\", \"\", \"\"))) >= 0)) and on() (label_replace(label_replace(vector(1), \"warning_text\", \"${high_traffic_warning:percentencode}\", \"\", \"\"), \"warning\", \"$1\", \"warning_text\", \"(on)\") unless on(warning) vector(1))))), \"traffic\", \" — low traffic, estimate\", \"\", \"\") or on(method, route) (topk(1, histogram_quantile(0.95, sum by (le, method, route) (rate(mtogo_http_request_duration_seconds_bucket{job=\"mtogo-backend\",route!~\"/store/carts/:id/complete|.+/stream\"}[5m]) and on(job, instance) (up{job=\"mtogo-backend\"} == 1))) and on(method, route) (sum by (method, route) (increase(mtogo_http_request_duration_seconds_count{job=\"mtogo-backend\",route!~\"/store/carts/:id/complete|.+/stream\"}[5m]) and on(job, instance) (up{job=\"mtogo-backend\"} == 1)) > 0)))",
+          "legendFormat": "{{method}} {{route}}{{traffic}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "wideLayout": true,
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
       "id": 64,
       "title": "Order submission p95 within 5 s",
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 3,
+        "w": 6,
+        "x": 12,
         "y": 3
       },
       "datasource": {
@@ -301,8 +397,8 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 6,
+        "w": 6,
+        "x": 18,
         "y": 3
       },
       "datasource": {
@@ -371,9 +467,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 9,
-        "y": 3
+        "w": 5,
+        "x": 0,
+        "y": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -445,9 +541,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 12,
-        "y": 3
+        "w": 5,
+        "x": 5,
+        "y": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -519,9 +615,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 15,
-        "y": 3
+        "w": 5,
+        "x": 10,
+        "y": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -589,9 +685,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 18,
-        "y": 3
+        "w": 5,
+        "x": 15,
+        "y": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -663,9 +759,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 21,
-        "y": 3
+        "w": 4,
+        "x": 20,
+        "y": 6
       },
       "datasource": {
         "type": "prometheus",
@@ -757,7 +853,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 6
+        "y": 9
       },
       "panels": []
     },
@@ -769,7 +865,7 @@
         "h": 3,
         "w": 3,
         "x": 0,
-        "y": 7
+        "y": 10
       },
       "datasource": {
         "type": "prometheus",
@@ -829,7 +925,7 @@
         "h": 3,
         "w": 4,
         "x": 3,
-        "y": 7
+        "y": 10
       },
       "datasource": {
         "type": "prometheus",
@@ -897,7 +993,7 @@
         "h": 3,
         "w": 3,
         "x": 7,
-        "y": 7
+        "y": 10
       },
       "datasource": {
         "type": "prometheus",
@@ -943,7 +1039,7 @@
         "h": 3,
         "w": 3,
         "x": 10,
-        "y": 7
+        "y": 10
       },
       "datasource": {
         "type": "prometheus",
@@ -988,7 +1084,7 @@
         "h": 3,
         "w": 3,
         "x": 13,
-        "y": 7
+        "y": 10
       },
       "datasource": {
         "type": "prometheus",
@@ -1035,7 +1131,7 @@
         "h": 3,
         "w": 4,
         "x": 16,
-        "y": 7
+        "y": 10
       },
       "datasource": {
         "type": "prometheus",
@@ -1117,7 +1213,7 @@
         "h": 3,
         "w": 4,
         "x": 20,
-        "y": 7
+        "y": 10
       },
       "datasource": {
         "type": "prometheus",
@@ -1199,7 +1295,7 @@
         "h": 4,
         "w": 12,
         "x": 0,
-        "y": 10
+        "y": 13
       },
       "datasource": {
         "type": "prometheus",
@@ -1318,7 +1414,7 @@
         "h": 4,
         "w": 12,
         "x": 12,
-        "y": 10
+        "y": 13
       },
       "datasource": {
         "type": "prometheus",
@@ -1365,7 +1461,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 17
       },
       "panels": []
     },
@@ -1377,7 +1473,7 @@
         "h": 3,
         "w": 8,
         "x": 0,
-        "y": 15
+        "y": 18
       },
       "datasource": {
         "type": "prometheus",
@@ -1440,7 +1536,7 @@
         "h": 3,
         "w": 8,
         "x": 8,
-        "y": 15
+        "y": 18
       },
       "datasource": {
         "type": "prometheus",
@@ -1507,7 +1603,7 @@
         "h": 3,
         "w": 8,
         "x": 16,
-        "y": 15
+        "y": 18
       },
       "datasource": {
         "type": "prometheus",
@@ -1553,7 +1649,7 @@
         "h": 4,
         "w": 8,
         "x": 0,
-        "y": 18
+        "y": 21
       },
       "datasource": {
         "type": "prometheus",
@@ -1602,7 +1698,7 @@
         "h": 4,
         "w": 8,
         "x": 8,
-        "y": 18
+        "y": 21
       },
       "datasource": {
         "type": "prometheus",
@@ -1674,7 +1770,7 @@
         "h": 4,
         "w": 8,
         "x": 16,
-        "y": 18
+        "y": 21
       },
       "targets": [
         {
@@ -1760,7 +1856,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 22
+        "y": 25
       },
       "panels": []
     },
@@ -1772,7 +1868,7 @@
         "h": 3,
         "w": 8,
         "x": 0,
-        "y": 23
+        "y": 26
       },
       "datasource": {
         "type": "prometheus",
@@ -1819,7 +1915,7 @@
         "h": 3,
         "w": 8,
         "x": 8,
-        "y": 23
+        "y": 26
       },
       "datasource": {
         "type": "prometheus",
@@ -1890,7 +1986,7 @@
         "h": 3,
         "w": 8,
         "x": 16,
-        "y": 23
+        "y": 26
       },
       "datasource": {
         "type": "prometheus",
@@ -1954,10 +2050,10 @@
       "title": "HTTP-serving process CPU — cores used, rolling 5 minutes",
       "type": "timeseries",
       "gridPos": {
-        "h": 6,
+        "h": 9,
         "w": 8,
         "x": 0,
-        "y": 26
+        "y": 29
       },
       "datasource": {
         "type": "prometheus",
@@ -2002,10 +2098,10 @@
       "title": "HTTP-serving process memory — bytes",
       "type": "timeseries",
       "gridPos": {
-        "h": 6,
+        "h": 9,
         "w": 8,
         "x": 8,
-        "y": 26
+        "y": 29
       },
       "datasource": {
         "type": "prometheus",
@@ -2064,10 +2160,10 @@
       "title": "HTTP-serving process event-loop delay — seconds, per scrape window",
       "type": "timeseries",
       "gridPos": {
-        "h": 6,
+        "h": 9,
         "w": 8,
         "x": 16,
-        "y": 26
+        "y": 29
       },
       "datasource": {
         "type": "prometheus",
@@ -2150,7 +2246,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 32
+        "y": 38
       },
       "panels": []
     },
@@ -2160,9 +2256,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
+        "w": 6,
         "x": 0,
-        "y": 33
+        "y": 39
       },
       "datasource": {
         "type": "prometheus",
@@ -2207,9 +2303,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 3,
-        "y": 33
+        "w": 6,
+        "x": 6,
+        "y": 39
       },
       "datasource": {
         "type": "prometheus",
@@ -2254,9 +2350,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 6,
-        "y": 33
+        "w": 6,
+        "x": 12,
+        "y": 39
       },
       "datasource": {
         "type": "prometheus",
@@ -2317,9 +2413,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 9,
-        "y": 33
+        "w": 6,
+        "x": 18,
+        "y": 39
       },
       "datasource": {
         "type": "prometheus",
@@ -2380,9 +2476,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 12,
-        "y": 33
+        "w": 6,
+        "x": 0,
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -2427,9 +2523,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 15,
-        "y": 33
+        "w": 6,
+        "x": 6,
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -2474,9 +2570,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 18,
-        "y": 33
+        "w": 6,
+        "x": 12,
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -2541,9 +2637,9 @@
       "type": "stat",
       "gridPos": {
         "h": 3,
-        "w": 3,
-        "x": 21,
-        "y": 33
+        "w": 6,
+        "x": 18,
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -2607,10 +2703,10 @@
       "title": "Host memory available",
       "type": "timeseries",
       "gridPos": {
-        "h": 6,
+        "h": 9,
         "w": 8,
         "x": 0,
-        "y": 36
+        "y": 45
       },
       "datasource": {
         "type": "prometheus",
@@ -2671,10 +2767,10 @@
       "title": "Host swap used",
       "type": "timeseries",
       "gridPos": {
-        "h": 6,
+        "h": 9,
         "w": 8,
         "x": 8,
-        "y": 36
+        "y": 45
       },
       "datasource": {
         "type": "prometheus",
@@ -2726,10 +2822,10 @@
       "title": "Host disk free",
       "type": "timeseries",
       "gridPos": {
-        "h": 6,
+        "h": 9,
         "w": 8,
         "x": 16,
-        "y": 36
+        "y": 45
       },
       "datasource": {
         "type": "prometheus",
@@ -2802,10 +2898,10 @@
       "title": "Host CPU used — rolling 5 minutes",
       "type": "timeseries",
       "gridPos": {
-        "h": 6,
+        "h": 9,
         "w": 12,
         "x": 0,
-        "y": 42
+        "y": 54
       },
       "datasource": {
         "type": "prometheus",
@@ -2851,10 +2947,10 @@
       "title": "Host load average and cores",
       "type": "timeseries",
       "gridPos": {
-        "h": 6,
+        "h": 9,
         "w": 12,
         "x": 12,
-        "y": 42
+        "y": 54
       },
       "datasource": {
         "type": "prometheus",
@@ -2924,7 +3020,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 48
+        "y": 63
       },
       "panels": [
         {
@@ -2935,7 +3031,7 @@
             "h": 4,
             "w": 24,
             "x": 0,
-            "y": 49
+            "y": 64
           },
           "options": {
             "mode": "markdown",
@@ -2950,7 +3046,7 @@
             "h": 3,
             "w": 8,
             "x": 0,
-            "y": 53
+            "y": 68
           },
           "datasource": {
             "type": "prometheus",
@@ -2996,7 +3092,7 @@
             "h": 3,
             "w": 8,
             "x": 8,
-            "y": 53
+            "y": 68
           },
           "datasource": {
             "type": "prometheus",
@@ -3042,7 +3138,7 @@
             "h": 3,
             "w": 8,
             "x": 16,
-            "y": 53
+            "y": 68
           },
           "datasource": {
             "type": "prometheus",
@@ -3085,10 +3181,10 @@
           "title": "Server-sent event connections — active now",
           "type": "timeseries",
           "gridPos": {
-            "h": 6,
+            "h": 9,
             "w": 8,
             "x": 0,
-            "y": 56
+            "y": 71
           },
           "datasource": {
             "type": "prometheus",
@@ -3133,10 +3229,10 @@
           "title": "Server-sent event terminations — rolling 5 minutes",
           "type": "timeseries",
           "gridPos": {
-            "h": 6,
+            "h": 9,
             "w": 8,
             "x": 8,
-            "y": 56
+            "y": 71
           },
           "datasource": {
             "type": "prometheus",
@@ -3181,10 +3277,10 @@
           "title": "Interrupted requests — rolling 5 minutes",
           "type": "timeseries",
           "gridPos": {
-            "h": 6,
+            "h": 9,
             "w": 8,
             "x": 16,
-            "y": 56
+            "y": 71
           },
           "datasource": {
             "type": "prometheus",
@@ -3235,7 +3331,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 49
+        "y": 64
       },
       "panels": [
         {
@@ -3246,7 +3342,7 @@
             "h": 5,
             "w": 24,
             "x": 0,
-            "y": 50
+            "y": 65
           },
           "options": {
             "mode": "markdown",
@@ -3261,7 +3357,7 @@
             "h": 3,
             "w": 12,
             "x": 0,
-            "y": 55
+            "y": 70
           },
           "datasource": {
             "type": "prometheus",
@@ -3310,7 +3406,7 @@
             "h": 3,
             "w": 12,
             "x": 12,
-            "y": 55
+            "y": 70
           },
           "datasource": {
             "type": "prometheus",
@@ -3367,10 +3463,10 @@
           "title": "Customer menu read p95 — route and each part, rolling 5 minutes",
           "type": "timeseries",
           "gridPos": {
-            "h": 7,
+            "h": 9,
             "w": 12,
             "x": 0,
-            "y": 58
+            "y": 73
           },
           "datasource": {
             "type": "prometheus",
@@ -3421,10 +3517,10 @@
           "title": "Restaurant menu page p95 server-side render — rolling 5 minutes",
           "type": "timeseries",
           "gridPos": {
-            "h": 7,
+            "h": 9,
             "w": 12,
             "x": 12,
-            "y": 58
+            "y": 73
           },
           "datasource": {
             "type": "prometheus",
@@ -3468,10 +3564,10 @@
           "title": "Restaurant menu page renders by kind — rolling 5 minutes",
           "type": "timeseries",
           "gridPos": {
-            "h": 6,
+            "h": 9,
             "w": 24,
             "x": 0,
-            "y": 65
+            "y": 82
           },
           "datasource": {
             "type": "prometheus",
@@ -3522,7 +3618,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 50
+        "y": 65
       },
       "panels": [
         {
@@ -3530,10 +3626,10 @@
           "title": "Ordinary API p95 by route pattern — rolling 5 minutes",
           "type": "timeseries",
           "gridPos": {
-            "h": 8,
+            "h": 14,
             "w": 24,
             "x": 0,
-            "y": 51
+            "y": 66
           },
           "datasource": {
             "type": "prometheus",
@@ -3603,7 +3699,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 51
+        "y": 66
       },
       "panels": [
         {
@@ -3614,7 +3710,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 52
+            "y": 67
           },
           "options": {
             "mode": "markdown",
@@ -3629,7 +3725,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 52
+            "y": 67
           },
           "options": {
             "mode": "markdown",
@@ -3644,7 +3740,7 @@
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 60
+            "y": 75
           },
           "options": {
             "mode": "markdown",
@@ -3659,7 +3755,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 60
+            "y": 75
           },
           "options": {
             "mode": "markdown",
@@ -3674,7 +3770,7 @@
             "h": 6,
             "w": 24,
             "x": 0,
-            "y": 68
+            "y": 83
           },
           "options": {
             "mode": "markdown",
