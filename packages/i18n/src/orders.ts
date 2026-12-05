@@ -567,9 +567,26 @@ const TIME_FORMATS: Record<Locale, Intl.DateTimeFormat> = {
   }),
 }
 
+/**
+ * An Order's times are written hours:minutes in both languages ("18:35"), as
+ * the agreed Arrival estimate copy has them (#307), so every time on a page
+ * looks the same. Danish Intl formatting alone would give "18.35".
+ */
+const withClockColon = (format: Intl.DateTimeFormat, iso: string) =>
+  format
+    .formatToParts(new Date(iso))
+    .map((part, index, parts) =>
+      part.type === "literal" &&
+      parts[index - 1]?.type === "hour" &&
+      parts[index + 1]?.type === "minute"
+        ? ":"
+        : part.value,
+    )
+    .join("")
+
 /** A backend timestamp on the Restaurant's clock, whatever the server's time zone. */
 export const formatOrderTime = (iso: string, locale: Locale) =>
-  TIME_FORMATS[locale].format(new Date(iso))
+  withClockColon(TIME_FORMATS[locale], iso)
 
 const DATE_TIME_FORMATS: Record<Locale, Intl.DateTimeFormat> = {
   da: new Intl.DateTimeFormat("da-DK", {
@@ -592,7 +609,28 @@ const DATE_TIME_FORMATS: Record<Locale, Intl.DateTimeFormat> = {
 
 /** Date and time on the Restaurant's clock, for Orders that may be days old. */
 export const formatOrderDateTime = (iso: string, locale: Locale) =>
-  DATE_TIME_FORMATS[locale].format(new Date(iso))
+  withClockColon(DATE_TIME_FORMATS[locale], iso)
+
+const DAY_TIME_FORMATS: Record<Locale, Intl.DateTimeFormat> = {
+  da: new Intl.DateTimeFormat("da-DK", {
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Copenhagen",
+  }),
+  en: new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Copenhagen",
+  }),
+}
+
+/** Day, month and time on the Copenhagen clock, for when a cancellation took effect. */
+export const formatOrderDayTime = (iso: string, locale: Locale) =>
+  withClockColon(DAY_TIME_FORMATS[locale], iso)
 
 const DAY_FORMAT = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",

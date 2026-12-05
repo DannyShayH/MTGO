@@ -1,24 +1,12 @@
-import { CUSTOMER_ORDER_DETAIL_TEXT, formatText, type Locale } from "@dtc/i18n"
+import {
+  CUSTOMER_ORDER_DETAIL_TEXT,
+  formatOrderDayTime,
+  formatText,
+  type Locale,
+} from "@dtc/i18n"
 import { XCircle } from "@medusajs/icons"
 import type { OrderProgress } from "@lib/data/orders"
 import { convertToLocale } from "@lib/util/money"
-
-const TIME_FORMAT: Record<Locale, Intl.DateTimeFormat> = {
-  da: new Intl.DateTimeFormat("da-DK", {
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/Copenhagen",
-  }),
-  en: new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/Copenhagen",
-  }),
-}
 
 const REFUND_TONE = {
   pending: "border-mtogo-border-subtle bg-mtogo-surface-page",
@@ -50,7 +38,7 @@ export default function OrderCancellation({
   // When it took effect: a timeout at its deadline, however much later
   // recovery processed it (#144).
   const time = cancellation
-    ? TIME_FORMAT[locale].format(new Date(cancellation.effective_at))
+    ? formatOrderDayTime(cancellation.effective_at, locale)
     : null
   // A Partial refund (#293) names what was refunded of what was paid, and
   // never promises the full amount back.

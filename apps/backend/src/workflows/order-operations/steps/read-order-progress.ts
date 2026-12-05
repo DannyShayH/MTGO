@@ -1,5 +1,7 @@
+import type { IFlagRouter } from "@medusajs/framework/feature-flags"
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import ArrivalEstimateFeatureFlag from "../../../feature-flags/arrival-estimate"
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk"
 import { DELIVERY_MODULE } from "../../../modules/delivery"
 import type DeliveryModuleService from "../../../modules/delivery/service"
@@ -26,6 +28,7 @@ import {
 import { orderOperationLock } from "../locks"
 import { readFeedbackEligibility } from "../../feedback/eligibility"
 import { fingerprintOf } from "../../delivery/delivery-feed"
+import { arrivalEstimate, PLATFORM_DEFAULTS } from "../arrival-estimate"
 
 /**
  * A deterministic digest of what the Customer's tracking read shows (#215),
@@ -203,7 +206,14 @@ export const readOrderTrackingStep = createStep(
           container.resolve<DeliveryModuleService>(DELIVERY_MODULE)
         const [record] = await deliveryService.listIntendedDeliveries(
           { order_id: input.order_id },
-          { select: DELIVERY_PROGRESS_FIELDS, take: 1 },
+          {
+            select: [
+              ...DELIVERY_PROGRESS_FIELDS,
+              "arrived_at",
+              "trip_duration_s",
+            ],
+            take: 1,
+          },
         )
         const sample = record
           ? await customerLocationSample(deliveryService, input.order_id)
@@ -238,6 +248,29 @@ export const readOrderTrackingStep = createStep(
           followUpStatus = "settled"
         if (refund && refund.status !== "succeeded") followUpStatus = "pending"
         const follow_up = { status: followUpStatus }
+        // Behind its flag (ADR-0022): with it off the read, and so its
+        // change token, is exactly as before. With it on, the estimate is
+        // part of what the token covers, so a milestone that moves the
+        // window reaches an open page through the tracking feed.
+        const estimate = container
+          .resolve<IFlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
+          .isFeatureEnabled(ArrivalEstimateFeatureFlag.key)
+          ? {
+              arrival_estimate: arrivalEstimate(
+                {
+                  ...progress.progress,
+                  requested_delivery_at:
+                    progress.progress.requested_delivery_at ?? null,
+                  picked_up_at: record?.picked_up_at ?? null,
+                  arrived_at: record?.arrived_at ?? null,
+                  delivery_outcome: record?.terminal_outcome ?? null,
+                  trip_duration_s: record?.trip_duration_s ?? null,
+                },
+                now,
+                PLATFORM_DEFAULTS,
+              ),
+            }
+          : {}
         const tracking = {
           order: { id: order.id, language },
           progress: {
@@ -246,6 +279,7 @@ export const readOrderTrackingStep = createStep(
             refund: customerRefund,
             follow_up,
             feedback_eligibility,
+            ...estimate,
           },
         }
         return {

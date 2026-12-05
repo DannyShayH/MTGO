@@ -22,7 +22,9 @@ states, deadline lines, empty, failure and not-found text, and the Accept
 milestone lines. `ORDER_ACTION_ERRORS[locale]` has a text for each code in
 `ORDER_ACTION_ERROR_CODES` that an Order action can be refused with.
 `formatOrderTime(iso, locale)` shows a backend timestamp on the Copenhagen
-clock (`13.05`, `13:05`), whatever the server's time zone.
+clock, whatever the server's time zone. `formatOrderDateTime` adds the date and
+`formatOrderDayTime` the day and month. All three write the time with a colon
+in both languages (`13:05`), so every time on a page reads the same (#307).
 
 `CUSTOMER_ORDER_DETAIL_TEXT[locale]` supplies the Customer's Order page: the
 cancellation and refund outcome (#143) and the Cancel action before
@@ -44,6 +46,12 @@ timeline's steps: the reached stage is `current`, earlier ones `completed` with
 their recorded times and later ones `upcoming` without a time. A cancelled
 Order keeps only the stages it really reached and ends in a `cancelled` step at
 its `effective_at`.
+`arrivalEstimateText(estimate, locale)` gives the Arrival estimate line shown
+beside that timeline, never as a step of it (#307): "Forventet ankomst
+18:35–18:50" / "Estimated arrival 18:35–18:50", written by `formatOrderTime`
+like the timeline's times, or "Intet ankomstestimat lige nu" / "No arrival
+estimate available right now". It returns `null`, so no line, when the read
+has no estimate or none applies.
 
 `DELIVERY_AGENT_TEXT[locale]` supplies the Delivery agent's phone screens:
 available and current work, the pickup (#160) and handover (#161) confirmation

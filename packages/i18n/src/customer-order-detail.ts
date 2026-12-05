@@ -1,3 +1,7 @@
+import type { Locale } from "./locale.ts"
+import { formatText } from "./format.ts"
+import { formatOrderTime } from "./orders.ts"
+
 export const CUSTOMER_ORDER_DETAIL_TEXT = {
   da: {
     title: "Ordredetaljer",
@@ -102,6 +106,8 @@ export const CUSTOMER_ORDER_DETAIL_TEXT = {
     state_delivered: "Leveret",
     state_failed: "Levering afsluttet",
     state_picked_up: "Afhentet",
+    arrival_estimate: "Forventet ankomst {earliest}–{latest}",
+    arrival_estimate_unavailable: "Intet ankomstestimat lige nu",
     progress_updated: "Opdateret {time}",
     progress_updating: "Opdaterer …",
     progress_refresh: "Opdater",
@@ -221,6 +227,8 @@ export const CUSTOMER_ORDER_DETAIL_TEXT = {
     state_delivered: "Delivered",
     state_failed: "Delivery ended",
     state_picked_up: "Picked up",
+    arrival_estimate: "Estimated arrival {earliest}–{latest}",
+    arrival_estimate_unavailable: "No arrival estimate available right now",
     progress_updated: "Updated {time}",
     progress_updating: "Updating …",
     progress_refresh: "Refresh",
@@ -239,6 +247,42 @@ export const CUSTOMER_ORDER_DETAIL_TEXT = {
       "Live updates are interrupted. We check the status every {seconds} seconds.",
   },
 } as const
+
+/** The Arrival estimate in the Customer's tracking read (#307). */
+export type ArrivalEstimate =
+  | {
+      status: "estimated"
+      earliest: string
+      latest: string
+      basis: string
+    }
+  | {
+      status: "unavailable"
+      earliest: null
+      latest: null
+      basis: string
+    }
+  | null
+
+/**
+ * The line shown beside the timeline for an Arrival estimate (#307): a
+ * window on the Copenhagen clock, or that none is available right now.
+ * `null` shows no line: no estimate applies, or the read has none because
+ * its Feature flag is off.
+ */
+export function arrivalEstimateText(
+  estimate: ArrivalEstimate | undefined,
+  locale: Locale,
+): string | null {
+  if (!estimate) return null
+  const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
+  if (estimate.status === "unavailable")
+    return text.arrival_estimate_unavailable
+  return formatText(text.arrival_estimate, {
+    earliest: formatOrderTime(estimate.earliest, locale),
+    latest: formatOrderTime(estimate.latest, locale),
+  })
+}
 
 /** Codes a Customer cancellation can be refused with; `unknown_error` covers the rest (#145). */
 export const CUSTOMER_CANCEL_ERROR_CODES = [

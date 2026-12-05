@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import {
+  arrivalEstimateText,
   CUSTOMER_ORDER_DETAIL_TEXT,
   CUSTOMER_AUTH,
   foodProgressSteps,
@@ -426,6 +427,10 @@ function Timeline({
   )
   const asOf = confirmed ? formatOrderTime(confirmed.server_time, locale) : ""
   const progress = confirmed?.progress
+  const estimate =
+    freshness === "refused"
+      ? null
+      : arrivalEstimateText(progress?.arrival_estimate, locale)
   const state =
     progress?.state === "cancelled" ||
     progress?.delivery?.outcome === "cancelled"
@@ -499,6 +504,21 @@ function Timeline({
           ))}
         </ol>
       )}
+      {/*
+        The Arrival estimate sits beside the timeline, never as a step of it:
+        a window, not a recorded fact or a promise (#307). Always rendered,
+        so a window moved by a new milestone is announced.
+      */}
+      <div role="status">
+        {estimate && (
+          <p
+            className="mt-5 max-w-prose rounded-lg bg-mtogo-surface-page p-4 text-sm leading-6 tabular-nums [overflow-wrap:anywhere]"
+            data-testid="order-progress-arrival-estimate"
+          >
+            {estimate}
+          </p>
+        )}
+      </div>
 
       <div role="status">
         {progress?.feedback_eligibility?.can_submit && (

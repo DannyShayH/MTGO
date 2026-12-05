@@ -5,6 +5,7 @@ import {
   ORDER_ACTION_ERRORS,
   ORDER_TEXT,
   formatOrderDateTime,
+  formatOrderDayTime,
   formatOrderTime,
   isOrderActionErrorCode,
   isSameOrderDay,
@@ -20,20 +21,31 @@ test("Danish and English have the same Orders texts, none of them blank", () => 
       assert.ok(value.trim(), `${locale}.${key} is blank`)
 })
 
-test("EP: a time is shown on the Restaurant's Copenhagen clock in either language", () => {
+test("EP: a time is shown on the Restaurant's Copenhagen clock, with a colon in either language", () => {
   // 12:05 UTC is 13:05 in Copenhagen in November (CET).
-  assert.equal(formatOrderTime("2026-11-18T12:05:00.000Z", "da"), "13.05")
+  assert.equal(formatOrderTime("2026-11-18T12:05:00.000Z", "da"), "13:05")
   assert.equal(formatOrderTime("2026-11-18T12:05:00.000Z", "en"), "13:05")
 })
 
 test("EP: an ended Order shows its date with the time, on the Copenhagen clock", () => {
   assert.equal(
     formatOrderDateTime("2026-11-18T12:05:00.000Z", "da"),
-    "18. nov. 2026, 13.05",
+    "18. nov. 2026, 13:05",
   )
   assert.equal(
     formatOrderDateTime("2026-11-18T12:05:00.000Z", "en"),
     "18 Nov 2026, 13:05",
+  )
+})
+
+test("EP: a cancellation shows its day and time on the Copenhagen clock, with a colon in either language", () => {
+  assert.equal(
+    formatOrderDayTime("2026-11-18T12:05:00.000Z", "da"),
+    "18. november kl. 13:05",
+  )
+  assert.equal(
+    formatOrderDayTime("2026-11-18T12:05:00.000Z", "en"),
+    "18 November at 13:05",
   )
 })
 

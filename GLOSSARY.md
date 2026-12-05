@@ -100,6 +100,10 @@ _Avoid_: Pre-order, future order, delayed order
 The moment an Order's Delivery becomes claimable by Delivery agents, from which the claim deadline runs. For a Scheduled Order it is 45 minutes before the Requested delivery time, or acceptance if that is later; for any other Order it is acceptance.
 _Avoid_: Dispatch time, pickup time
 
+**Arrival estimate**:
+The window, such as 18:35–18:50 on the Copenhagen clock, in which a Customer's accepted as soon as possible Order is expected to arrive. It is calculated when the Customer reads the Order's progress, from the latest recorded milestone, the remaining phase times and the trip's route duration, and moves only when a milestone is recorded. It is shown beside the timeline, never as a step of it, and is never stored, notified, measured or promised. A Scheduled Order has none.
+_Avoid_: ETA, delivery time, promised time, Requested delivery time
+
 **Payment attempt**:
 A submitted request to pay for one reviewed purchase. It can be declined, uncertain or successful; only successful payment places an Order. A retry after a definite decline is a new attempt for the same intended purchase.
 _Avoid_: Order, charge (when the outcome is still uncertain)

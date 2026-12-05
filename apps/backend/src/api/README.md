@@ -648,6 +648,35 @@ the location (a new sample, or `fresh` becoming `stale`) changes. It is an
 invalidation aid only: it does not order reads, and a page still keeps the
 read with the later `server_time`.
 
+With the `arrival_estimate` Feature flag on (#307,
+[Arrival estimates specification](/MTGO/product/arrival-estimates-spec/)),
+`progress.arrival_estimate` is the Customer's Arrival estimate, calculated
+for this read and never stored:
+
+| Field      | Meaning                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `status`   | `estimated`, or `unavailable` when the trip has no route duration                                                         |
+| `earliest` | Start of the window, rounded down to five minutes; null when `unavailable`                                                |
+| `latest`   | End of the window, rounded up, at least ten minutes after `earliest` in elapsed time and on the Copenhagen clock; or null |
+| `basis`    | Where the phase times come from: `platform_defaults` (3, 12 and 10 minutes)                                               |
+
+The window is the latest recorded of acceptance, preparation start, readiness
+and pickup, plus the phases still to come and the trip's `trip_duration_s`.
+It moves only when a milestone is recorded, and then changes `change_token`.
+`arrival_estimate` is `null` before acceptance, for a Scheduled Order, after
+the agent records arrival, after cancellation and after any delivery outcome.
+With the flag off the field is absent and the read and its `change_token` are
+as before.
+
+```json
+"arrival_estimate": {
+  "status": "estimated",
+  "earliest": "2026-12-05T17:35:00.000Z",
+  "latest": "2026-12-05T17:45:00.000Z",
+  "basis": "platform_defaults"
+}
+```
+
 | Status | Meaning                                                      |
 | ------ | ------------------------------------------------------------ |
 | `200`  | Customer-owned tracking projection                           |

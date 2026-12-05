@@ -9,6 +9,7 @@ import { HttpTypes } from "@medusajs/types"
 import { logUpstreamFailure } from "@lib/logger"
 import {
   customerCancelErrorCode,
+  type ArrivalEstimate,
   type CustomerCancelErrorCode,
   type CustomerFeedbackErrorCode,
 } from "@dtc/i18n"
@@ -128,6 +129,11 @@ export type OrderProgress = {
       revision: number | null
     }
   } | null
+  /**
+   * The Arrival estimate (#307): absent while its Feature flag is off,
+   * `null` when no estimate applies. Never a timeline step or a promise.
+   */
+  arrival_estimate?: ArrivalEstimate
   feedback_eligibility?: {
     status: "available" | "settled" | "unavailable"
     closes_at: string | null
