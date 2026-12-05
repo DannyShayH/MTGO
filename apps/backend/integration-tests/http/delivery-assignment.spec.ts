@@ -9,6 +9,10 @@ import ScheduledDeliveryFeatureFlag from "../../src/feature-flags/scheduled-deli
 import type DeliveryModuleService from "../../src/modules/delivery/service"
 import { claimDeliveryWorkflow } from "../../src/workflows/delivery/assignment"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
+import {
+  expectPageQueriesIndependentOfSize,
+  LARGE_PAGE,
+} from "../helpers/query-count"
 import { recordLatency } from "../../src/lib/latency-report"
 
 jest.setTimeout(240000)
@@ -455,6 +459,24 @@ medusaIntegrationTestRunner({
     })
 
     describe("operator initial assignment", () => {
+      it("reads a page of two and of ten unclaimed deliveries in the same number of queries (#319)", async () => {
+        // Every row names its eligible agents, so the read has agents to name.
+        await agentFor(["2200"], "First")
+        await agentFor(["2200"], "Second")
+        for (let index = 0; index <= LARGE_PAGE; index++) await acceptedOrder()
+
+        await expectPageQueriesIndependentOfSize(
+          getContainer(),
+          (limit, headers) =>
+            api.get("/admin/deliveries/unclaimed", {
+              headers: { ...admin, ...headers },
+              params: { limit },
+              validateStatus: () => true,
+            }),
+          (data: { deliveries: unknown[] }) => data.deliveries,
+        )
+      })
+
       it("lists unclaimed work with eligible agents and assigns one, recording the operator", async () => {
         const order = await acceptedOrder()
         const eligible = await agentFor(["2200"], "Eligible")

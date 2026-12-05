@@ -12,6 +12,10 @@ import scheduleDeliveryAttention from "../../src/migration-scripts/schedule-deli
 import scheduleStalledDeliveryAttention from "../../src/migration-scripts/schedule-stalled-delivery-attention"
 import { endDeliveryWorkflow } from "../../src/workflows/delivery/terminal"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
+import {
+  expectPageQueriesIndependentOfSize,
+  LARGE_PAGE,
+} from "../helpers/query-count"
 
 jest.setTimeout(240000)
 
@@ -292,6 +296,26 @@ medusaIntegrationTestRunner({
         expect((await attention({ limit: 51 })).status).toBe(400)
         expect((await attention({ offset: 501 })).status).toBe(400)
         expect((await attention({ unknown: "x" })).status).toBe(400)
+      })
+
+      it("reads a page of two and of ten attention items in the same number of queries (#319)", async () => {
+        // Claimed rows are stalled collection with an agent to name; the
+        // rest are unassigned.
+        let last = 0
+        for (let index = 0; index <= LARGE_PAGE; index++) {
+          const { order, acceptedAt } = await acceptedOrder()
+          last = acceptedAt
+          if (index % 2) continue
+          const agent = await agentFor()
+          expect((await claim(agent.headers, order.id)).status).toBe(200)
+        }
+        await sweep(last + THIRTY_MINUTES)
+
+        await expectPageQueriesIndependentOfSize(
+          getContainer(),
+          (limit, headers) => attention({ limit }, { ...admin, ...headers }),
+          (data: { attention: unknown[] }) => data.attention,
+        )
       })
 
       it("is for operators only", async () => {

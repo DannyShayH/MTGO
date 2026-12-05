@@ -9,6 +9,10 @@ import type { ExecArgs } from "@medusajs/framework/types"
 import seedDemoFailedRefund from "../../src/scripts/seed-demo-failed-refund"
 import { recoverOrderOperationsWorkflow } from "../../src/workflows/order-operations"
 import { restaurantOrdersHarness } from "../helpers/restaurant-orders"
+import {
+  expectPageQueriesIndependentOfSize,
+  LARGE_PAGE,
+} from "../helpers/query-count"
 
 jest.setTimeout(240000)
 
@@ -225,6 +229,27 @@ medusaIntegrationTestRunner({
         expect(ids(secondPage)).toEqual([pending.id])
         expect(secondPage.data.count).toBe(3)
         expect(ids(pendingOnly)).toEqual([pending.id])
+      })
+
+      it("reads a page of two and of ten refunds in the same number of queries (#319)", async () => {
+        // Some refunds also carry an operator's declined retry, so the read
+        // names operators as well as Restaurant staff.
+        for (let index = 0; index <= LARGE_PAGE; index++) {
+          const order = await failedRefund()
+          if (index % 2) continue
+          const declined = providerRefunds().mockRejectedValue(
+            new Error("mock provider declined again"),
+          )
+          expect((await retry(order.id)).status).toBe(200)
+          declined.mockRestore()
+        }
+
+        await expectPageQueriesIndependentOfSize(
+          getContainer(),
+          (limit, headers) =>
+            list({ limit }, { ...operator.headers, ...headers }),
+          (data: { refunds: unknown[] }) => data.refunds,
+        )
       })
 
       it.each([

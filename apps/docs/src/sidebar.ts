@@ -248,6 +248,10 @@ export const sidebar = [
             label: "Agent bonuses",
             badge: timing,
           },
+          {
+            slug: "quality/list-query-guards",
+            label: "Admin list query guards",
+          },
         ],
       },
       {

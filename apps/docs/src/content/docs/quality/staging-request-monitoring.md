@@ -31,7 +31,7 @@ Loki and Alloy for approved application events are an opt-in on top of this
 acceptance remain [#183](https://github.com/DannyShayH/MTGO/issues/183) and
 [#184](https://github.com/DannyShayH/MTGO/issues/184). Which panel shows which
 non-functional requirement, and how the team accepts a deploy against the
-**Requirements** row, is in
+requirement stats on the **Overview** tab, is in
 [non-functional requirements and their metrics](/MTGO/quality/monitoring-requirements/).
 
 **Status:** prepared in the repository. The repository admin performs every
@@ -298,8 +298,8 @@ curl -s -o /dev/null -w '%{http_code}\n' https://api.staging.example.org/no-such
 Expected after the next scrape and refresh (up to 45 seconds): **UP — scrape
 succeeded**, `GET early_rejection — HTTP 401`, `GET early_rejection — HTTP 400`
 and `GET unmatched — HTTP 404`, next to the real staging traffic by route
-pattern. The **Request coverage** panel, in the collapsed **How to read this
-dashboard** row, describes the staging `backend` container. As a Viewer, the dashboard offers no save, and the data source and
+pattern. The **Request coverage** panel, on the **How to read this
+dashboard** tab, describes the staging `backend` container. As a Viewer, the dashboard offers no save, and the data source and
 the Administration pages are not available.
 
 Staging reuses the same provisioned dashboard. Deploys do not update it:
@@ -310,11 +310,11 @@ the data state, response rate, 5xx proportion and p95 panels described in
 [local request monitoring](/MTGO/quality/local-request-monitoring/).
 Deliberate failure tests stay on the local stack, never on staging.
 
-From a release with #172, the **HTTP-serving process** row shows the CPU (in cores), resident
+From a release with #172, the **Backend process** tab shows the CPU (in cores), resident
 and heap memory (bytes) and event-loop delay (seconds) of the staging
 `backend` container's Node process. The CPU value is not the Droplet's
 utilization: the host also runs the storefront, partner app, Redis and the
-non-MTOGO containers, which only the [Host row](#host-cpu-memory-and-disk) covers, all together. Compare resident memory with the
+non-MTOGO containers, which only the [Host tab](#host-cpu-memory-and-disk) covers, all together. Compare resident memory with the
 backend's `docker stats` reading. They are close but not equal: one is the
 process's resident set, the other the memory the container's cgroup is
 charged for. The meaning and useful range of each
@@ -322,7 +322,7 @@ value are in
 [local request monitoring](/MTGO/quality/local-request-monitoring/#http-serving-process-cpu-memory-and-event-loop-delay-172).
 The process collectors add a few dozen bounded series to Prometheus.
 
-From a release with #173, the collapsed **Streams and interrupted requests** row shows open kitchen feeds
+From a release with #173, the **Streams and interrupted requests** tab shows open kitchen feeds
 (partner app Server-Sent Events), their terminations by outcome and
 interrupted requests. Feeds and interruptions never enter the ordinary counts,
 rate or p95. Expect one active feed per signed-in kitchen screen. Feeds ended by a deploy
@@ -405,7 +405,7 @@ backup or replication of the monitoring volumes.
 ## Host CPU, memory and disk
 
 Issue [#182](https://github.com/DannyShayH/MTGO/issues/182). From a release
-with it, after `sudo mtogo-deploy.sh monitoring update`, the **Host** row of the
+with it, after `sudo mtogo-deploy.sh monitoring update`, the **Host** tab of the
 request dashboard shows the Droplet that monitoring shares with the
 applications, read by Node Exporter every 15 seconds. All values are the whole
 host's: MTOGO, monitoring and the non-MTOGO containers.
@@ -424,7 +424,7 @@ host's: MTOGO, monitoring and the non-MTOGO containers.
 The charts show the same over time, with the limits as dashed lines. `free -m`
 counts MiB, so the 200 MB floor is 200 MiB in the panel. _Unavailable_ in grey
 means Node Exporter is not being scraped (or cannot read that disk), never
-zero. A dip shorter than 15 seconds can fall between two scrapes. The row is
+zero. A dip shorter than 15 seconds can fall between two scrapes. The tab is
 not per container: use `docker stats` for that. To read one deploy, choose the
 time range around its purple restart marker.
 
@@ -491,7 +491,7 @@ It evaluates them every 30 seconds against Prometheus.
 | Host memory low          | Host memory available below 200 MB for 2 minutes               | The floor is breached. During a deploy, let it finish; otherwise [stop monitoring](#when-memory-falls-below-the-floor) and record it on #183      |
 | Backend down             | `up{job="mtogo-backend"}` is 0 for 5 minutes, or has no series | The API is down or its exporter is off. Run `sudo mtogo-deploy.sh status`; after a failed release, [roll back](/MTGO/quality/staging-deployment/) |
 | Backend failing requests | More than 10 % of completed responses are 5xx for 10 minutes   | The API answers but fails, usually because PostgreSQL, Redis or Tigris is gone. Read the approved application events                              |
-| Disk nearly full         | Under 10 % free on either disk of the Host row for 10 minutes  | Loki and Prometheus share that disk. [Find what grew](#when-a-disk-is-nearly-full)                                                                |
+| Disk nearly full         | Under 10 % free on either disk of the Host tab for 10 minutes  | Loki and Prometheus share that disk. [Find what grew](#when-a-disk-is-nearly-full)                                                                |
 
 Limits are the dashboard's: a mail and a red stat mean the same thing. The
 5xx mail uses the **Server failures (5xx)** query, whose requirement is 0 %;
@@ -582,7 +582,7 @@ For each moment in the table below:
    } END { for (c in peak) printf "%s %.0f MiB\n", c, peak[c] }' ~/mtogo-capacity-<moment>.log
    ```
 
-3. On the **Host** row, set the time range to the moment (for a deploy,
+3. On the **Host** tab, set the time range to the moment (for a deploy,
    between its two restart markers) and read **Host memory available — lowest
    in the displayed range**, **Host swap used — most in the displayed range**
    and the lowest point of the **Host disk free** chart.
@@ -636,7 +636,7 @@ If any reading crossed the floor, record it and the team's hosting decision on
 
 ## Customer menu read and restaurant menu page
 
-Issue #202 adds a collapsed row near the bottom of the dashboard to find where a slow
+Issue #202 adds the **Menu read (#202)** tab to find where a slow
 Customer menu read spends its time and what the Customer waits for.
 
 - **Customer menu reads over 1 s** is the share of completed
@@ -728,7 +728,7 @@ Check afterwards that the application is unaffected:
 | `unknown command: monitoring`              | The installed deploy script is older: deploys never replace it. Re-install it from the live release commit ([staging deployment, step 4](/MTGO/quality/staging-deployment/#4-scripts)); `sudo mtogo-deploy.sh help \| grep monitoring` then lists the commands. |
 | `release ... has no staging monitoring`    | That release predates #194; the installed configuration is unchanged. Use `monitoring up`, or `monitoring update <sha>` with a release that has it.                                                                                                             |
 | Target DOWN                                | `STAGING_METRICS_ENABLED=1`, then `monitoring up` again (it recreates the backend). Check backend logs for the constant metrics warning. Never publish 9464.                                                                                                    |
-| Host row Unavailable                       | `monitoring status`: Node Exporter must run. The release with #182 is installed only after `monitoring update`.                                                                                                                                                 |
+| Host tab Unavailable                       | `monitoring status`: Node Exporter must run. The release with #182 is installed only after `monitoring update`.                                                                                                                                                 |
 | Caddy returns 502 for Grafana              | `monitoring status`; the Caddy upstream must match `STAGING_BIND_ADDRESS:STAGING_GRAFANA_PORT`. With Caddy in a container, use the `docker0` gateway address.                                                                                                   |
 | `viewers` fails with "did not list"        | Grafana is not running (`monitoring status`), or `GRAFANA_ADMIN_PASSWORD` differs from the one Grafana stored on its first start.                                                                                                                               |
 | `viewer-add` fails                         | The login already exists, or `GRAFANA_ADMIN_PASSWORD` differs from the one Grafana stored on its first start.                                                                                                                                                   |

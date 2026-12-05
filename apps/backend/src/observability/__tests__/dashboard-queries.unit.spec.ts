@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   NEUTRAL,
-  flattenRows,
   readRequestDashboard,
+  readRequestDashboardFile,
+  readTab,
   type Panel,
 } from "./dashboard"
 
@@ -11,7 +12,7 @@ const monitoring = join(__dirname, "../../../../../deploy/monitoring")
 const read = (path: string) => readFileSync(join(monitoring, path), "utf8")
 
 const dashboard = readRequestDashboard()
-const panels = flattenRows(dashboard.panels)
+const panels = dashboard.panels
 const queries = panels.flatMap((panel) =>
   (panel.targets ?? []).map(({ expr }) => ({ title: panel.title, expr })),
 )
@@ -700,8 +701,6 @@ describe("provisioned backend dashboard queries", () => {
     const BACKEND_CAP_BYTES = 768 * 1024 * 1024
     // Any share above 0 %: thresholds compare with >=, so 0 must stay green.
     const ABOVE_ZERO = 0.000001
-    const topLevel = dashboard.panels
-    const rows = topLevel.filter(({ type }) => type === "row")
     const panelOf = (title: string, type: string) =>
       panels.find((panel) => panel.title === title && panel.type === type)!
 
@@ -770,50 +769,92 @@ describe("provisioned backend dashboard queries", () => {
       expect(backend).toContain("memory: 768m")
     })
 
-    it("groups the panels in rows, most used first, rarely used collapsed", () => {
-      expect(rows.map(({ title, collapsed }) => [title, collapsed])).toEqual([
-        ["Requirements", false],
-        ["Traffic and thresholds", false],
-        ["Latency and errors", false],
-        ["HTTP-serving process", false],
-        ["Host", false],
-        ["Streams and interrupted requests", true],
-        ["Customer menu read and restaurant menu page (#202)", true],
-        ["Latency by route over time", true],
-        ["How to read this dashboard", true],
+    // Grafana 13 dynamic dashboards (schema v2): tabs instead of one long page
+    // of rows, so each question gets the screen and nothing is squeezed.
+    it("is a schema v2 dashboard Grafana provisions from its file", () => {
+      const file = readRequestDashboardFile()
+      expect(file).toMatchObject({
+        apiVersion: "dashboard.grafana.app/v2beta1",
+        kind: "Dashboard",
+        metadata: { name: "mtogo-backend-requests" },
+      })
+      expect(file.spec.layout.kind).toBe("TabsLayout")
+    })
+
+    it("groups the panels in tabs, most used first", () => {
+      expect(dashboard.tabs.map(({ title }) => title)).toEqual([
+        "Overview",
+        "Traffic",
+        "Latency and errors",
+        "Backend process",
+        "Host",
+        "Streams and interrupted requests",
+        "Menu read (#202)",
+        "How to read this dashboard",
       ])
     })
 
-    // About 22 grid rows fit under Grafana's header and controls at 1080p.
-    // Since the strip's second line (#318), Latency and errors starts below.
-    it("fits the Requirements strip and Traffic on one 1080p screen", () => {
-      const latency = rows.find(({ title }) => title === "Latency and errors")!
-      const above = topLevel.filter(
-        ({ gridPos }) => gridPos.y < latency.gridPos.y,
+    it("places every panel on exactly one tab", () => {
+      const { elements } = readRequestDashboardFile().spec
+      const placed = dashboard.panels.map(({ id }) => id).sort((a, b) => a - b)
+      expect(placed).toEqual(
+        Object.values(elements)
+          .map(({ spec }) => spec.id)
+          .sort((a, b) => a - b),
+      )
+    })
+
+    it.each(
+      readRequestDashboard().tabs.map(({ title, panels: inTab }) => ({
+        title,
+        inTab,
+      })),
+    )("$title fills full-width lines without gaps or overlaps", ({ inTab }) => {
+      const lines = new Map<number, Panel[]>()
+      for (const panel of inTab)
+        lines.set(panel.gridPos.y, [
+          ...(lines.get(panel.gridPos.y) ?? []),
+          panel,
+        ])
+      let expectedY = 0
+      for (const [y, line] of lines) {
+        expect(y).toBe(expectedY)
+        let x = 0
+        for (const { gridPos } of line) {
+          expect(gridPos.x).toBe(x)
+          expect(gridPos.h).toBe(line[0].gridPos.h)
+          x += gridPos.w
+        }
+        expect(x).toBe(24)
+        expectedY += line[0].gridPos.h
+      }
+    })
+
+    // About 22 grid rows fit under Grafana's header, controls and tabs at
+    // 1080p: the scope and every requirement stat are seen without scrolling.
+    it("fits the scope and the Requirements stats of Overview on one 1080p screen", () => {
+      const aboveCharts = readTab(dashboard, "Overview").filter(
+        ({ type }) => type !== "timeseries",
       )
       expect(
-        Math.max(...above.map(({ gridPos }) => gridPos.y + gridPos.h)),
+        Math.max(...aboveCharts.map(({ gridPos }) => gridPos.y + gridPos.h)),
       ).toBeLessThanOrEqual(22)
     })
 
-    // Below the 1080p screen nothing competes for height (#318): a chart's
-    // legend fits without scrolling and a stat's title is not cut off.
-    const belowTheFold = (() => {
-      const first = topLevel.findIndex(
-        ({ title }) => title === "HTTP-serving process",
-      )
-      return flattenRows(topLevel.slice(first)).filter(
-        ({ type }) => type !== "row" && type !== "text",
-      )
-    })()
+    // A chart's legend fits without scrolling, a stat's title is not cut off
+    // and its coloured value is large enough to read across the room (#318).
+    const shown = dashboard.panels.filter(({ type }) => type !== "text")
 
     it.each(
-      belowTheFold
+      shown
         .filter(({ type }) => type === "timeseries")
         .map(({ title, gridPos }) => ({ title, h: gridPos.h })),
-    )("$title is at least 9 grid rows high, its legend unscrolled", ({ h }) => {
-      expect(h).toBeGreaterThanOrEqual(9)
-    })
+    )(
+      "$title is at least 10 grid rows high, its legend shown without scrolling",
+      ({ h }) => {
+        expect(h).toBeGreaterThanOrEqual(10)
+      },
+    )
 
     it("gives the per-route chart room for a legend row per route pattern", () => {
       const byRoute = panelOf(
@@ -824,15 +865,31 @@ describe("provisioned backend dashboard queries", () => {
     })
 
     it.each(
-      belowTheFold
+      shown
         .filter(({ type }) => type !== "timeseries")
-        .map(({ title, gridPos }) => ({ title, w: gridPos.w })),
-    )("$title is at least 6 columns wide, its title whole", ({ w }) => {
-      expect(w).toBeGreaterThanOrEqual(6)
+        .map(({ title, gridPos }) => ({ title, ...gridPos })),
+    )(
+      "$title is at least 6 columns wide and 4 rows high, its title whole",
+      ({ w, h }) => {
+        expect(w).toBeGreaterThanOrEqual(6)
+        expect(h).toBeGreaterThanOrEqual(4)
+      },
+    )
+
+    it("names each slow route pattern beside its bar, across the full width", () => {
+      const top = panelOf(
+        "Slowest route patterns now — p95, rolling 5 minutes",
+        "bargauge",
+      )
+      expect(top.targets![0].legendFormat).toBe("{{method}} {{route}}")
+      expect(top.options).toMatchObject({ namePlacement: "left" })
+      expect(top.gridPos.w).toBe(24)
     })
 
-    it("keeps the scope and limits visible above the rows", () => {
-      const visible = topLevel.filter(({ type }) => type === "text")
+    it("keeps the scope and limits at the top of the tab the dashboard opens on", () => {
+      const visible = readTab(dashboard, "Overview").filter(
+        ({ type }) => type === "text",
+      )
       expect(visible).toHaveLength(1)
       expect(visible[0].gridPos.y).toBe(0)
       for (const claim of [
@@ -855,7 +912,7 @@ describe("provisioned backend dashboard queries", () => {
         expr: 'process_start_time_seconds{job="mtogo-backend"} * 1000',
         useValueForTime: true,
       })
-      expect(promtoolTests).toContain(promtoolCase(restarts.expr))
+      expect(promtoolTests).toContain(promtoolCase(restarts.expr!))
     })
 
     it("stacks completed responses by status class in fixed colours", () => {

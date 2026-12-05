@@ -301,12 +301,12 @@ docker compose -f compose.application.yaml start postgres
 
 ## HTTP-serving process: CPU, memory and event-loop delay (#172)
 
-The **HTTP-serving process** row covers the **one HTTP-serving backend Node
+The **Backend process** tab covers the **one HTTP-serving backend Node
 process**: the same `backend-metrics:9464` target (job `mtogo-backend`) the
 request panels use. The private registry runs `@prometheus-io/client`'s
 standard `collectDefaultMetrics` collectors. On each scrape they read this
-process's own counters. The **HTTP-serving process scope** panel, in the
-collapsed **How to read this dashboard** row, states the target, units and
+process's own counters. The **HTTP-serving process scope** panel, on the
+**How to read this dashboard** tab, states the target, units and
 limits.
 
 | Panel                      | Query                                                                  | Unit and meaning                                                                                                                                                                                                                  | Useful range                                                                                                                                                                                                                 |
@@ -351,7 +351,7 @@ for i in $(seq 1 500); do curl --silent --output /dev/null 'http://127.0.0.1:900
 ## Streams and interrupted requests (#173)
 
 Two kinds of traffic do not fit "one request, one completed response, one
-duration". The collapsed **Streams and interrupted requests** row shows them,
+duration". The **Streams and interrupted requests** tab shows them,
 and the ordinary panels never include them.
 
 | Panel                                  | Query                                                 | Meaning                                                                                                                                                                    |
@@ -491,7 +491,7 @@ The unit test fails if any setting it lists is missing for either panel.
 
 ## Host CPU, memory and disk (#182)
 
-The **Host** row reads Node Exporter. What each panel means, its limits and
+The **Host** tab reads Node Exporter. What each panel means, its limits and
 what to do on staging are in
 [staging request monitoring](/MTGO/quality/staging-request-monitoring/#host-cpu-memory-and-disk).
 Locally it shows the host of the Docker engine you use: in the devcontainer
@@ -534,26 +534,31 @@ sleep 5; docker stats --no-stream mtogo-monitoring-node-exporter-1; wait
 Signing in opens **MTOGO — backend API requests and process** as the home
 dashboard. One line at the top states the scope and limits: one HTTP-serving
 backend process, HTTP latency rather than Order processing time, and
-_Unavailable_ meaning no current evidence. The panels sit in rows:
+_Unavailable_ meaning no current evidence. The panels sit on tabs, one
+question each, so no panel is squeezed to fit one long page. A tab has its own
+link (`dtab=` in the URL), and the controls, time range and refresh apply to
+every tab:
 
-| Row                                         | Open by default | Shows                                                                                                                     |
-| ------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Requirements                                | Yes             | One stat per measured non-functional requirement (#184), see [the table](/MTGO/quality/monitoring-requirements/)          |
-| Traffic and thresholds                      | Yes             | Scrape and data state, counts, rate, the low- and high-traffic indications, responses by status class and by final status |
-| Latency and errors                          | Yes             | 5xx proportion, p95 and its observation count, their charts, and the ten slowest route patterns now                       |
-| HTTP-serving process                        | Yes             | CPU, memory against the container cap, event-loop delay                                                                   |
-| Host                                        | Yes             | CPU, load, memory available, swap used and free disk of the whole host (#182)                                             |
-| Streams and interrupted requests            | No              | Server-Sent Event connections, their terminations, interrupted requests                                                   |
-| Customer menu read and restaurant menu page | No              | The #202 panels                                                                                                           |
-| Latency by route over time                  | No              | The p95 of every route pattern over the displayed range                                                                   |
-| How to read this dashboard                  | No              | The coverage, interpretation, threshold and process-scope texts                                                           |
+| Tab                              | Shows                                                                                                                                                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview (opens first)           | The scope line, one stat per measured non-functional requirement (#184, see [the table](/MTGO/quality/monitoring-requirements/)), responses by status class and the p95 of all routes |
+| Traffic                          | Scrape and data state, counts, rate, the low- and high-traffic indications, responses by final status                                                                                 |
+| Latency and errors               | 5xx proportion, p95 and its observation count, the ten slowest route patterns now, the 5xx chart and the p95 of every route pattern over time                                         |
+| Backend process                  | CPU, memory against the container cap, event-loop delay of the HTTP-serving process                                                                                                   |
+| Host                             | CPU, load, memory available, swap used and free disk of the whole host (#182)                                                                                                         |
+| Streams and interrupted requests | Server-Sent Event connections, their terminations, interrupted requests                                                                                                               |
+| Menu read (#202)                 | The customer menu read and restaurant menu page panels                                                                                                                                |
+| How to read this dashboard       | The coverage, interpretation, threshold, process-scope and host-scope texts                                                                                                           |
 
-The Requirements and Traffic rows fit on one 1080p screen; for that the charts
-of Traffic and Latency are four grid rows high instead of five (#184). Since the
-strip's second line (#318), Latency starts just below that screen. Below it,
-every chart is at least nine grid rows high so its legend shows without
-scrolling, and the Host stats sit on two lines of four so their titles are
-whole. Headline values are coloured by
+The dashboard is a Grafana 13 dynamic dashboard, schema v2
+(`dashboard.grafana.app/v2beta1`), which is what makes tabs possible; Grafana
+provisions it from the same file and folder as before. On Overview the scope and
+every requirement stat fit on one 1080p screen. Every stat is at least six grid
+columns wide and four rows high, so its title is whole and its coloured value
+reads at a distance; every chart is at least ten rows high so its legend shows
+without scrolling. **Slowest route p95** is twelve columns wide and shows the
+route pattern above its p95, and **Slowest route patterns now** spans the full
+width with each route pattern written beside its bar. Headline values are coloured by
 the agreed targets; a value with no current evidence reads _Unavailable_ in
 neutral grey, never green:
 
@@ -573,7 +578,7 @@ on a shared Droplet. Host CPU, load and swap have none either, because no limit
 is agreed. The counts, rates and streams stay neutral because they have no
 target.
 
-Stats show the current instant value only, except the two capacity stats on the Host row (#183): the lowest memory available and the most swap used over the displayed range, the agreed exception to the five-minute rule. They have no sparkline: a stat
+Stats show the current instant value only, except the two capacity stats on the Host tab (#183): the lowest memory available and the most swap used over the displayed range, the agreed exception to the five-minute rule. They have no sparkline: a stat
 drawn from a range query would keep its last value after the target goes
 down, and would no longer read _Unavailable_. The charts next to them show the
 history.
@@ -596,7 +601,7 @@ Four views were added on top of the layout, each with promtool cases:
   route stay in the chart beside it. 4xx includes expected refusals.
 - **Slowest route patterns now.** The ten route patterns with the highest p95
   in the last five minutes, coloured like the p95 stat. The same per-route
-  query over time is in the collapsed **Latency by route over time** row.
+  query over time is below it on the **Latency and errors** tab.
 - **Readable event lines.** Each line reads _application · event · message_,
   with the request or Order ID when the event carries one. The filters still
   run on the parsed record; expand a line for every approved field.
@@ -724,7 +729,7 @@ raw count starts again from zero, as after any backend restart.
 | Grafana login fails after `.env` changes           | Stored credentials survive recreation. Restore the original local file or deliberately reset disposable volumes.                                                                                                                                                                                       |
 | p95 or 5xx proportion Unavailable while UP         | Expected with no completed responses or no duration observations in five minutes. Check **Data state** and the observation count; send a real read.                                                                                                                                                    |
 | Data state shows Insufficient history              | Fewer than two successful scrapes in five minutes, for example right after Prometheus or the backend started. Wait 30 seconds.                                                                                                                                                                         |
-| p95 shows exactly 10 s                             | The 95th percentile is in the overflow bucket: at least 10 s. Find the slow route in **Slowest route patterns now**, and its history in the **Latency by route over time** row.                                                                                                                        |
+| p95 shows exactly 10 s                             | The 95th percentile is in the overflow bucket: at least 10 s. Find the slow route in **Slowest route patterns now**, and its history in **Ordinary API p95 by route pattern** below it on the **Latency and errors** tab.                                                                              |
 | Process panels Unavailable while requests show     | The CPU rate needs two scrapes; wait 30 seconds. If memory is also Unavailable, the backend release predates #172 and exports no process collectors.                                                                                                                                                   |
 | CPU above 1 core or much lower than `top`          | It is this one process, in cores, averaged over five minutes. `top` shows instantaneous whole-host or per-thread figures; they are different measurements.                                                                                                                                             |
 | Event-loop delay jumps when you `curl` `/metrics`  | A manual scrape resets the delay window. Read the values in Grafana, or query Prometheus, instead of scraping the exporter by hand.                                                                                                                                                                    |

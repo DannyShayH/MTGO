@@ -13,12 +13,12 @@ import { closeRestaurantStatements } from "../../src/workflows/restaurant-financ
 import { recoverRestaurantFinanceWorkflow } from "../../src/workflows/restaurant-finance/reconciliation"
 import { recoverOrderOperationsWorkflow } from "../../src/workflows/order-operations"
 import syncStatementNavigation from "../../src/jobs/sync-statement-navigation"
-import { measureQueries } from "../../src/scripts/earnings-performance-measurement"
 import {
   restaurant,
   restaurantOrdersHarness,
 } from "../helpers/restaurant-orders"
-import { requestScope } from "../helpers/request-scope"
+import { QUERY_COUNT_TOLERANCE, requestQueries } from "../helpers/query-count"
+import { eventually } from "../helpers/eventually"
 
 jest.setTimeout(300000)
 
@@ -107,7 +107,15 @@ medusaIntegrationTestRunner({
       expect((await accept(staff, order.id)).status).toBe(200)
       const agent = await agentFor()
       const claim = `/partner/delivery-agent/available/${order.id}/claim`
-      expect((await post(claim, agent)).status).toBe(200)
+      // The wall clock can step back a few seconds (WSL2 resyncs it about
+      // every half minute), so a claim right after acceptance can find the
+      // delivery not yet released. Retry only that refusal; any other fails.
+      await eventually(async () => {
+        const claimed = await post(claim, agent)
+        if (claimed.data?.code === "delivery_not_released") return false
+        expect(claimed.status).toBe(200)
+        return true
+      })
       expect((await startPreparation(staff, order.id)).status).toBe(200)
       expect((await markReady(staff, order.id)).status).toBe(200)
       for (const step of ["pickup", "deliver"])
@@ -441,39 +449,18 @@ medusaIntegrationTestRunner({
     })
 
     it("reads a month in the same number of queries whatever the number of Restaurants (#315)", async () => {
-      const knex = getContainer().resolve(
-        ContainerRegistrationKeys.PG_CONNECTION,
-      )
       // Only the earnings request's own queries count: scheduled jobs and
       // subscribers of the Orders just delivered share the connection.
-      const { headers, isActive } = requestScope()
-      const readOnce = async () => {
-        let response: { status: number } = { status: 0 }
-        const { queries } = await measureQueries(
-          knex,
-          "earnings month",
-          async () => {
-            response = await earnings(month(), { ...admin, ...headers })
-          },
-          isActive,
+      const readQueries = () =>
+        requestQueries(getContainer(), (headers) =>
+          earnings(month(), { ...admin, ...headers }),
         )
-        expect(response.status).toBe(200)
-        return queries
-      }
-      const readQueries = async () => {
-        const counts: number[] = []
-        for (let read = 0; read < 3; read++) counts.push(await readOnce())
-        expect(new Set(counts).size).toBe(1)
-        return counts[0]
-      }
 
       // Every Restaurant has a delivered Order, so a read that skips
       // Restaurants without Orders cannot hide a per-Restaurant loop.
       await deliveredOrder(pizzeriaId)
       await deliveredOrder(burgerId)
       const withTwo = await readQueries()
-      // A scope that tags nothing would count no query at all.
-      expect(withTwo).toBeGreaterThan(0)
 
       for (let index = 0; index < 4; index++) {
         const { data } = await api.post(
@@ -498,7 +485,7 @@ medusaIntegrationTestRunner({
 
       // A per-Restaurant read (#292) would add roughly 17 queries per
       // Restaurant; this allows only a small, fixed tolerance.
-      expect(withSix).toBeLessThanOrEqual(withTwo + 2)
+      expect(withSix).toBeLessThanOrEqual(withTwo + QUERY_COUNT_TOLERANCE)
     })
 
     it("pages, sorts and searches a month's Restaurants while the summary covers them all", async () => {

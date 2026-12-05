@@ -5,6 +5,7 @@ import {
   NEUTRAL,
   pickColor,
   readRequestDashboard,
+  readTab,
   type Panel,
 } from "./dashboard"
 
@@ -130,20 +131,12 @@ describe("host scrape", () => {
 
 const dashboard = readRequestDashboard()
 
-/** The panels between the Host row and the next row. */
+/** The panels of the Host tab, in reading order. */
 function listHostPanels() {
-  const topLevel = dashboard.panels
-  const start = topLevel.findIndex(
-    ({ type, title }) => type === "row" && title === "Host",
-  )
-  if (start < 0) throw new Error("No Host row")
-  const next = topLevel.findIndex(
-    ({ type }, index) => index > start && type === "row",
-  )
-  return topLevel.slice(start + 1, next)
+  return readTab(dashboard, "Host")
 }
 
-describe("Host row", () => {
+describe("Host tab", () => {
   const findPanel = (title: string, type: string) =>
     listHostPanels().find(
       (panel) => panel.title === title && panel.type === type,
@@ -443,9 +436,8 @@ describe("Host row", () => {
   })
 
   it("says in the dashboard which host it is", () => {
-    const text = dashboard.panels
-      .flatMap((panel) => [panel, ...(panel.panels ?? [])])
-      .find(({ title }) => title === "Host scope")!.options!.content!
+    const text = dashboard.panels.find(({ title }) => title === "Host scope")!
+      .options!.content!
     for (const claim of [
       "share of all cores",
       "`node-exporter:9100`",

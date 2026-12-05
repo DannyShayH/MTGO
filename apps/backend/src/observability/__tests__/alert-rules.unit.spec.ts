@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { readComposeService } from "./compose-service"
-import { flattenRows, readRequestDashboard } from "./dashboard"
+import { readRequestDashboard } from "./dashboard"
 
 // Alert mails through Resend (#248), checked at the configuration Grafana
 // provisions. When each rule fires and resolves is the promtool file's oracle
@@ -128,7 +128,7 @@ describe("alert rules", () => {
 
   // Limits are the dashboard's, so a mail and a red stat mean the same thing.
   describe("shares its limit with the dashboard", () => {
-    const panels = flattenRows(readRequestDashboard().panels)
+    const panels = readRequestDashboard().panels
     const findStat = (title: string) =>
       panels.find((panel) => panel.type === "stat" && panel.title === title)!
     /** Where red ends: the value of the step after it. */

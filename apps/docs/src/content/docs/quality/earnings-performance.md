@@ -126,7 +126,10 @@ helper `check-earnings-performance.ts` once used to measure the regression
 in #292), then creates four more Restaurants and reads the same month again.
 Every Restaurant has one delivered Order before its read, so a read that
 skipped Restaurants without Orders could not hide a per-Restaurant loop. The
-query count must not grow by more than a small, fixed tolerance.
+query count must not grow by more than a small, fixed tolerance. The count
+comes from `requestQueries` in
+`apps/backend/integration-tests/helpers/query-count.ts`, which the
+[Admin list query guards](/MTGO/quality/list-query-guards/) share (#319).
 
 Reverting `readSummaries` to one statement read per Restaurant (the
 regression #292 fixed) raises the query count from 34 to 92 over the same

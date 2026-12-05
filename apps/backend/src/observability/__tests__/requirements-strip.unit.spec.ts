@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   NEUTRAL,
-  flattenRows,
   pickColor,
   readRequestDashboard,
+  readTab,
   type Panel,
   type ThresholdStep,
 } from "./dashboard"
@@ -20,16 +20,16 @@ const events = JSON.parse(
 const promtoolTests = readMonitoringFile("tests/dashboard-queries.test.yaml")
 const promtoolCase = (expr: string) => `- expr: '${expr.replace(/'/g, "''")}'`
 
-const requestPanels = flattenRows(dashboard.panels)
-const eventPanels = flattenRows(events.panels)
-
-// The strip is every panel between the Requirements row and the next row.
-const topLevel = dashboard.panels
-const stripRow = topLevel.findIndex(({ title }) => title === "Requirements")
-const nextRow = topLevel.findIndex(
-  ({ type }, index) => index > stripRow && type === "row",
+const requestPanels = dashboard.panels
+// A collapsed row of the events dashboard holds its panels.
+const eventPanels = (events.panels as Panel[]).flatMap(
+  (panel: Panel & { panels?: Panel[] }) =>
+    panel.type === "row" ? (panel.panels ?? []) : [panel],
 )
-const strip = topLevel.slice(stripRow + 1, nextRow)
+
+// The strip is every stat on the Overview tab, the tab the dashboard opens on.
+const overview = readTab(dashboard, "Overview")
+const strip = overview.filter(({ type }) => type === "stat")
 const findStat = (title: string) => {
   const panel = strip.find((candidate) => candidate.title === title)
   expect(panel).toBeDefined()
@@ -139,42 +139,47 @@ const sourceOf = (title: string, panels = requestPanels) => {
 }
 
 describe("Requirements strip on the request dashboard (#184)", () => {
-  // Two full-width lines (#318): response time and failures first, then
-  // capacity, so no stat is narrower than four columns and titles fit.
+  // Three full-width lines: response time first, then failures and the
+  // process, then the host. At least six columns each, so a title reads whole
+  // at 1080p, and Slowest route p95 twice that, for its route pattern.
   const STRIP_LINES = [
     [
       "Browsing p95 within 2 s",
       "Slowest route p95",
       "Order submission p95 within 5 s",
-      "Server failures (5xx)",
     ],
     [
+      "Server failures (5xx)",
       "Event-loop delay p99",
       "Backend memory, 768 MiB cap",
-      "Host memory headroom",
-      "Host disk headroom",
       "Event collection",
     ],
+    ["Host memory headroom", "Host disk headroom"],
   ]
+  const STAT_HEIGHT = 4
 
-  it("opens the dashboard, above Traffic and Latency, two lines of stats", () => {
-    expect(stripRow).toBe(1)
-    expect(topLevel[stripRow]).toMatchObject({ type: "row", collapsed: false })
-    expect(topLevel[nextRow].title).toBe("Traffic and thresholds")
+  it("opens the dashboard on the first tab, three lines of stats under the scope", () => {
+    expect(dashboard.tabs[0].title).toBe("Overview")
     expect(strip.length).toBe(requirements.length + 2)
     expect(strip.map(({ title }) => title)).toEqual(STRIP_LINES.flat())
-    const { y } = topLevel[stripRow].gridPos
+    const [scope] = overview
+    expect(scope.type).toBe("text")
+    const top = scope.gridPos.y + scope.gridPos.h
     STRIP_LINES.forEach((titles, line) => {
       const stats = titles.map(findStat)
       let x = 0
       for (const panel of stats) {
-        expect(panel.type).toBe("stat")
-        expect(panel.gridPos).toMatchObject({ x, y: y + 1 + line * 3, h: 3 })
-        expect(panel.gridPos.w).toBeGreaterThanOrEqual(4)
+        expect(panel.gridPos).toMatchObject({
+          x,
+          y: top + line * STAT_HEIGHT,
+          h: STAT_HEIGHT,
+        })
+        expect(panel.gridPos.w).toBeGreaterThanOrEqual(6)
         x += panel.gridPos.w
       }
       expect(x).toBe(24)
     })
+    expect(findStat("Slowest route p95").gridPos.w).toBeGreaterThanOrEqual(12)
   })
 
   describe.each(requirements)(
@@ -404,7 +409,11 @@ describe("Requirements strip on the request dashboard (#184)", () => {
         legendFormat: "{{method}} {{route}}{{traffic}}",
       })
       expect(expr()).toMatch(/^label_replace\(\(topk\(1, /)
-      expect(options.textMode).toBe("value_and_name")
+      // The route pattern is the answer: shown above its p95, never left out.
+      expect(options).toMatchObject({
+        textMode: "value_and_name",
+        wideLayout: false,
+      })
     })
 
     it("uses the per-route p95 of Latency by route over time, five-minute window", () => {

@@ -19,13 +19,14 @@ The runbooks are
 
 ## Requirements and their metrics
 
-Every measured requirement has one stat in the **Requirements** row at the top
-of **MTOGO — backend API requests and process**, on two lines: response time and
-failures first, then capacity. Each stat reuses the query and colours of an
+Every measured requirement has one stat on the **Overview** tab, the tab
+**MTOGO — backend API requests and process** opens on, on three lines: response
+time first, then failures and the backend process, then the host. Each stat reuses the query and colours of an
 existing panel (named below). The one exception is **Slowest route p95**
 ([#318](https://github.com/DannyShayH/MTGO/issues/318)): it picks the slowest
 route from the per-route p95 and leaves streaming routes and Order submission
-out, so it has a query of its own, tested with the others. A stat with no
+out, so it has a query of its own, tested with the others. It is twice as wide
+as the others and shows the route pattern above its p95. A stat with no
 current evidence reads _Unavailable_ in grey, never green. Each stat's first
 panel link (the link icon in its corner) opens its row here.
 
@@ -63,7 +64,7 @@ from the Deploy workflow:
    to start a few minutes before it.
 2. Use the site for a few minutes: browse a Restaurant, and submit an Order
    with the mock payment provider. Wait for the next refresh (30 seconds).
-3. Read the **Requirements** row. **Browsing p95 within 2 s** and
+3. Read the requirement stats on the **Overview** tab. **Browsing p95 within 2 s** and
    **Server failures (5xx)** should be green. **Order submission p95 within
    5 s** is green after your Order, and _Unavailable_ in grey when no Order
    was submitted in the last five minutes. **Slowest route p95** names the
@@ -90,8 +91,8 @@ sudo mtogo-deploy.sh monitoring update
 
 Then, signed in to Grafana:
 
-- **MTOGO — backend API requests and process** opens with the **Requirements**
-  row at the top.
+- **MTOGO — backend API requests and process** opens on the **Overview** tab,
+  with the requirement stats under the scope line.
 - The old **MTOGO — approved backend events** dashboard is gone from the
   **MTOGO** folder. Provisioning removes a dashboard whose file left Git
   (`disableDeletion: false`, #246).
@@ -156,7 +157,7 @@ When every row is filled, record the acceptance on
 | Check                                                                   | Date and result |
 | ----------------------------------------------------------------------- | --------------- |
 | `monitoring update` installed this release's dashboards                 |                 |
-| Requirements, Traffic and Latency rows on one 1080p screen              |                 |
+| Overview: scope and every requirement stat on one 1080p screen          |                 |
 | The old **MTOGO — approved backend events** dashboard is gone           |                 |
 | As a Viewer: restart marker at the deploy                               |                 |
 | As a Viewer: Browsing p95 and Server failures coloured, stat links open |                 |

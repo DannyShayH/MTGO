@@ -7,10 +7,21 @@ and, for the Droplet,
 Which panel shows which non-functional requirement is in
 [Non-functional requirements and their metrics](../../apps/docs/src/content/docs/quality/monitoring-requirements.md).
 
+## Tabs (Grafana 13 dynamic dashboard)
+
+`grafana/dashboards/backend-requests.json` is a schema v2 dashboard
+(`apiVersion: dashboard.grafana.app/v2beta1`, `kind: Dashboard`): its panels are
+`spec.elements`, placed on tabs in `spec.layout` (a `TabsLayout`, one
+`GridLayout` per tab). Grafana 13 provisions it from this folder, also as the
+home dashboard. Add a panel as an element and place it on exactly one tab, in
+full-width lines; `dashboard-queries.unit.spec.ts` checks the tabs, the sizes and
+that no panel is left unplaced, and `dashboard.ts` reads the file for every
+dashboard check. The events dashboard stays a classic (v1) dashboard.
+
 ## Requirements strip (#184)
 
-The **Requirements** row at the top of the request dashboard has one stat per
-measured requirement, on two lines. Each reuses the query and colours of an
+The **Overview** tab of the request dashboard opens with one stat per
+measured requirement, on three lines. Each reuses the query and colours of an
 existing panel (the events one from `application-events.json`), so it needs no
 promtool case of its own, and links to its row in that table. The exception is
 **Slowest route p95** (#318): its query picks the slowest route pattern without
@@ -70,10 +81,10 @@ each state and the loss limits are in the runbook's health section.
 ## Host (#182)
 
 Node Exporter (`node-exporter:9100`) reads the host's CPU, load, memory,
-swap and free disk for the **Host** row. It shares the internal `host-metrics` network with
+swap and free disk for the **Host** tab. It shares the internal `host-metrics` network with
 Prometheus only, publishes no port and mounts no host folder: `/etc/hostname`
 stands for the root file system and an empty volume for the disk of the Docker
-volumes, both read-only. Prometheus keeps only the series the row shows.
+volumes, both read-only. Prometheus keeps only the series the tab shows.
 `tests/disk-check/compose.yaml` puts a disposable volume in place of the second
 one, to fill it locally. `host-metrics.unit.spec.ts` in the backend guards the
 configuration; the meaning of each panel and the rollback are in
@@ -108,7 +119,7 @@ one-scrape counts, and the Customer menu read and restaurant menu page panels
 of #202 (a slow tail with idle parts and kinds, and no menu reads with the
 storefront DOWN), and the log pipeline panels of #179 (collecting, quiet, Alloy
 or Loki DOWN, dropping, retrying, Docker unreachable, read errors, one scrape, missing
-scrapes, recovered and absent), and the Host row of #182 (CPU and load, healthy, at each
+scrapes, recovered and absent), and the Host tab of #182 (CPU and load, healthy, at each
 threshold, DOWN, absent, one scrape, no swap, a full disk and an unreadable
 disk), and its two range stats of #183 (a dip inside and a deeper one outside
 the displayed range, DOWN for part of it with an older value still within the

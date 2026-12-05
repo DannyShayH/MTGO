@@ -24,6 +24,10 @@ import {
   FIVE_MINUTES,
   restaurantOrdersHarness,
 } from "../helpers/restaurant-orders"
+import {
+  expectPageQueriesIndependentOfSize,
+  LARGE_PAGE,
+} from "../helpers/query-count"
 
 jest.setTimeout(240000)
 
@@ -261,6 +265,21 @@ medusaIntegrationTestRunner({
         expect(
           filtered.data.orders.map(({ id }: { id: string }) => id).sort(),
         ).toEqual([legacy.id, lastPaid.id].sort())
+      })
+
+      it("reads an Admin page of two and of ten Orders in the same number of queries (#319)", async () => {
+        for (let index = 0; index <= LARGE_PAGE; index++)
+          await placePaidOrder(pizzeriaId)
+
+        await expectPageQueriesIndependentOfSize(
+          getContainer(),
+          (limit, headers) =>
+            api.get("/admin/orders", {
+              headers: { ...admin, ...headers },
+              params: { limit },
+            }),
+          (data: { orders: unknown[] }) => data.orders,
+        )
       })
 
       it("recovers an interrupted placement when its purchase review and terms are unavailable", async () => {

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { readComposeService } from "./compose-service"
+import { readRequestDashboard } from "./dashboard"
 
 // Log pipeline failures (#179), checked at the configuration the stacks run
 // with. The outage itself is exercised on real containers by
@@ -202,9 +203,7 @@ describe("collection diagnostics", () => {
     const topLevel = dashboard.panels as Panel[]
 
     it("shows times in the viewer's time zone, like the request dashboard", () => {
-      const requests = JSON.parse(
-        read("grafana/dashboards/backend-requests.json"),
-      )
+      const requests = readRequestDashboard()
       expect(dashboard.timezone).toBe("browser")
       expect(requests.timezone).toBe(dashboard.timezone)
     })
@@ -251,9 +250,7 @@ describe("collection diagnostics", () => {
     })
 
     it("marks backend restarts like the request dashboard", () => {
-      const requests = JSON.parse(
-        read("grafana/dashboards/backend-requests.json"),
-      )
+      const requests = readRequestDashboard()
       const restarts = (list: { name: string }[]) =>
         list.find(({ name }) => name === "Backend restarts")
       expect(restarts(dashboard.annotations.list)).toEqual(
