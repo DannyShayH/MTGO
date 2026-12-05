@@ -861,11 +861,13 @@ medusaIntegrationTestRunner({
        * Moves an Order's recorded times as history would hold them: the
        * placement and the copied pickup and handover on its operation record,
        * and the pickup and handover on its delivery. `null` removes a time.
+       * A requested delivery time makes it a Scheduled Order (#304).
        */
       const retime = async (
         orderId: string,
         times: {
           placed_at?: Date | null
+          requested_delivery_at?: Date | null
           picked_up_at?: Date | null
           handed_over_at?: Date | null
         },
@@ -876,6 +878,9 @@ medusaIntegrationTestRunner({
         await operations().updateOrderOperations({
           id: record.id,
           ...("placed_at" in times && { placed_at: times.placed_at }),
+          ...("requested_delivery_at" in times && {
+            requested_delivery_at: times.requested_delivery_at,
+          }),
           ...("picked_up_at" in times && {
             delivery_picked_up_at: times.picked_up_at,
           }),
@@ -947,6 +952,7 @@ medusaIntegrationTestRunner({
           exclusions: [
             { reason: "no_placement_time", count: 1 },
             { reason: "no_handover_time", count: 0 },
+            { reason: "scheduled_order", count: 0 },
           ],
         })
       })
@@ -963,6 +969,7 @@ medusaIntegrationTestRunner({
         expect(processing_time.exclusions).toEqual([
           { reason: "no_placement_time", count: 0 },
           { reason: "no_handover_time", count: 1 },
+          { reason: "scheduled_order", count: 0 },
         ])
       })
 
@@ -1155,6 +1162,201 @@ medusaIntegrationTestRunner({
           previous_7_days_average_seconds: 1800,
           change_from_previous_7_days_percent: 50,
         })
+      })
+
+      describe("Scheduled Orders (#304)", () => {
+        /**
+         * A delivered Order placed `processingMinutes` and picked up
+         * `transitMinutes` before its handover, scheduled for the handover
+         * time when `scheduled`.
+         */
+        const handedOverAt = async (
+          at: number,
+          processingMinutes: number,
+          transitMinutes: number,
+          scheduled = false,
+        ) => {
+          const order = await delivered()
+          await retime(order.id, {
+            placed_at: new Date(at - processingMinutes * MINUTE),
+            requested_delivery_at: scheduled ? new Date(at) : null,
+            picked_up_at: new Date(at - transitMinutes * MINUTE),
+            handed_over_at: new Date(at),
+          })
+        }
+
+        it("leaves a handed-over Scheduled Order out of processing time as scheduled_order in the 24 hours, its comparison and each day, and keeps it in transit time", async () => {
+          // 10:00 on Monday 26 October 2026, Copenhagen time.
+          const now = new Date("2026-10-26T09:00:00.000Z")
+          await handedOverAt(Date.parse("2026-10-20T12:00:00.000Z"), 40, 10)
+          // Placed 15:00 for 18:30 the same day: three and a half hours.
+          await handedOverAt(
+            Date.parse("2026-10-20T16:30:00.000Z"),
+            210,
+            20,
+            true,
+          )
+          // Today: in the 24 hours only.
+          await handedOverAt(Date.parse("2026-10-26T07:00:00.000Z"), 30, 12)
+          await handedOverAt(
+            Date.parse("2026-10-26T08:00:00.000Z"),
+            200,
+            14,
+            true,
+          )
+
+          const figures = await readAt(now)
+          expect(figures.times_per_day.processing_time).toEqual(
+            expect.objectContaining({
+              included: 1,
+              average_seconds: 40 * 60,
+              exclusions: [
+                { reason: "no_placement_time", count: 0 },
+                { reason: "no_handover_time", count: 0 },
+                { reason: "scheduled_order", count: 1 },
+              ],
+            }),
+          )
+          // (10 + 20) / 2 minutes: transit time measures it as any other.
+          expect(figures.times_per_day.delivery_transit_time).toMatchObject({
+            included: 2,
+            average_seconds: 15 * 60,
+          })
+          const day = figures.times_per_day.periods.find(
+            ({ starts_on }) => starts_on === "2026-10-20",
+          )
+          expect(day).toMatchObject({
+            processing_time: { included: 1, average_seconds: 40 * 60 },
+            delivery_transit_time: { included: 2, average_seconds: 15 * 60 },
+          })
+          // 30 minutes against the seven days' 40 is 25% faster.
+          expect(figures.processing_time).toMatchObject({
+            included: 1,
+            average_seconds: 30 * 60,
+            previous_7_days_average_seconds: 40 * 60,
+            change_from_previous_7_days_percent: -25,
+            exclusions: [
+              { reason: "no_placement_time", count: 0 },
+              { reason: "no_handover_time", count: 0 },
+              { reason: "scheduled_order", count: 1 },
+            ],
+          })
+          // (12 + 14) / 2 minutes.
+          expect(figures.delivery_transit_time).toMatchObject({
+            included: 2,
+            average_seconds: 13 * 60,
+          })
+        })
+
+        it("has a day of only Scheduled Orders without a processing time average, never zero", async () => {
+          const now = new Date("2026-10-26T09:00:00.000Z")
+          await handedOverAt(
+            Date.parse("2026-10-21T12:00:00.000Z"),
+            180,
+            10,
+            true,
+          )
+
+          const figures = await readAt(now)
+          const day = figures.times_per_day.periods.find(
+            ({ starts_on }) => starts_on === "2026-10-21",
+          )
+          expect(day?.processing_time).toEqual({
+            included: 0,
+            average_seconds: null,
+          })
+          expect(day?.delivery_transit_time).toEqual({
+            included: 1,
+            average_seconds: 10 * 60,
+          })
+        })
+
+        it("counts an Order without a placement time once, under no_placement_time, even with a requested time", async () => {
+          const handover = Date.now() - 60 * MINUTE
+          const order = await delivered()
+          await retime(order.id, {
+            placed_at: null,
+            requested_delivery_at: new Date(handover),
+            handed_over_at: new Date(handover),
+          })
+
+          const response = await read()
+          expect(response.data.processing_time.exclusions).toEqual([
+            { reason: "no_placement_time", count: 1 },
+            { reason: "no_handover_time", count: 0 },
+            { reason: "scheduled_order", count: 0 },
+          ])
+        })
+
+        it("shows Restaurant staff the same scheduled_order exclusion operators see", async () => {
+          const handover = Date.now() - 60 * MINUTE
+          await handedOverAt(handover, 35, 10)
+          await handedOverAt(handover, 240, 10, true)
+
+          const operator = await api.get(
+            `/admin/operations?restaurant_id=${pizzeriaId}`,
+            { headers: admin, validateStatus: () => true },
+          )
+          const own = await api.get(
+            `/partner/restaurants/${pizzeriaId}/operations`,
+            { headers: staff, validateStatus: () => true },
+          )
+          expect(operator.status).toBe(200)
+          expect(own.status).toBe(200)
+          const expected = {
+            included: 1,
+            average_seconds: 35 * 60,
+            exclusions: [
+              { reason: "no_placement_time", count: 0 },
+              { reason: "no_handover_time", count: 0 },
+              { reason: "scheduled_order", count: 1 },
+            ],
+          }
+          expect(operator.data.processing_time).toMatchObject(expected)
+          expect(own.data.processing_time).toMatchObject(expected)
+          expect(own.data.times_per_day.processing_time).toEqual(
+            operator.data.times_per_day.processing_time,
+          )
+          // Staff see processing time only, so compare that per period.
+          const processingByPeriod = (
+            periods: { starts_on: string; processing_time: unknown }[],
+          ) =>
+            periods.map(({ starts_on, processing_time }) => ({
+              starts_on,
+              processing_time,
+            }))
+          expect(processingByPeriod(own.data.times_per_day.periods)).toEqual(
+            processingByPeriod(operator.data.times_per_day.periods),
+          )
+        })
+
+        it.each([
+          { range: "12_weeks" as const, starts_on: "2026-09-14" },
+          { range: "12_months" as const, starts_on: "2026-09-01" },
+        ])(
+          "leaves a Scheduled Order out of processing time in the $range series and keeps it in transit time",
+          async ({ range, starts_on }) => {
+            // 10:00 on Monday 26 October 2026, Copenhagen time.
+            const now = new Date("2026-10-26T09:00:00.000Z")
+            // Tuesday 15 September: in ISO week 38 and in September.
+            const at = Date.parse("2026-09-15T10:00:00.000Z")
+            await handedOverAt(at, 40, 10)
+            await handedOverAt(at, 210, 20, true)
+
+            const figures = await readAt(now, { type: "platform" }, range)
+            expect(figures.times_per_day.processing_time).toMatchObject({
+              included: 1,
+              average_seconds: 40 * 60,
+            })
+            const period = figures.times_per_day.periods.find(
+              (candidate) => candidate.starts_on === starts_on,
+            )
+            expect(period).toMatchObject({
+              processing_time: { included: 1, average_seconds: 40 * 60 },
+              delivery_transit_time: { included: 2, average_seconds: 15 * 60 },
+            })
+          },
+        )
       })
 
       it("reads handovers through the delivery-end-time indexes", async () => {

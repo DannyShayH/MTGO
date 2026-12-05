@@ -18,6 +18,7 @@ describe("Order processing time", () => {
         average_seconds: 2400,
         no_placement_time: 1,
         no_handover_time: 0,
+        scheduled_order: 0,
       },
       average: 2400,
       reason: "EP: 30, 40 and 50 minutes and a legacy Order give 40 over 3",
@@ -28,6 +29,7 @@ describe("Order processing time", () => {
         average_seconds: null,
         no_placement_time: 0,
         no_handover_time: 1,
+        scheduled_order: 0,
       },
       average: null,
       reason: "EP: no Order included has no average, never zero",
@@ -38,9 +40,22 @@ describe("Order processing time", () => {
         average_seconds: 2400.6666,
         no_placement_time: 0,
         no_handover_time: 0,
+        scheduled_order: 0,
       },
       average: 2401,
       reason: "BVA: the database average rounds to whole seconds",
+    },
+    {
+      counts: {
+        included: 0,
+        average_seconds: null,
+        no_placement_time: 0,
+        no_handover_time: 0,
+        scheduled_order: 2,
+      },
+      average: null,
+      reason:
+        "EP: only Scheduled Orders handed over have no average, never zero (#304)",
     },
   ])("$reason", ({ counts, average }) => {
     expect(processingTimeFigure(counts, period)).toEqual({
@@ -50,6 +65,7 @@ describe("Order processing time", () => {
       exclusions: [
         { reason: "no_placement_time", count: counts.no_placement_time },
         { reason: "no_handover_time", count: counts.no_handover_time },
+        { reason: "scheduled_order", count: counts.scheduled_order },
       ],
     })
   })
@@ -146,6 +162,7 @@ describe("Handover times per day", () => {
           average_seconds: 2400,
           no_placement_time: 1,
           no_handover_time: 0,
+          scheduled_order: 0,
         },
         transitTotal: { included: 1, average_seconds: 900, no_pickup_time: 1 },
       },
@@ -184,6 +201,7 @@ describe("Handover times per day", () => {
       exclusions: [
         { reason: "no_placement_time", count: 1 },
         { reason: "no_handover_time", count: 0 },
+        { reason: "scheduled_order", count: 0 },
       ],
     })
     expect(figure.delivery_transit_time.exclusions).toEqual([
@@ -205,6 +223,7 @@ describe("Handover times per day", () => {
           average_seconds: 2520,
           no_placement_time: 0,
           no_handover_time: 2,
+          scheduled_order: 0,
         },
         transitTotal: { included: 38, average_seconds: 660, no_pickup_time: 2 },
       },

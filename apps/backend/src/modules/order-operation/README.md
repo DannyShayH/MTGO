@@ -380,10 +380,14 @@ the workflow sends and checks with `EXPLAIN` that each can use the index.
 database, `delivery_ended_at - placed_at` in seconds for records with
 `delivery_outcome = 'delivered'` and `delivery_ended_at` in the period
 (inclusive, exclusive). Cancelled and `not_delivered` records are never in it.
-It returns `{ included, average_seconds, no_placement_time, no_handover_time }`:
+It returns `{ included, average_seconds, no_placement_time, no_handover_time, scheduled_order }`:
 
-- `included` counts the handovers with a placement time; `average_seconds` is
-  `null` when none is included, never zero.
+- `included` counts the handovers with a placement time and no
+  `requested_delivery_at`; `average_seconds` is their average, `null` when
+  none is included, never zero.
+- `scheduled_order` counts Scheduled Orders handed over in the period (#304).
+  They wait for their requested time, so placement to handover is not
+  kitchen speed and they are left out of the average.
 - `no_placement_time` counts handovers in the period without `placed_at`
   (legacy Orders).
 - `no_handover_time` counts delivered records without `delivery_ended_at`.
@@ -400,7 +404,9 @@ handover time over the same period.
 groups the same handovers by the Copenhagen day, ISO week or month of
 `delivery_ended_at` (#267) and returns `{ starts_on, included, average_seconds }`
 for each period with a handover, `starts_on` its first date as `YYYY-MM-DD`,
-for the trend over the chosen range. Exclusions are counted once for the
+for the trend over the chosen range. Scheduled Orders are left out the same
+way, so a period with only Scheduled Orders has `included: 0` and no
+average. Exclusions are counted once for the
 whole range by `averageProcessingTime`. The same index serves it; on two
 years of history the 12-month read used it in 23 ms (ADR-0015, #267
 revision).

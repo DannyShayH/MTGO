@@ -7,9 +7,12 @@ import {
   type Period,
 } from "./volume"
 
-/** Why an Order was left out of a time measure (#262). */
+/** Why an Order was left out of a time measure (#262, #304). */
 export type ExclusionReason =
-  "no_placement_time" | "no_handover_time" | "no_pickup_time"
+  | "no_placement_time"
+  | "no_handover_time"
+  | "no_pickup_time"
+  | "scheduled_order"
 
 const excluded = (reason: ExclusionReason, count: number) => ({
   reason,
@@ -23,7 +26,8 @@ const wholeSeconds = (value: number | null) =>
 /**
  * Order processing time (ADR-0015): placement to handover for Orders handed
  * over in the period, as an average over the Orders included. An Order
- * missing either time is excluded by reason, never counted as zero; each
+ * missing either time is excluded by reason, never counted as zero, and so
+ * is a Scheduled Order, which waits for its requested time (#304); each
  * reason is named, zero when none.
  */
 export const processingTimeFigure = (
@@ -36,6 +40,7 @@ export const processingTimeFigure = (
   exclusions: [
     excluded("no_placement_time", counts.no_placement_time),
     excluded("no_handover_time", counts.no_handover_time),
+    excluded("scheduled_order", counts.scheduled_order),
   ],
 })
 

@@ -223,7 +223,8 @@ export type ComparedTimeMeasure<Reason extends string = string> =
     previous_7_days_average_seconds: number | null
   }
 
-export type ProcessingExclusionReason = "no_placement_time" | "no_handover_time"
+export type ProcessingExclusionReason =
+  "no_placement_time" | "no_handover_time" | "scheduled_order"
 export type TransitExclusionReason = "no_pickup_time"
 export type ExclusionReason = ProcessingExclusionReason | TransitExclusionReason
 
@@ -467,6 +468,7 @@ export const exclusionReasonLabels: Record<ExclusionReason, string> = {
   no_placement_time: "no placement time",
   no_handover_time: "no handover time",
   no_pickup_time: "no pickup time",
+  scheduled_order: "scheduled for later",
 }
 
 /**

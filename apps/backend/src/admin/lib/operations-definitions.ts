@@ -131,7 +131,7 @@ export const operationsDefinitions = (
       },
       {
         term: "Excluded Orders",
-        text: "An Order missing a time is left out of the average and shown as excluded with the reason (no placement, pickup or handover time), so missing data is never counted as zero.",
+        text: "An Order missing a time is left out of the average and shown as excluded with the reason (no placement, pickup or handover time), so missing data is never counted as zero. A Scheduled Order is left out of processing time as scheduled for later, because it waits for the time the Customer asked for; its transit time counts like any other.",
       },
       {
         term: "Against the previous 7 days",

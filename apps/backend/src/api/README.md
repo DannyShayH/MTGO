@@ -2143,10 +2143,12 @@ named, `0` when none:
 
 - `processing_time`: placement to handover. Cancelled and not-delivered Orders
   are never in it. Exclusions are `no_placement_time` (a legacy Order handed
-  over in the period) and `no_handover_time` (a delivered Order without a
-  handover time, placed in the period).
-- `delivery_transit_time`: pickup to handover. The exclusion is
-  `no_pickup_time`.
+  over in the period), `no_handover_time` (a delivered Order without a
+  handover time, placed in the period) and `scheduled_order` (#304: a
+  Scheduled Order handed over in the period, which waits for its requested
+  time, so it is never averaged with as soon as possible Orders).
+- `delivery_transit_time`: pickup to handover, Scheduled Orders included. The
+  exclusion is `no_pickup_time`.
 
 Both also carry `previous_7_days_average_seconds`, the same measure's average
 over the previous seven complete Copenhagen days whatever `range` is, and

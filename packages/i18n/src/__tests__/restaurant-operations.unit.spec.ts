@@ -95,6 +95,22 @@ test("included Orders and exclusions read as one line each", () => {
   assert.equal(operationsExclusionText([], "da"), "Ingen udeladt")
 })
 
+test("a Scheduled Order left out of processing time reads as scheduled for later in both languages (#304)", () => {
+  const exclusions = [
+    { reason: "no_placement_time", count: 0 },
+    { reason: "no_handover_time", count: 0 },
+    { reason: "scheduled_order", count: 2 },
+  ] as const
+  assert.equal(
+    operationsExclusionText([...exclusions], "da"),
+    "2 udeladt: planlagt til senere",
+  )
+  assert.equal(
+    operationsExclusionText([...exclusions], "en"),
+    "2 excluded: scheduled for later",
+  )
+})
+
 test("Busy hours names the busiest weekday and hour in both languages, or no Orders", () => {
   const busiest = { weekday: 5, local_time: "18:00", average: 14.2 }
   assert.equal(

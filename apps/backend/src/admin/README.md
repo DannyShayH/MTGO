@@ -256,6 +256,15 @@ Deliveries list shows. The widget is hidden for a cancelled Order, and after
 a cancellation it shows the same outcome message. Placement is controlled in
 the Dashboard Editor.
 
+Beside it, the `widgets/requested-delivery-order.tsx` widget
+(`order.details.side`, #304) shows a Scheduled Order's requested time, so an
+operator can answer a Customer asking when the Order was wanted: "Requested delivery: 3 Dec 2026,
+18:30 (Copenhagen)" (`requestedDeliveryText` in `lib/requested-delivery.ts`).
+It reads `order_operation.requested_delivery_at` through Medusa's Admin Order
+read (`fields=id,order_operation.requested_delivery_at`) and the read-only
+Order link; no MTOGO route is needed. An as soon as possible Order shows
+nothing.
+
 ## Restaurant statements (#230, #232, #233)
 
 `routes/restaurants/[id]/statements/page.tsx` shows a Restaurant's monthly
@@ -554,7 +563,10 @@ handover"), so the delivery part is never read as the whole wait. Each shows:
 
 - the average to the whole minute as people say it (`formatDuration`: "53 min",
   "2 h 3 min"), or "No average" instead of 0 when no Order is included;
-- "78 Orders · none excluded", or the exclusions from `exclusionSummary`;
+- "78 Orders · none excluded", or the exclusions from `exclusionSummary`,
+  named by `exclusionReasonLabels`: no placement, handover or pickup time,
+  and "scheduled for later" for a Scheduled Order left out of processing
+  time (#304);
 - the change from the previous seven days (`previous_7_days_average_seconds`,
   whatever the range) from `changeSummary`, such as "19%
   faster than the 7-day average of 43 min" in green with an up arrow, or

@@ -32,7 +32,8 @@ export type CancellationCategory =
 export type UnfulfilledCause = CancellationCategory | "delivery_failed"
 export type CauseGroup = "customer" | "restaurant" | "mtogo"
 
-export type ProcessingExclusionReason = "no_placement_time" | "no_handover_time"
+export type ProcessingExclusionReason =
+  "no_placement_time" | "no_handover_time" | "scheduled_order"
 
 export type ProcessingTime = {
   period: Period

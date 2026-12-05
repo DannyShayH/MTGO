@@ -127,6 +127,16 @@ describe("Time measure wording (#262)", () => {
     ).toBe("3 excluded: 2 no handover time, 1 no placement time")
   })
 
+  it('reads "1 excluded: scheduled for later" for one Scheduled Order (#304)', () => {
+    expect(
+      exclusionSummary([
+        { reason: "no_placement_time", count: 0 },
+        { reason: "no_handover_time", count: 0 },
+        { reason: "scheduled_order", count: 1 },
+      ]),
+    ).toBe("1 excluded: scheduled for later")
+  })
+
   it('reads "None excluded" when every Order is included', () => {
     expect(exclusionSummary([{ reason: "no_pickup_time", count: 0 }])).toBe(
       "None excluded",

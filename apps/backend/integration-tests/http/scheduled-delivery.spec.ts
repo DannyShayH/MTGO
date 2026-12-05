@@ -128,6 +128,15 @@ medusaIntegrationTestRunner({
       expect(detail.data.order.requested_delivery_at).toBe(
         offered.data.times[0].at,
       )
+      // The Admin Order page reads it through the link (#304).
+      const { admin } = harness.seeded()
+      const adminOrder = await api.get(
+        `/admin/orders/${order.id}?fields=id,order_operation.requested_delivery_at`,
+        { headers: admin },
+      )
+      expect(adminOrder.data.order.order_operation.requested_delivery_at).toBe(
+        offered.data.times[0].at,
+      )
     })
 
     it.each(["stale", "disabled", "closed", "outside_hours"])(
@@ -240,6 +249,13 @@ medusaIntegrationTestRunner({
       )
       const order = (await harness.complete(cartId)).data.order
       expect(order.order_operation.requested_delivery_at).toBeNull()
+      const adminOrder = await api.get(
+        `/admin/orders/${order.id}?fields=id,order_operation.requested_delivery_at`,
+        { headers: harness.seeded().admin },
+      )
+      expect(
+        adminOrder.data.order.order_operation.requested_delivery_at,
+      ).toBeNull()
     })
   },
 })

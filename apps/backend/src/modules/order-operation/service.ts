@@ -90,7 +90,10 @@ end`
 
 /** Order processing time as the database averages it (#262). */
 export type ProcessingTimeCounts = {
-  /** Orders handed over in the period with a placement time. */
+  /**
+   * As soon as possible Orders handed over in the period with a placement
+   * time; Scheduled Orders are counted apart (#304).
+   */
   included: number
   /** Their average from placement to handover, null when none is included. */
   average_seconds: number | null
@@ -98,6 +101,8 @@ export type ProcessingTimeCounts = {
   no_placement_time: number
   /** Orders delivered without a handover time, placed in the period. */
   no_handover_time: number
+  /** Scheduled Orders handed over in the period (#304). */
+  scheduled_order: number
 }
 
 export type CancellationCommand = {
@@ -395,7 +400,9 @@ class OrderOperationModuleService extends MedusaService({
    * Delivered records handed over in a period, from `starts_at` inclusive to
    * `ends_at` exclusive, with the placement-to-handover columns each
    * processing-time read groups differently (#262). Selected by handover
-   * time alone, so the delivery-end-time index serves it.
+   * time alone, so the delivery-end-time index serves it. Only as soon as
+   * possible Orders are averaged: a Scheduled Order waits for its requested
+   * time, so its placement-to-handover time is not kitchen speed (#304).
    */
   private handedOverIn(
     manager: EntityManager,
@@ -407,9 +414,11 @@ class OrderOperationModuleService extends MedusaService({
       .where("o.delivery_ended_at", ">=", new Date(period.starts_at))
       .where("o.delivery_ended_at", "<", new Date(period.ends_at))
       .select(
-        knex.raw("count(o.placed_at) as included"),
         knex.raw(
-          "avg(extract(epoch from o.delivery_ended_at - o.placed_at)) as average_seconds",
+          "count(o.placed_at) filter (where o.requested_delivery_at is null) as included",
+        ),
+        knex.raw(
+          "avg(extract(epoch from o.delivery_ended_at - o.placed_at)) filter (where o.requested_delivery_at is null) as average_seconds",
         ),
       )
   }
@@ -422,6 +431,7 @@ class OrderOperationModuleService extends MedusaService({
    * data is counted by reason, never averaged as zero: a handed-over Order
    * without a placement time (legacy), and a delivered Order without a
    * handover time, which can only be placed in the period by its placement.
+   * A Scheduled Order handed over in the period is counted apart (#304).
    */
   @InjectManager()
   async averageProcessingTime(
@@ -440,10 +450,15 @@ class OrderOperationModuleService extends MedusaService({
         .raw(
           "count(*) filter (where o.placed_at is null) as no_placement_time",
         ),
+      manager.getKnex().raw(
+        // A legacy Order is counted once, under no_placement_time.
+        "count(*) filter (where o.requested_delivery_at is not null and o.placed_at is not null) as scheduled_order",
+      ),
     )) as {
       included: string
       average_seconds: string | null
       no_placement_time: string
+      scheduled_order: string
     }[]
     const [withoutHandover] = (await this.delivered(manager, scope)
       .whereNull("o.delivery_ended_at")
@@ -455,14 +470,16 @@ class OrderOperationModuleService extends MedusaService({
       average_seconds: averageOrNull(handedOver.average_seconds),
       no_placement_time: Number(handedOver.no_placement_time),
       no_handover_time: Number(withoutHandover.count),
+      scheduled_order: Number(handedOver.scheduled_order),
     }
   }
 
   /**
    * Averages Order processing time per Copenhagen day, ISO week or month of
    * the handover (#262, #267), each as its first date, `YYYY-MM-DD`. A
-   * period without handovers is absent; exclusions are counted once for the
-   * whole range by `averageProcessingTime`.
+   * period without handovers is absent, and one with only Scheduled Orders
+   * has none included and no average (#304); exclusions are counted once
+   * for the whole range by `averageProcessingTime`.
    */
   @InjectManager()
   async averageProcessingTimeByCopenhagenPeriod(

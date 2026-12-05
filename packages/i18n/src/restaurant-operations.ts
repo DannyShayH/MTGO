@@ -70,6 +70,7 @@ export const RESTAURANT_OPERATIONS_TEXT = {
     excluded: "{count} udeladt: {reasons}",
     reason_no_placement_time: "intet afgivelsestidspunkt",
     reason_no_handover_time: "intet afleveringstidspunkt",
+    reason_scheduled_order: "planlagt til senere",
     change_none: "Ingen forrige 7 dage at sammenligne med",
     change_same: "Som gennemsnittet for 7 dage på {previous}",
     change_faster:
@@ -217,6 +218,7 @@ export const RESTAURANT_OPERATIONS_TEXT = {
     excluded: "{count} excluded: {reasons}",
     reason_no_placement_time: "no placement time",
     reason_no_handover_time: "no handover time",
+    reason_scheduled_order: "scheduled for later",
     change_none: "No previous 7 days to compare with",
     change_same: "Same as the 7-day average of {previous}",
     change_faster: "{percent}% faster than the 7-day average of {previous}",
@@ -425,7 +427,7 @@ export function operationsIncludedText(count: number, locale: Locale) {
  */
 export function operationsExclusionText(
   exclusions: {
-    reason: "no_placement_time" | "no_handover_time"
+    reason: "no_placement_time" | "no_handover_time" | "scheduled_order"
     count: number
   }[],
   locale: Locale,
