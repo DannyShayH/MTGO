@@ -83,6 +83,30 @@ export const FLOW_CORRECTIONS: FlowCorrection[] = [
     },
     start: { startedAt: "2026-11-19", workStartedAt: "2026-11-19T07:21:48Z" },
   },
+  {
+    number: 280,
+    reason:
+      "Moved from Backlog to In Progress by hand without gh workon, so no Start date; both values come from that move",
+    start: { startedAt: "2026-11-30", workStartedAt: "2026-11-30T09:23:01Z" },
+  },
+  {
+    number: 293,
+    reason:
+      "Moved from Ready to In Progress without the Start date being set; both values come from that move",
+    start: { startedAt: "2026-12-03", workStartedAt: "2026-12-03T11:57:57Z" },
+  },
+  {
+    number: 299,
+    reason:
+      "Went from Ready straight to Delivery Initiated, so no In Progress event and no Start date; both values come from the assignment at 23:47 Copenhagen (first commit 23:33 UTC)",
+    start: { startedAt: "2026-12-02", workStartedAt: "2026-12-02T22:47:34Z" },
+  },
+  {
+    number: 244,
+    reason:
+      "The team's agreement to keep Leaflet was not started with gh workon, so no Start date or In Progress event; the team estimates 45 minutes of work before the close",
+    start: { startedAt: "2026-12-01", workStartedAt: "2026-12-01T10:29:37Z" },
+  },
 ]
 
 /**

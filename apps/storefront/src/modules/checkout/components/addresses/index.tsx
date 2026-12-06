@@ -30,6 +30,7 @@ import { useParams, useRouter } from "next/navigation"
 import { useActionState, useRef, useState } from "react"
 import BillingAddress from "../billing_address"
 import ErrorMessage from "../error-message"
+import RequestedDelivery from "../requested-delivery"
 import ShippingAddress from "../shipping-address"
 import { SubmitButton } from "../submit-button"
 import StepEditButton from "../step-edit-button"
@@ -295,33 +296,17 @@ const Addresses = ({
               </p>
             )}
             {deliveryTimes.length > 0 && (
-              <label className="mt-6 flex flex-col gap-2">
-                <span>{SCHEDULED_DELIVERY_TEXT[locale].label}</span>
-                {/* Mounted again when fresh offered times drop the selected
-                    one, so the default follows them after a refusal (#301). */}
-                <select
-                  key={deliveryChoice.selected}
-                  name="requested_delivery_at"
-                  defaultValue={deliveryChoice.selected}
-                  aria-describedby={
-                    deliveryChoice.stale
-                      ? "requested-delivery-stale"
-                      : undefined
-                  }
-                  className="min-h-12 rounded-md border border-mtogo-border-subtle px-3"
-                >
-                  <option value="">
-                    {SCHEDULED_DELIVERY_TEXT[locale].asap}
-                  </option>
-                  <optgroup label={SCHEDULED_DELIVERY_TEXT[locale].later}>
-                    {deliveryTimes.map((time) => (
-                      <option key={time.at} value={time.at}>
-                        {time.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </label>
+              // Mounted again when fresh offered times drop the selected one,
+              // so the default follows them after a refusal (#301).
+              <RequestedDelivery
+                key={deliveryChoice.selected}
+                locale={locale}
+                deliveryTimes={deliveryTimes}
+                selected={deliveryChoice.selected}
+                describedBy={
+                  deliveryChoice.stale ? "requested-delivery-stale" : undefined
+                }
+              />
             )}
             <SubmitButton className="mt-6" data-testid="submit-address-button">
               {text.continueToPayment}

@@ -104,6 +104,32 @@ describe("flow corrections", () => {
     expect(corrected.cycleTime).toMatchObject([{ number: 99, days: 11 }])
   })
 
+  it("measures a filled start across Copenhagen midnight from the Copenhagen date and the UTC time", () => {
+    const closedAt = "2026-12-03T01:04:06Z"
+    const startedLateEvening = closedLate({
+      closedAt,
+      startedAt: null,
+      workStartedAt: null,
+      statusChanges: [{ to: "Done", at: closedAt }],
+      stateChanges: [{ state: "CLOSED", at: closedAt }],
+    })
+    const start: FlowCorrection = {
+      number: 99,
+      reason: "Assigned at 23:47 Copenhagen, no In Progress event",
+      start: { startedAt: "2026-12-02", workStartedAt: "2026-12-02T22:47:34Z" },
+    }
+    const observedAt = "2026-12-05T12:00:00Z"
+    const metrics = calculateFlowMetrics(
+      board([startedLateEvening]),
+      observedAt,
+      [start],
+    )
+    expect(metrics.dataProblems).toEqual([])
+    expect(metrics.cycleTime).toMatchObject([
+      { number: 99, closedAt: "2026-12-03", days: 1, elapsedMinutes: 137 },
+    ])
+  })
+
   it("never replaces a start the board already has", () => {
     const metrics = calculateFlowMetrics(board([closedLate()]), OBSERVED_AT, [
       {

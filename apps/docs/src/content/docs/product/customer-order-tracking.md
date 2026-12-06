@@ -222,6 +222,13 @@ They promise no availability, and access can be withdrawn without notice. The
 map honours all of this. Leaflet requests only the visible tiles and shows the
 credit bottom right. A failed or withdrawn service falls back to the text.
 
+**Dependency agreement (#244).** The team agreed to keep `leaflet` 1.9.4 and
+`@types/leaflet` 1.9.22 in `apps/storefront`, as the coding standard requires
+for a new dependency. Leaflet is the map library the OpenStreetMap tile usage
+policy expects. It has no runtime dependencies of its own and is loaded only in
+the browser, when the map is shown. Only the presentation adapter in
+`delivery-map/` uses it.
+
 **What leaves the site.** Only tile requests, which reveal the area around the
 agent's measured position. The tile images use the referrer policy
 `strict-origin-when-cross-origin`, so the Referer is the site

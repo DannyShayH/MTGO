@@ -26,7 +26,8 @@ flowchart TD
 
   subgraph ready["Ready flow: all four must pass"]
     backend["Backend<br/>trunk-worthy · ESLint<br/>module integration tests"]
-    shards["Coverage shards 1–3<br/>unit + HTTP integration"] --> gate["Coverage threshold 80%"]
+    shards["Coverage shards 1–3<br/>unit + HTTP integration<br/>latency checks"] --> gate["Coverage threshold 80%"]
+    shards -.-> latency["Latency summary<br/>information only"]
     apps["Applications<br/>production builds<br/>affected Playwright journeys"]
     docs["Docs<br/>Vitest · astro check<br/>build · link check"]
   end
@@ -35,7 +36,7 @@ flowchart TD
   backend & gate & apps & docs --> merge(["main fast-forwarded<br/>issue closed"])
 
   subgraph after["After the merge"]
-    sonar{{"SonarQube Cloud<br/>quality gate"}}
+    sonar{{"SonarQube Cloud<br/>quality gate<br/>a failure gets a fix issue"}}
     staging["Docs site and staging<br/>deployment"]
   end
 
@@ -44,24 +45,28 @@ flowchart TD
 
 Every box blocks the next step: a failed check stops the change where it is,
 and you fix it on the issue branch (see [when a check fails](#when-a-check-fails)).
-The checks after the merge no longer block `main`. Hexagons are the automatic
+The latency checks are tests inside the coverage shards, so a missed response
+time blocks the merge like a failing test (see
+[latency checks](#latency-checks-and-their-measurements)). A dashed arrow leads
+to a report that never blocks. The checks after the merge no longer block
+`main`: a failed SonarQube gate gets a fix issue. Hexagons are the automatic
 checks people meet most often.
 
 ## What runs where
 
-| Stage                       | Trigger                                                                                                   | Checks                                                                                                                                                                                | Blocks `main`?    |
-| --------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| Local checks                | You, before `gh wrapup`                                                                                   | `npm run lint`, `test:affected -- --coverage` in `apps/backend`, `npm test` in each changed `packages/*`, the manual test from the issue                                              | By agreement      |
-| `trunk-worthy`              | Every commit (pre-commit hook)                                                                            | Prettier, cspell, markdownlint, ESLint, backend unit tests, coverage-tool tests, shared package and partner app tests, one React copy per Next.js app, architecture rules, ShellCheck | Yes, no commit    |
-| `trunk-worthy` again        | Every push to an issue branch (`on_dev`)                                                                  | The same checks on a clean GitHub runner, so nothing depends on your machine                                                                                                          | Yes, red branch   |
-| Ready: backend              | Push to `ready/*` (`gh deliver`)                                                                          | `trunk-worthy`, ESLint, backend module integration tests against PostgreSQL                                                                                                           | Yes               |
-| Ready: coverage             | Push to `ready/*`                                                                                         | Backend unit and HTTP integration tests in three Jest shards, merged and held to the [80% threshold](/MTGO/quality/coverage/)                                                         | Yes               |
-| Ready: applications         | Push to `ready/*`                                                                                         | Browser-test selection tests, production builds of backend, admin, storefront and partner app, affected Playwright journeys ([details](/MTGO/quality/browser-verification/))          | Yes               |
-| Ready: docs                 | Push to `ready/*`                                                                                         | Live board collection, Vitest, `astro check`, site build with dead-link check, base-path link check, no board token in the output                                                     | Yes               |
-| Merge to trunk              | All four ready jobs pass                                                                                  | Fast-forwards `main` to the delivered commit and closes the issue                                                                                                                     | This is the merge |
-| SonarQube Cloud             | Push to `main`                                                                                            | [Static analysis](/MTGO/quality/static-analysis/) with the coverage from the ready flow; the job fails when the quality gate fails                                                    | No, it runs after |
-| Docs and staging deployment | Push to `main`                                                                                            | Publishes the docs site built by the ready flow; once `STAGING_DEPLOY_ENABLED` is set, builds images and deploys to [staging](/MTGO/quality/staging-deployment/) with a smoke check   | No, it runs after |
-| Dependency verification     | A change to `package.json`, the lockfile, CI files, `scripts/verify-*` or the storefront Playwright setup | [Dependency checks](/MTGO/quality/dependency-security/) on the issue branch, including application builds and browser journeys                                                        | Red branch        |
+| Stage                       | Trigger                                                                                                   | Checks                                                                                                                                                                                                | Blocks `main`?    |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Local checks                | You, before `gh wrapup`                                                                                   | `npm run lint`, `test:affected -- --coverage` in `apps/backend`, `npm test` in each changed `packages/*`, the manual test from the issue                                                              | By agreement      |
+| `trunk-worthy`              | Every commit (pre-commit hook)                                                                            | Prettier, cspell, markdownlint, ESLint, backend unit tests, coverage-tool tests, shared package and partner app tests, one React copy per Next.js app, architecture rules, ShellCheck                 | Yes, no commit    |
+| `trunk-worthy` again        | Every push to an issue branch (`on_dev`)                                                                  | The same checks on a clean GitHub runner, so nothing depends on your machine                                                                                                                          | Yes, red branch   |
+| Ready: backend              | Push to `ready/*` (`gh deliver`)                                                                          | `trunk-worthy`, ESLint, backend module integration tests against PostgreSQL                                                                                                                           | Yes               |
+| Ready: coverage             | Push to `ready/*`                                                                                         | Backend unit and HTTP integration tests in three Jest shards, including the [latency checks](#latency-checks-and-their-measurements), merged and held to the [80% threshold](/MTGO/quality/coverage/) | Yes               |
+| Ready: applications         | Push to `ready/*`                                                                                         | Browser-test selection tests, production builds of backend, admin, storefront and partner app, affected Playwright journeys ([details](/MTGO/quality/browser-verification/))                          | Yes               |
+| Ready: docs                 | Push to `ready/*`                                                                                         | Live board collection, Vitest, `astro check`, site build with dead-link check, base-path link check, no board token in the output                                                                     | Yes               |
+| Merge to trunk              | All four ready jobs pass                                                                                  | Fast-forwards `main` to the delivered commit and closes the issue                                                                                                                                     | This is the merge |
+| SonarQube Cloud             | Push to `main`                                                                                            | [Static analysis](/MTGO/quality/static-analysis/) with the coverage from the ready flow; the job fails when the quality gate fails                                                                    | No, it runs after |
+| Docs and staging deployment | Push to `main`                                                                                            | Publishes the docs site built by the ready flow; once `STAGING_DEPLOY_ENABLED` is set, builds images and deploys to [staging](/MTGO/quality/staging-deployment/) with a smoke check                   | No, it runs after |
+| Dependency verification     | A change to `package.json`, the lockfile, CI files, `scripts/verify-*` or the storefront Playwright setup | [Dependency checks](/MTGO/quality/dependency-security/) on the issue branch, including application builds and browser journeys                                                                        | Red branch        |
 
 ## What wrapup checks and what ready adds
 
@@ -119,24 +124,23 @@ your change touches.
 
 ## Latency checks and their measurements
 
-Seven HTTP specs check ADR-0014's response-time target: twenty simultaneous
-journeys, with 95% of the requests within two seconds. They are
-`restaurant-menu`, `customer-auth`, `customer-order-progress`,
-`partner-orders`, `delivery-assignment`, `delivery-location` and
-`operator-feedback-statistics`. `partner-order-placement` checks Order
-submission (#317): twenty simultaneous Customers each complete a paid cart,
-each exactly once. ADR-0014's target there is every submission within five
-seconds; the check enforces 10 s until #326 makes placement fast enough (see
-[browser verification](/MTGO/quality/browser-verification/#order-submission-workload)).
-A miss fails the shard like any other test.
+The latency checks are enforced. Each one is an assertion in an HTTP spec, so a
+miss fails the spec and its coverage shard, and the delivery does not reach
+`main`. They run wherever the spec runs: in the ready flow, in dependency
+verification, and locally when `test:affected` selects the spec.
+
+| Specs                                                                                                                                                       | Workload                                                | Enforced limit                 | ADR-0014 target                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `restaurant-menu`, `customer-auth`, `customer-order-progress`, `partner-orders`, `delivery-assignment`, `delivery-location`, `operator-feedback-statistics` | Twenty simultaneous journeys                            | 95% of the requests within 2 s | The same                                                                                                                                      |
+| `partner-order-placement` (#317)                                                                                                                            | Twenty simultaneous Customers each complete a paid cart | Every submission within 10 s   | Every submission within 5 s, once #326 makes placement fast enough ([details](/MTGO/quality/browser-verification/#order-submission-workload)) |
 
 Each check also records its measurements with `recordLatency`
 (`apps/backend/src/lib/latency-report.ts`, #320): requests, p50, p95, maximum
 and the share within 1 s, 1.5 s, 2 s and 5 s (the submission target). In the ready flow every shard uploads
 them as a `latency-report-*` artifact (kept 30 days), even when the shard
 failed. The **Latency checks summary** job writes them as a table on the run's
-summary page. These figures are information only: the job never fails a
-delivery, and each check keeps its own pass/fail limit.
+summary page. These figures are information only: the summary job never fails a
+delivery. The pass or fail comes from each check's own limit in the table above.
 
 To see what a stricter limit would have done over recent deliveries, run:
 
@@ -148,8 +152,9 @@ It prints, per workload, the p95 range over the last fifteen ready runs and
 how many runs would have failed at 1 s, 1.5 s, 2 s and 5 s. Use it, together with
 the staging Droplet measurements (#316), before agreeing a stricter target in
 ADR-0014. The CI figures are pessimistic for a single server, because three
-Jest workers share each 4-CPU runner with PostgreSQL. Locally, without
-`LATENCY_REPORT_DIR`, the checks only log their figures.
+Jest workers share each 4-CPU runner with PostgreSQL. Locally,
+`LATENCY_REPORT_DIR` is not set, so the checks write no report file; they still
+log their figures and still fail when a limit is missed.
 
 ## When a check fails
 

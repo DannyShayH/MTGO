@@ -137,7 +137,8 @@ line for today, and `openingHoursWeek` the seven days from Monday for "Se
 they start. All read the Copenhagen clock, whatever the server's time zone.
 
 `SCHEDULED_DELIVERY_TEXT` supplies the checkout choice and requested-time
-label in Danish and English. Its `staleTime` names a requested time that no
+label in Danish and English: the two options with their hints (`asapHint`,
+`laterHint`) and the label of the time list (`timeLabel`). Its `staleTime` names a requested time that no
 longer qualifies, for example after placement refused it with
 `requested_delivery_time_unavailable`, and tells the Customer to choose a new
 time or as soon as possible, or to continue with as soon as possible when no other time is

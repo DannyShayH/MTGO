@@ -122,6 +122,9 @@ export const SCHEDULED_DELIVERY_TEXT = {
     label: "Ønsket levering",
     asap: "Hurtigst muligt",
     later: "Senere i dag",
+    asapHint: "Leveres, så snart maden er klar",
+    laterHint: "Vælg et tidspunkt i dag",
+    timeLabel: "Tidspunkt",
     today: "i dag kl.",
     notApplicable: "Ikke relevant (N/A)",
     staleTime: (time: string, canChooseAnother: boolean) =>
@@ -135,6 +138,9 @@ export const SCHEDULED_DELIVERY_TEXT = {
     label: "Requested delivery",
     asap: "As soon as possible",
     later: "Later today",
+    asapHint: "Delivered as soon as the food is ready",
+    laterHint: "Choose a time today",
+    timeLabel: "Time",
     today: "today",
     notApplicable: "Not applicable (N/A)",
     staleTime: (time: string, canChooseAnother: boolean) =>

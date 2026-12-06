@@ -1,4 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
+import { ChevronUpDown } from "@medusajs/icons"
 import { useTownFromPostalCode } from "@lib/hooks/use-town-from-postal-code"
 import {
   CUSTOMER_ADDRESS_TEXT,
@@ -294,18 +295,23 @@ const ShippingAddress = ({
         <label className="text-small-regular" htmlFor="order-language">
           {text.orderLanguage}
         </label>
-        <select
-          id="order-language"
-          name="order_language"
-          aria-invalid={!!errors["order_language"]}
-          value={formData.order_language}
-          onChange={handleChange}
-          className="mt-1 w-full rounded-rounded border px-4 py-2"
-          data-testid="order-language-select"
-        >
-          <option value="da">{LANGUAGE_NAMES.da}</option>
-          <option value="en">{LANGUAGE_NAMES.en}</option>
-        </select>
+        <span className="relative mt-1 flex items-center rounded-md border border-ui-border-base bg-ui-bg-subtle [@media(hover:hover)_and_(pointer:fine)]:hover:bg-ui-bg-field-hover has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-mtogo-focus-ring has-[select:focus-visible]:ring-offset-2">
+          <select
+            id="order-language"
+            name="order_language"
+            aria-invalid={!!errors["order_language"]}
+            value={formData.order_language}
+            onChange={handleChange}
+            className="min-h-12 flex-1 appearance-none bg-transparent pl-4 pr-10 text-base-regular outline-none"
+            data-testid="order-language-select"
+          >
+            <option value="da">{LANGUAGE_NAMES.da}</option>
+            <option value="en">{LANGUAGE_NAMES.en}</option>
+          </select>
+          <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center">
+            <ChevronUpDown aria-hidden="true" />
+          </span>
+        </span>
       </div>
     </>
   )
