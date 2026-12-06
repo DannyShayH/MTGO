@@ -8,8 +8,8 @@ import { seededRandom } from "./seeded-random"
 /**
  * The statement verification population (#235; spec #52 decision 13): 100
  * synthetic Customers and 500 Orders at four Restaurants over three
- * Copenhagen months, with supported delivered and cancellation outcomes,
- * linked late adjustments and recorded participation. Pure and deterministic
+ * Copenhagen months, with supported delivered and cancellation outcomes
+ * and recorded participation. Pure and deterministic
  * per anchor month, so the seed creates only missing Orders on a rerun and
  * the expected-results manifest is computed from the same plan.
  */
@@ -571,16 +571,28 @@ export type PopulationOutcome =
 
 /** How many Orders end in each outcome; 500 in total. */
 export const OUTCOME_COUNTS: Record<PopulationOutcome, number> = {
-  delivered: 430,
-  delivered_late: 6,
+  delivered: 436,
+  delivered_late: 0,
   customer_cancelled: 18,
   restaurant_rejected: 16,
   acceptance_timeout: 10,
   unassigned_timeout: 8,
   operator_cancelled: 12,
 }
-/** Orders per month index (oldest first), apart from the late deliveries. */
+/**
+ * Orders per month index (oldest first), apart from the previous month's
+ * last deliveries.
+ */
 const MONTH_COUNTS = [205, 229, 60]
+
+/**
+ * Deliveries of the previous month, planned after all other Orders (#328).
+ * They were late deliveries, recognized only after their month closed, and
+ * left its closed statements, and so Earnings, withheld for good. Planned
+ * where they were, so every Order keeps its slot, Restaurant and times, and
+ * a rerun keeps the Orders a database already holds.
+ */
+const PREVIOUS_MONTH_DELIVERIES = 6
 
 export type PopulationTimeline = {
   placed_at: Date
@@ -788,11 +800,16 @@ export function planStatementPopulation(input: {
     })
   }
 
-  // Outcomes, then a month for each: late deliveries are the previous month's.
+  // Outcomes, then a month for each; the last deliveries are the previous
+  // month's.
+  const share = (outcome: PopulationOutcome) =>
+    outcome === "delivered"
+      ? OUTCOME_COUNTS.delivered - PREVIOUS_MONTH_DELIVERIES
+      : OUTCOME_COUNTS[outcome]
   const regular = shuffle(
-    (Object.keys(OUTCOME_COUNTS) as PopulationOutcome[])
-      .filter((outcome) => outcome !== "delivered_late")
-      .flatMap((outcome) => Array(OUTCOME_COUNTS[outcome]).fill(outcome)),
+    (Object.keys(OUTCOME_COUNTS) as PopulationOutcome[]).flatMap((outcome) =>
+      Array(share(outcome)).fill(outcome),
+    ),
   )
   const assigned: { outcome: PopulationOutcome; month: number }[] = []
   let cursor = 0
@@ -801,8 +818,8 @@ export function planStatementPopulation(input: {
       assigned.push({ outcome, month })
     cursor += count
   })
-  for (let index = 0; index < OUTCOME_COUNTS.delivered_late; index++)
-    assigned.push({ outcome: "delivered_late", month: 1 })
+  for (let index = 0; index < PREVIOUS_MONTH_DELIVERIES; index++)
+    assigned.push({ outcome: "delivered", month: 1 })
 
   const weights = POPULATION_RESTAURANTS.map(({ weight }) => weight)
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)

@@ -61,14 +61,14 @@ is pure and deterministic for its anchor date. Its unit tests check the
 counts, the outcome mix, the milestone order, the active dates and the
 Customer details.
 
-| Part        | Content                                                                                                                                                                                                                                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Restaurants | Trattoria Sankt Hans (Nørrebro), Phở & Bánh Mì Vesterbro, Smørrebrød ved Søerne (Østerbro) and Frederiksberg Curry House. Each has a Danish and English menu of eight or nine dishes at DKK 30–149, common MVP terms and six Copenhagen delivery postal codes.                                                                             |
-| Months      | The two months before the anchor month are closed. The anchor month is provisional, with Orders only on dates before the anchor date.                                                                                                                                                                                                      |
-| Activity    | Smørrebrød ved Søerne joins on the tenth of the first month, so its fee is prorated. Frederiksberg Curry House is deactivated from the 12th to the 17th of the second month. Orders fall only on dates when the Restaurant was active all day.                                                                                             |
-| Customers   | Varied Danish and international names, `example.test` email addresses in several formats, distinct Danish mobile numbers and street addresses in the delivery postal codes. Every Customer has at least one Order, and 25 regulars order more often.                                                                                       |
-| Orders      | 205, 235 and 60 per month. Baskets range from one dish to office orders of more than ten items, which reach the higher commission bands. Lunch and dinner times. Each Order's milestones follow in a realistic order and spacing.                                                                                                          |
-| Outcomes    | 430 delivered, 6 delivered in the second month but recognized in the anchor month (linked late adjustments), 18 Customer cancellations, 16 staff rejections with a note, 10 acceptance timeouts, 8 unassigned timeouts and 12 Operator cancellations after preparation started. The last two earn MTOGO-funded prepared-food compensation. |
+| Part        | Content                                                                                                                                                                                                                                                        |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Restaurants | Trattoria Sankt Hans (Nørrebro), Phở & Bánh Mì Vesterbro, Smørrebrød ved Søerne (Østerbro) and Frederiksberg Curry House. Each has a Danish and English menu of eight or nine dishes at DKK 30–149, common MVP terms and six Copenhagen delivery postal codes. |
+| Months      | The two months before the anchor month are closed. The anchor month is provisional, with Orders only on dates before the anchor date.                                                                                                                          |
+| Activity    | Smørrebrød ved Søerne joins on the tenth of the first month, so its fee is prorated. Frederiksberg Curry House is deactivated from the 12th to the 17th of the second month. Orders fall only on dates when the Restaurant was active all day.                 |
+| Customers   | Varied Danish and international names, `example.test` email addresses in several formats, distinct Danish mobile numbers and street addresses in the delivery postal codes. Every Customer has at least one Order, and 25 regulars order more often.           |
+| Orders      | 205, 235 and 60 per month. Baskets range from one dish to office orders of more than ten items, which reach the higher commission bands. Lunch and dinner times. Each Order's milestones follow in a realistic order and spacing.                              |
+| Outcomes    | 436 delivered, 18 Customer cancellations, 16 staff rejections with a note, 10 acceptance timeouts, 8 unassigned timeouts and 12 Operator cancellations after preparation started. The last two earn MTOGO-funded prepared-food compensation.                   |
 
 Each Order is placed through the real cart, mock payment and completion
 workflows and ends through the real workflow for its outcome. For the two
@@ -108,8 +108,7 @@ and as an operator, page by page, and requires:
 - each total to equal the manifest: food credits, the MTOGO-funded part,
   commission, service fee, adjustments and balance;
 - the expected lifecycle and completeness, active dates, day count and
-  outcomes without entitlement. A closed month that a late delivery left
-  `processing_pending` must withhold its delivered totals and balance;
+  outcomes without entitlement;
 - the entry count and the delivered, compensation and late-adjustment
   entries to match;
 - the same whole-month totals on every page;
@@ -145,6 +144,15 @@ withholds.
 | Frederiksberg Curry House | 2026-09 | closed                     |      47 |     15485.60 |     755.49 |      100.00 |        0.00 | 14630.11 |
 | Frederiksberg Curry House | 2026-10 | closed, processing pending |      53 |            — |          — |       87.10 |        0.00 |        — |
 | Frederiksberg Curry House | 2026-11 | provisional                |      19 |      6059.20 |     292.42 |       90.00 |      268.56 |  5945.34 |
+
+**Since #328 the plan has no late deliveries**, so every closed month is
+complete and the results below no longer match a fresh run. In this run,
+six of the second month's deliveries were still planned late. A closed month
+withheld by its Restaurants is withheld in Admin Earnings too, so on staging
+the population left one month blank in Earnings for good. Late adjustments
+stay verified by the statement HTTP specs and the manifest's unit tests. A
+database seeded before #328 keeps its late deliveries; a rerun leaves them
+as they are.
 
 The three October statements with late deliveries are closed as **processing
 pending**. Those handovers had not been recognized when October closed, so the

@@ -18,6 +18,8 @@ import {
   restaurantOrdersHarness,
 } from "../helpers/restaurant-orders"
 import { QUERY_COUNT_TOLERANCE, requestQueries } from "../helpers/query-count"
+import { requestScope } from "../helpers/request-scope"
+import { restaurantFinanceLock } from "../../src/workflows/restaurant-finance/locks"
 import { eventually } from "../helpers/eventually"
 
 jest.setTimeout(300000)
@@ -486,6 +488,85 @@ medusaIntegrationTestRunner({
       // A per-Restaurant read (#292) would add roughly 17 queries per
       // Restaurant; this allows only a small, fixed tolerance.
       expect(withSix).toBeLessThanOrEqual(withTwo + QUERY_COUNT_TOLERANCE)
+    })
+
+    it("reads the open month once when the trend and the month are asked for at the same time (#328)", async () => {
+      await deliveredOrder(pizzeriaId)
+      const knex = getContainer().resolve(
+        ContainerRegistrationKeys.PG_CONNECTION,
+      )
+      /**
+       * How often the requests read handovers: once per live month read.
+       * `read` also learns how many of them have their Restaurants: each
+       * request reads them just before it asks for the month's summaries.
+       */
+      const handoverReads = async (
+        read: (
+          headers: Record<string, string>,
+          restaurantsRead: () => number,
+        ) => Promise<void>,
+      ) => {
+        const { headers, isActive } = requestScope()
+        let reads = 0
+        let restaurants = 0
+        const count = (query: { sql?: string }) => {
+          if (isActive() && query.sql?.includes("intended_delivery")) reads++
+        }
+        const answered = (_response: unknown, query: { sql?: string }) => {
+          if (isActive() && /from "restaurant" /.test(query.sql ?? ""))
+            restaurants++
+        }
+        knex.on("query", count)
+        knex.on("query-response", answered)
+        try {
+          await read({ ...admin, ...headers }, () => restaurants)
+        } finally {
+          knex.removeListener("query", count)
+          knex.removeListener("query-response", answered)
+        }
+        return reads
+      }
+      const once = await handoverReads(async (headers) => {
+        expect((await earnings(month(), headers)).status).toBe(200)
+      })
+      expect(once).toBeGreaterThan(0)
+
+      // Hold one Restaurant's finance guard, so the first request's read is
+      // still running when the second request asks for the same month.
+      const lock = restaurantFinanceLock(pizzeriaId)
+      let markHeld: () => void = () => {}
+      let release: () => void = () => {}
+      const held = new Promise<void>((resolve) => (markHeld = resolve))
+      const released = new Promise<void>((resolve) => (release = resolve))
+      const guard = getContainer()
+        .resolve(Modules.LOCKING)
+        .execute(
+          lock.key,
+          async () => {
+            markHeld()
+            await released
+          },
+          { timeout: lock.timeout, expire: lock.ttl },
+        )
+      await held
+      const together = await handoverReads(async (headers, restaurantsRead) => {
+        const both = Promise.all([
+          earningsMonths("", headers),
+          earnings(month(), headers),
+        ])
+        // Both have their Restaurants, so both have asked for the month
+        // (no query lies between); the first read waits for the guard.
+        await eventually(() => restaurantsRead() >= 2)
+        await new Promise((resolve) => setImmediate(resolve))
+        release()
+        const [trend, selected] = await both
+        expect(trend.status).toBe(200)
+        expect(selected.status).toBe(200)
+      })
+      await guard
+
+      // The page's two requests share one live read of the month.
+      expect(together).toBe(once)
     })
 
     it("pages, sorts and searches a month's Restaurants while the summary covers them all", async () => {

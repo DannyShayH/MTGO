@@ -22,6 +22,25 @@ describe("summarizeReads", () => {
       p95_ms: 2000,
       max_ms: 2500,
       met: true,
+      failures: [],
+    })
+  })
+
+  it("groups failed reads by status and error, most frequent first (#328)", () => {
+    const reads = [
+      read(10),
+      { ms: 10_500, status: 500, error: "Timed-out acquiring lock." },
+      { ms: 10_400, status: 500, error: "Timed-out acquiring lock." },
+      { ms: 30, status: 401 },
+      { ms: 10_600, status: 500, error: "Timed-out acquiring lock." },
+    ]
+
+    expect(summarizeReads(reads, 2000)).toMatchObject({
+      failed: 4,
+      failures: [
+        { status: 500, error: "Timed-out acquiring lock.", count: 3 },
+        { status: 401, error: null, count: 1 },
+      ],
     })
   })
 

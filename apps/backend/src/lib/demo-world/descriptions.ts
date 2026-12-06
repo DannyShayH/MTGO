@@ -53,6 +53,10 @@ export const DEMO_DESCRIPTIONS: Record<string, { da: string; en: string }> = {
     da: "Fisk og skaldyr fra de danske farvande: fiskefrikadeller, rejer og dagens fangst.",
     en: "Fish and seafood from Danish waters: fish cakes, prawns and the catch of the day.",
   },
+  "Frederiksberg Curry House": {
+    da: "Butter chicken, rogan josh og palak paneer med hvidløgsnaan, samosaer og mango lassi.",
+    en: "Butter chicken, rogan josh and palak paneer with garlic naan, samosas and mango lassi.",
+  },
   "Golden Lotus Dim Sum": {
     da: "Kantonesisk dim sum i bambuskurve: har gow, siu mai og bløde boller med char siu.",
     en: "Cantonese dim sum in bamboo baskets: har gow, siu mai and soft char siu buns.",
@@ -76,6 +80,10 @@ export const DEMO_DESCRIPTIONS: Record<string, { da: string; en: string }> = {
   "Mezze Vesterbro": {
     da: "Libanesisk mezze med hummus, falafel, tabbouleh og grillet halloumi til at dele.",
     en: "Lebanese mezze with hummus, falafel, tabbouleh and grilled halloumi to share.",
+  },
+  "Phở & Bánh Mì Vesterbro": {
+    da: "Vietnamesisk phở med oksebouillon, bún chả og sprøde bánh mì med svin eller tofu.",
+    en: "Vietnamese beef phở, bún chả and crisp bánh mì with pork or tofu.",
   },
   "Pizzabageriet Frederiksberg": {
     da: "Pizza på surdej, hævet i 48 timer og bagt sprød i bunden.",
@@ -117,6 +125,10 @@ export const DEMO_DESCRIPTIONS: Record<string, { da: string; en: string }> = {
     da: "Langtidsrøget brisket og pulled pork fra Sydhavn, med coleslaw og burgere fra grillen.",
     en: "Slow-smoked brisket and pulled pork from Sydhavn, with coleslaw and burgers off the grill.",
   },
+  "Smørrebrød ved Søerne": {
+    da: "Klassisk smørrebrød med æg og rejer, stjerneskud og roastbeef, og frikadeller til de varme.",
+    en: "Classic open sandwiches with egg and shrimp, stjerneskud and roast beef, and meatballs served hot.",
+  },
   "Tapería Valby": {
     da: "Spanske tapas med patatas bravas, gambas al ajillo og serranoskinke til at dele.",
     en: "Spanish tapas with patatas bravas, gambas al ajillo and serrano ham to share.",
@@ -124,6 +136,10 @@ export const DEMO_DESCRIPTIONS: Record<string, { da: string; en: string }> = {
   "Taqueria Maíz": {
     da: "Mexicanske tacos på majstortillas lavet i huset, med salsa verde og grillet majs.",
     en: "Mexican tacos on house-made corn tortillas, with salsa verde and grilled corn.",
+  },
+  "Trattoria Sankt Hans": {
+    da: "Italiensk trattoria med pizza, carbonara og lasagne al forno, focaccia og tiramisu.",
+    en: "Italian trattoria with pizza, carbonara and lasagne al forno, focaccia and tiramisu.",
   },
 }
 

@@ -1,6 +1,6 @@
 # Demo cover photos
 
-Real photographs from [Unsplash](https://unsplash.com), used under the [Unsplash License](https://unsplash.com/license): free for commercial use, no permission needed. None are Unsplash+ photos. Each is cut to 1280×720 WebP for the demo Restaurants' covers (#278); `../covers.ts` maps them to Restaurants.
+Real photographs from [Unsplash](https://unsplash.com), used under the [Unsplash License](https://unsplash.com/license): free for commercial use, no permission needed. None are Unsplash+ photos. Each is cut to 1280×720 WebP for the covers of the demo Restaurants (#278) and of the statement population (#235, #328); `../covers.ts` maps them to Restaurants.
 
 | Restaurant                  | File                               | Photographer               | Source                                                                                                             |
 | --------------------------- | ---------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -15,12 +15,14 @@ Real photographs from [Unsplash](https://unsplash.com), used under the [Unsplash
 | Ceviche Lima                | `ceviche-lima.webp`                | Shelley M                  | [Unsplash](https://unsplash.com/photos/tuna-tartare-with-mango-cucumber-and-lime-on-a-tostada-DBQYSAf0sak)         |
 | Curry Huset                 | `curry-huset.webp`                 | amirali mirhashemian       | [Unsplash](https://unsplash.com/photos/roti-and-meat-slices-with-sauce-on-plate-ZSukCSw5VV4)                       |
 | Fjordens Fiskebar           | `fjordens-fiskebar.webp`           | Nick Fewings               | [Unsplash](https://unsplash.com/photos/baked-food-and-fried-potatoes-on-blue-plate-hfK401V_NXk)                    |
+| Frederiksberg Curry House   | `frederiksberg-curry-house.webp`   | Mohammad Fahim             | [Unsplash](https://unsplash.com/photos/creamy-chicken-curry-with-fresh-mint-and-naan-bread-vl2y3qoKq3E)            |
 | Golden Lotus Dim Sum        | `golden-lotus-dim-sum.webp`        | Fenghua                    | [Unsplash](https://unsplash.com/photos/steamed-dumplings-in-bamboo-baskets-at-a-market-Q3ONsRgRlUc)                |
 | Grønt & Godt                | `gront-og-godt.webp`               | Frames For Your Heart      | [Unsplash](https://unsplash.com/photos/sliced-vegetables-and-fruits-on-black-ceramic-plate-AUlyA3qaHJQ)            |
 | Kaiyo Sushi                 | `kaiyo-sushi.webp`                 | Riccardo Bergamini         | [Unsplash](https://unsplash.com/photos/food-photography-of-varieties-of-sushies-O2yNzXdqOu0)                       |
 | Khachapuri House            | `khachapuri-house.webp`            | Charlie Harland            | [Unsplash](https://unsplash.com/photos/khachapuri-a-georgian-bread-dish-sits-on-a-plate-a62Q3Hk6ozk)               |
 | Madam Grøn Smørrebrød       | `madam-gron-smorrebrod.webp`       | Ola Mishchenko             | [Unsplash](https://unsplash.com/photos/assorted-foods-VRB1LJoTZ6w)                                                 |
 | Mezze Vesterbro             | `mezze-vesterbro.webp`             | Adhitya Sibikumar          | [Unsplash](https://unsplash.com/photos/hummus-with-roasted-eggplant-and-pita-bread-NAx5mJt4Ibc)                    |
+| Phở & Bánh Mì Vesterbro     | `pho-og-banh-mi-vesterbro.webp`    | Jamie Trinh                | [Unsplash](https://unsplash.com/photos/a-meal-of-pho-banh-mi-and-orange-juice-FZRZev12J8Q)                         |
 | Pizzabageriet Frederiksberg | `pizzabageriet-frederiksberg.webp` | Tamas Pap                  | [Unsplash](https://unsplash.com/photos/pepperoni-pizza-slices-on-orange-XLmhRnV8yuc)                               |
 | Pizzeria Latiner            | `pizzeria-latiner.webp`            | Aurélien Lemasson-Théobald | [Unsplash](https://unsplash.com/photos/round-cooked-pizza-x00CzBt4Dfk)                                             |
 | Ramen Koji                  | `ramen-koji.webp`                  | Huyen Bui                  | [Unsplash](https://unsplash.com/photos/a-bowl-of-ramen-with-meat-eggs-noodles-and-vegetables-NHEL1M1Cv-A)          |
@@ -31,5 +33,7 @@ Real photographs from [Unsplash](https://unsplash.com), used under the [Unsplash
 | Shiraz Grill                | `shiraz-grill.webp`                | Zion C                     | [Unsplash](https://unsplash.com/photos/a-table-laden-with-various-middle-eastern-dishes-and-drinks-cwuGQc5Rvkk)    |
 | Shuk Falafel                | `shuk-falafel.webp`                | Anton                      | [Unsplash](https://unsplash.com/photos/fried-food-on-white-ceramic-bowl-pQnsKWk5ljQ)                               |
 | Smokehouse Sydhavn          | `smokehouse-sydhavn.webp`          | Brian Wegman               | [Unsplash](https://unsplash.com/photos/a-rack-of-ribs-cooking-on-a-grill-QtLYiB6P-KM)                              |
+| Smørrebrød ved Søerne       | `smorrebrod-ved-soerne.webp`       | Gennady Zakharin           | [Unsplash](https://unsplash.com/photos/two-open-faced-sandwiches-with-egg-and-meat-BgvM2W1llAo)                    |
 | Tapería Valby               | `taperia-valby.webp`               | Dina Spencer               | [Unsplash](https://unsplash.com/photos/a-brown-bowl-filled-with-green-peppers-on-top-of-a-white-plate-6_n2zVOCyhU) |
 | Taqueria Maíz               | `taqueria-maiz.webp`               | Jeswin Thomas              | [Unsplash](https://unsplash.com/photos/beef-tacos-with-onion-and-cilantro-z_PfaGzeN9E)                             |
+| Trattoria Sankt Hans        | `trattoria-sankt-hans.webp`        | Aurora Song                | [Unsplash](https://unsplash.com/photos/a-plate-of-spaghetti-with-tomato-sauce-and-grated-cheese-uFHgoz2lnZQ)       |

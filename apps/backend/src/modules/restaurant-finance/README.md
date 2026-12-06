@@ -168,14 +168,25 @@ names the purchase or terms evidence that is missing
   batched reads never each hold a guard the other waits for; everything else
   takes a single guard. Earlier-month handovers
   are checked against every handover ever: the Delivery module lists the
-  handovers (`listDeliveredHandovers`) and `listUnaccountedSources` compares
-  their ids with receipt and problem ids in bounded batches, without loading
-  full receipts or problems. Lists
+  handovers (`listDeliveredHandovers`) as plain rows, and
+  `listUnaccountedSources` answers in one query, with the ids as one array
+  parameter, which of them have neither a receipt nor a problem, so no
+  receipt or problem is loaded (#328). Other lists
   of ids are queried in slices of `IDS_PER_QUERY` (`in-chunks.ts`), under
   PostgreSQL's parameter limit. Concurrent Earnings reads for the same month
   and Restaurant set share the in-flight read; the result is discarded as
-  soon as it finishes. In-flight sharing is scoped to the finance service so
-  requests with different HTTP containers can share it.
+  soon as it finishes. In-flight sharing is scoped to the database
+  connection, which every request resolves as the same object. It was first
+  scoped to the finance service, but each request resolves its own service
+  object, so no two requests shared: on staging, twenty simultaneous
+  journeys each took every Restaurant's guard in turn, and the reads still
+  queued after the guard's ten seconds answered 409 (#328). The Earnings
+  HTTP spec holds one guard and asserts that the trend and the month,
+  requested together, read the month once. #328 kept the guards: with the
+  sharing working, one Earnings read at a time holds them, for a few
+  hundred milliseconds on one CPU, so posting and the finance jobs wait
+  only that long. A snapshot transaction across modules would have replaced
+  a consistency rule that works with one that has no precedent here.
 - `pending-handovers.ts`, `cancellation-sources.ts` and `participation.ts`
   collect durable source evidence for recovery and boundary reads.
 - `statement.ts`, `statement-read.ts` and `statement-rules.ts`: the shared

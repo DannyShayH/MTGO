@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto"
 import {
   planStatementPopulation,
   retimerAlong,
 } from "../statement-population-plan"
+import { expectedStatementManifest } from "../statement-population-manifest"
 
 /** A Copenhagen wall-clock time in winter (UTC+1) as an instant. */
 const cet = (local: string) => new Date(`${local}+01:00`)
@@ -17,7 +19,7 @@ describe("Statement verification population (#235)", () => {
     expect(plan()).toEqual(population)
   })
 
-  it("spreads the outcomes over three months, with late deliveries from October", () => {
+  it("spreads the outcomes over three months, with no late delivery (#328)", () => {
     const { months, orders } = plan()
     expect(months).toEqual(["2026-09", "2026-10", "2026-11"])
     const count = (filter: (order: (typeof orders)[number]) => boolean) =>
@@ -29,12 +31,7 @@ describe("Statement verification population (#235)", () => {
       235,
     )
     expect(count(({ original_month }) => original_month === "2026-11")).toBe(60)
-    expect(
-      count(
-        ({ outcome, original_month }) =>
-          outcome === "delivered_late" && original_month === "2026-10",
-      ),
-    ).toBe(6)
+    expect(count(({ outcome }) => outcome === "delivered_late")).toBe(0)
     for (const outcome of [
       "delivered",
       "customer_cancelled",
@@ -52,6 +49,32 @@ describe("Statement verification population (#235)", () => {
               order.restaurant === restaurant && order.original_month === month,
           ),
         ).toBeGreaterThan(0)
+  })
+
+  it("leaves every closed month complete, so no statement or Earnings month stays withheld (#328)", () => {
+    const { statements } = expectedStatementManifest(plan(), NOW)
+    const closed = statements.filter(({ lifecycle }) => lifecycle === "closed")
+    expect(closed.length).toBeGreaterThan(0)
+    expect(
+      closed.filter(({ completeness }) => completeness !== "complete"),
+    ).toEqual([])
+  })
+
+  it("keeps every Order's slot, Restaurant, Customer, basket and times from before #328", () => {
+    // A rerun on a database seeded before #328 keeps its Orders only if
+    // their planned moments are unchanged; the six late deliveries became
+    // on-time ones and nothing else moved.
+    const { orders } = plan()
+    const shape = orders.map(({ outcome: _outcome, ...rest }) => rest)
+    expect(
+      createHash("sha256").update(JSON.stringify(shape)).digest("hex"),
+    ).toBe("ade0d7eb6a0ba55c07418f93004c6e26ecce4fd6289b4977a3faa058cfdcb07b")
+    const formerlyLate = ["316", "343", "352", "361", "394", "434"]
+    expect(
+      orders
+        .filter(({ slot }) => formerlyLate.includes(slot))
+        .map(({ outcome, original_month }) => [outcome, original_month]),
+    ).toEqual(Array(6).fill(["delivered", "2026-10"]))
   })
 
   it("orders every history's milestones as the workflows record them, before now", () => {

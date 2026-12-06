@@ -6,8 +6,11 @@
  */
 import os from "node:os"
 
-/** One timed request: its HTTP status and duration. */
-export type TimedRead = { status: number; ms: number }
+/**
+ * One timed request: its HTTP status and duration, and for a failed one
+ * the error it answered with, if any.
+ */
+export type TimedRead = { status: number; ms: number; error?: string }
 
 /** The share of reads that must answer 200 within the target (95%). */
 const TARGET_SHARE = 0.95
@@ -22,10 +25,33 @@ const percentile = (sorted: number[], share: number) =>
       )
     : null
 
+/** The failed reads by status and error, most frequent first (#328). */
+function failuresOf(reads: TimedRead[]) {
+  const counts = new Map<
+    string,
+    { status: number; error: string | null; count: number }
+  >()
+  for (const { status, error } of reads)
+    if (status !== 200) {
+      const key = JSON.stringify([status, error ?? null])
+      const cause = counts.get(key) ?? {
+        status,
+        error: error ?? null,
+        count: 0,
+      }
+      cause.count++
+      counts.set(key, cause)
+    }
+  return [...counts.values()].sort(
+    (a, b) => b.count - a.count || a.status - b.status,
+  )
+}
+
 /**
  * How many reads answered 200 within `targetMs`, nearest-rank p50 and p95
- * and the maximum. The target is met when nothing failed and at least 95%
- * of the reads were within it; without reads it is not met.
+ * and the maximum, and what the failed ones answered. The target is met
+ * when nothing failed and at least 95% of the reads were within it;
+ * without reads it is not met.
  */
 export function summarizeReads(reads: TimedRead[], targetMs: number) {
   const sorted = reads.map(({ ms }) => ms).sort((a, b) => a - b)
@@ -42,6 +68,7 @@ export function summarizeReads(reads: TimedRead[], targetMs: number) {
     p95_ms: percentile(sorted, 0.95),
     max_ms: percentile(sorted, 1),
     met: reads.length > 0 && failed === 0 && share >= TARGET_SHARE,
+    failures: failuresOf(reads),
   }
 }
 

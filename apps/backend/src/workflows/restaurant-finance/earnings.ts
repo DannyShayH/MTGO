@@ -4,7 +4,10 @@ import {
   StepResponse,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
-import { MedusaError } from "@medusajs/framework/utils"
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+} from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { RESTAURANT_MODULE } from "../../modules/restaurant"
 import type RestaurantModuleService from "../../modules/restaurant/service"
@@ -22,8 +25,6 @@ import {
   type RestaurantPageQuery,
   type RestaurantStatementSummary,
 } from "./earnings-rules"
-import { RESTAURANT_FINANCE_MODULE } from "../../modules/restaurant-finance"
-import type RestaurantFinanceModuleService from "../../modules/restaurant-finance/service"
 import { shareInFlightReads } from "./in-flight-reads"
 
 /**
@@ -75,7 +76,8 @@ const shareSummaries = shareInFlightReads<RestaurantStatementSummary[]>()
  * Every Restaurant's statement summary for the month, in their order: closed
  * months from the summaries their closures stored, the rest in one batched
  * read (#292). Requests for the same month and Restaurants while one is still
- * running share it, so the page's trend and month read the current month once.
+ * running share it, so the page's trend and month read the current month once
+ * and simultaneous visits do not queue for the finance guards (#328).
  */
 async function readSummaries(
   container: MedusaContainer,
@@ -84,9 +86,9 @@ async function readSummaries(
 ): Promise<RestaurantStatementSummary[]> {
   const ids = restaurants.map(({ id }) => id)
   const summaries = await shareSummaries(
-    container.resolve<RestaurantFinanceModuleService>(
-      RESTAURANT_FINANCE_MODULE,
-    ),
+    // The database read, not a module service: a request resolves its own
+    // service object, so keyed by it no two requests ever shared (#328).
+    container.resolve(ContainerRegistrationKeys.PG_CONNECTION),
     JSON.stringify([month, [...ids].sort((a, b) => a.localeCompare(b))]),
     () => readStatementSummaries(container, restaurants, month),
   )

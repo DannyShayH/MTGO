@@ -25,8 +25,9 @@ npx medusa exec ./src/scripts/check-earnings-performance.ts
 ```
 
 The script prints one JSON report: the Restaurant and Order counts, the
-timings by read and the reconciliation against each Restaurant's own
-statement. `MEDUSA_BACKEND_URL` names another backend (default
+timings by read, the failed reads grouped by status and error (`failures`,
+#328) and the reconciliation against each Restaurant's own statement. A
+`500` hides its cause behind `unknown_error`; the backend log names it. `MEDUSA_BACKEND_URL` names another backend (default
 `http://localhost:9000`), and `EARNINGS_PERFORMANCE_ROUNDS` sets the number
 of timing rounds (default 5). Requests are signed with a short-lived
 operator token made with the backend's JWT secret, so no password is needed.
@@ -109,13 +110,85 @@ and the commands in the
 | Current month  |      100 |     93 |       0.0% | 11,060 | 12,147 | 13,319 |
 | Previous month |      100 |      0 |      82.0% |    646 |  2,168 |  2,989 |
 
-178 of the 300 requests did not answer 200. The report does not record which
+178 of the 300 requests did not answer 200. The report did not record which
 status they returned. The closed previous month is fast; the trend and the
 open month are not.
-[#328](https://github.com/DannyShayH/MTGO/issues/328) finds the failure and
-brings both reads within the target. The query-count guard below is a
+[#328](https://github.com/DannyShayH/MTGO/issues/328) found the cause of the
+failures and brought both reads within the target locally; see below. The
+Droplet run after #328 is still to be recorded here. The query-count guard below is a
 separate check: it keeps the query count from growing with the number of
 Restaurants, but does not bound the time of a single read.
+
+## Why reads failed, and the fix (#328)
+
+The script now reports each failed read's status and error (`failures`, by
+read and overall), and reproduces the Droplet failures locally.
+
+**Cause.** The failed reads answered **409**, and the backend logged
+`Timed-out acquiring lock.`: they had waited the full ten seconds for a
+Restaurant's finance guard. The open month is read under every Restaurant's
+guard, and simultaneous reads of the same month were meant to share one
+read (#292). They never did. The sharing was keyed by the finance module
+service, and every request resolves its own service object, so all forty
+open-month reads of a round (trend and current month of twenty journeys)
+ran separately. Each took all the guards in turn, and the reads still
+queued after ten seconds failed.
+
+**Fix.**
+
+- Sharing is keyed by the database connection, which every request
+  resolves as the same object. A round now reads the open month once or
+  twice, so Earnings reads no longer queue behind each other for the
+  guards. Posting, the finance jobs and statement reads still take single
+  guards and can make one Earnings read wait briefly. `admin-earnings.spec.ts` holds
+  one guard, requests the trend and the month together and asserts that
+  they read the month once; before the fix it read it twice.
+- The open month's check of every handover ever is cheaper. The Delivery
+  module selects the handovers as plain rows instead of loading them as
+  entities, and the finance module answers in one query which of them have
+  neither a receipt nor a problem, instead of loading every receipt. Module
+  specs pin both answers (`delivered-handovers.spec.ts`,
+  `unaccounted-sources.spec.ts`); they passed before and after the change.
+- The locking decision is unchanged: the open month is still read under
+  every Restaurant's guard. With the sharing working, one read at a time
+  holds them, briefly, so a snapshot transaction (the issue's first
+  proposal) was not needed.
+- Still unbounded: the check still reads every delivered handover's id and
+  every cancellation ever, so its cost still grows with all Orders, only
+  much more slowly. Bounding it to the sources still unaccounted for needs
+  stored state that #328 did not add.
+
+**Local evidence, 6 December 2026.** The backend in `medusa develop` mode
+(`DISABLE_MEDUSA_ADMIN=true`) **pinned to one CPU** (`taskset -c 0`) to
+approach the Droplet's single vCPU, with Redis locking and the finance jobs
+in the same process (as `STAGING_SPLIT_WORKER=false`), on the local demo
+world: 35 Restaurants and 4,563 Orders. PostgreSQL ran in its own container,
+not on that CPU. Same script and workload as above.
+
+| Run                     | Requests | Failed | Within 2 s | p50 ms | p95 ms | Max ms | Met |
+| ----------------------- | -------: | -----: | ---------: | -----: | -----: | -----: | :-: |
+| Before #328             |      300 |    110 |      38.3% |  5,744 | 10,363 | 10,686 | No  |
+| Sharing fixed           |      300 |      0 |     100.0% |    714 |  1,067 |  1,069 | Yes |
+| Sharing and history (1) |      300 |      0 |     100.0% |    431 |  1,030 |  1,032 | Yes |
+| Sharing and history (2) |      300 |      0 |     100.0% |    437 |    887 |    889 | Yes |
+
+Before #328, all 110 failures were `409 conflict` after about 10.2 seconds:
+56 trend and 54 current-month reads. The previous month never failed.
+
+By read, the last run:
+
+| Read           | Requests | Failed | Within 2 s | p50 ms | p95 ms | Max ms |
+| -------------- | -------: | -----: | ---------: | -----: | -----: | -----: |
+| Trend          |      100 |      0 |     100.0% |    612 |    887 |    889 |
+| Current month  |      100 |      0 |     100.0% |    569 |    850 |    853 |
+| Previous month |      100 |      0 |     100.0% |    124 |    344 |    351 |
+
+One open-month read for all 35 Restaurants, timed in-process on one CPU,
+went from about 700 ms to about 230 ms: listing the handovers from 290 ms to
+22 ms and checking them against finance from 197 ms to 9 ms. **Reconciliation
+passed in every run**, for December and November and all 35 Restaurants.
+These numbers come from a fast laptop core, not a shared Droplet vCPU, so
+they show the cause and the size of the gain, not the Droplet's figures.
 
 ## The query-count guard
 

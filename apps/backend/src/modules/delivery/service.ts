@@ -298,6 +298,13 @@ export type TerminalCommand = {
   now: Date
 }
 
+/** A delivered handover as restaurant finance checks it (#292, #328). */
+export type DeliveredHandover = {
+  restaurant_id: string
+  order_id: string
+  terminal_at: Date
+}
+
 class DeliveryModuleService extends MedusaService({
   DeliveryAgent,
   DeliveryAgentArea,
@@ -1674,32 +1681,26 @@ class DeliveryModuleService extends MedusaService({
   /**
    * The Restaurants' delivered handovers before `before`, as plain rows in
    * Order id order (#292): a statement's earlier-month warnings check every
-   * handover ever, so they are not loaded as entities.
+   * handover ever, so they are selected as three columns, never loaded as
+   * entities (#328).
    */
-  async listDeliveredHandovers(filter: {
-    restaurant_id: string[]
-    before: Date
-  }): Promise<
-    { restaurant_id: string; order_id: string; terminal_at: Date }[]
-  > {
+  @InjectManager()
+  async listDeliveredHandovers(
+    filter: {
+      restaurant_id: string[]
+      before: Date
+    },
+    @MedusaContext() context: Context = {},
+  ): Promise<DeliveredHandover[]> {
     if (!filter.restaurant_id.length) return []
-    const records = await this.listIntendedDeliveries(
-      {
-        restaurant_id: filter.restaurant_id,
-        terminal_outcome: "delivered",
-        terminal_at: { $lt: filter.before },
-      },
-      {
-        select: ["restaurant_id", "order_id", "terminal_at"],
-        order: { order_id: "ASC" },
-        take: null,
-      },
-    )
-    return records.map(({ restaurant_id, order_id, terminal_at }) => ({
-      restaurant_id,
-      order_id,
-      terminal_at: terminal_at as Date,
-    }))
+    const knex = (context.manager as EntityManager).getKnex()
+    return (await knex("intended_delivery")
+      .select("restaurant_id", "order_id", "terminal_at")
+      .where("terminal_outcome", "delivered")
+      .whereNull("deleted_at")
+      .whereRaw("restaurant_id = any(?)", [filter.restaurant_id])
+      .where("terminal_at", "<", filter.before)
+      .orderBy("order_id")) as DeliveredHandover[]
   }
 }
 

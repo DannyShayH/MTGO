@@ -17,9 +17,10 @@
  * timeout through the recovery sweep's own expiry for that Order only, or
  * Operator cancellation after preparation started. Its recorded times are
  * then moved onto its planned history and finance recognizes it again from
- * there (`retimeOrder`, `recognizeAtPlannedTime`), except six deliveries from
- * the month before the anchor month that post in the anchor month as linked
- * late adjustments.
+ * there (`retimeOrder`, `recognizeAtPlannedTime`). Since #328 no delivery
+ * is planned late: a late one left its closed month, and Earnings for that
+ * month, withheld for good. A database seeded before keeps the six late
+ * deliveries it has.
  *
  * When all 500 exist, it moves each Restaurant's creation, agreement and
  * participation history to the plan (one joined on the tenth of the first

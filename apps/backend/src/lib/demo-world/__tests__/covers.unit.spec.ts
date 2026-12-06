@@ -8,6 +8,7 @@ import {
   describeDemoCovers,
 } from "../covers"
 import { DEMO_WORLD_RESTAURANTS } from "../restaurants"
+import { POPULATION_RESTAURANTS } from "../../statement-population-plan"
 
 const dir = join(__dirname, "../covers")
 
@@ -18,6 +19,17 @@ describe("demo covers", () => {
       (name) => !covered.has(name),
     )
     expect(uncovered).toEqual([])
+  })
+
+  it("gives every statement population Restaurant a cover too (#328)", () => {
+    // Staging holds the population (#235) beside the demo world, so its
+    // Restaurants show on the homepage as well.
+    const covered = new Set(DEMO_COVERS.map(({ restaurant }) => restaurant))
+    expect(
+      POPULATION_RESTAURANTS.map(({ name }) => name).filter(
+        (name) => !covered.has(name),
+      ),
+    ).toEqual([])
   })
 
   it("lists each Restaurant and file once, with a credited Unsplash source", () => {

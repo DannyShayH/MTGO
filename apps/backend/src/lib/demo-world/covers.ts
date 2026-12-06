@@ -97,6 +97,14 @@ export const DEMO_COVERS: DemoCover[] = [
     source: unsplash("baked-food-and-fried-potatoes-on-blue-plate-hfK401V_NXk"),
   },
   {
+    restaurant: "Frederiksberg Curry House",
+    file: "frederiksberg-curry-house.webp",
+    photographer: "Mohammad Fahim",
+    source: unsplash(
+      "creamy-chicken-curry-with-fresh-mint-and-naan-bread-vl2y3qoKq3E",
+    ),
+  },
+  {
     restaurant: "Golden Lotus Dim Sum",
     file: "golden-lotus-dim-sum.webp",
     photographer: "Fenghua",
@@ -137,6 +145,12 @@ export const DEMO_COVERS: DemoCover[] = [
     file: "mezze-vesterbro.webp",
     photographer: "Adhitya Sibikumar",
     source: unsplash("hummus-with-roasted-eggplant-and-pita-bread-NAx5mJt4Ibc"),
+  },
+  {
+    restaurant: "Phở & Bánh Mì Vesterbro",
+    file: "pho-og-banh-mi-vesterbro.webp",
+    photographer: "Jamie Trinh",
+    source: unsplash("a-meal-of-pho-banh-mi-and-orange-juice-FZRZev12J8Q"),
   },
   {
     restaurant: "Pizzabageriet Frederiksberg",
@@ -207,6 +221,12 @@ export const DEMO_COVERS: DemoCover[] = [
     source: unsplash("a-rack-of-ribs-cooking-on-a-grill-QtLYiB6P-KM"),
   },
   {
+    restaurant: "Smørrebrød ved Søerne",
+    file: "smorrebrod-ved-soerne.webp",
+    photographer: "Gennady Zakharin",
+    source: unsplash("two-open-faced-sandwiches-with-egg-and-meat-BgvM2W1llAo"),
+  },
+  {
     restaurant: "Tapería Valby",
     file: "taperia-valby.webp",
     photographer: "Dina Spencer",
@@ -219,6 +239,14 @@ export const DEMO_COVERS: DemoCover[] = [
     file: "taqueria-maiz.webp",
     photographer: "Jeswin Thomas",
     source: unsplash("beef-tacos-with-onion-and-cilantro-z_PfaGzeN9E"),
+  },
+  {
+    restaurant: "Trattoria Sankt Hans",
+    file: "trattoria-sankt-hans.webp",
+    photographer: "Aurora Song",
+    source: unsplash(
+      "a-plate-of-spaghetti-with-tomato-sauce-and-grated-cheese-uFHgoz2lnZQ",
+    ),
   },
 ]
 

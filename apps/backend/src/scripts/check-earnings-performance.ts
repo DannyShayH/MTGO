@@ -30,7 +30,11 @@ import {
   MedusaError,
   Modules,
 } from "@medusajs/framework/utils"
-import { measurementEnvironment, summarizeReads } from "../lib/read-timing"
+import {
+  measurementEnvironment,
+  summarizeReads,
+  type TimedRead,
+} from "../lib/read-timing"
 import { RESTAURANT_MODULE } from "../modules/restaurant"
 import type RestaurantModuleService from "../modules/restaurant/service"
 import { copenhagenMonthOf } from "../workflows/restaurant-finance/calculation"
@@ -43,7 +47,25 @@ const JOURNEYS = 20
 const TARGET_MS = 2000
 
 type Read = "trend" | "current month" | "previous month"
-type Timed = { read: Read; status: number; ms: number }
+type Timed = TimedRead & { read: Read }
+
+/**
+ * What a failed read answered (#328): Medusa's error type and message, or
+ * the start of a body that is not one. A 500 hides its cause behind
+ * `unknown_error`, so the backend log names it.
+ */
+function describeFailure(body: string) {
+  try {
+    const { type, message } = JSON.parse(body) as {
+      type?: string
+      message?: string
+    }
+    if (type || message) return [type, message].filter(Boolean).join(": ")
+  } catch {
+    // Not JSON: a proxy or a crashed process answered.
+  }
+  return body.slice(0, 120) || "empty body"
+}
 
 export default async function checkEarningsPerformance({
   container,
@@ -81,8 +103,13 @@ export default async function checkEarningsPerformance({
   const step = async (read: Read, url: string, timed: Timed[]) => {
     const start = performance.now()
     const response = await fetch(url, { headers: { authorization: admin } })
-    await response.arrayBuffer()
-    timed.push({ read, status: response.status, ms: performance.now() - start })
+    const body = await response.text()
+    timed.push({
+      read,
+      status: response.status,
+      ms: performance.now() - start,
+      ...(response.ok ? {} : { error: describeFailure(body) }),
+    })
   }
   const journey = async () => {
     const timed: Timed[] = []

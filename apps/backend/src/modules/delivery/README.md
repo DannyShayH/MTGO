@@ -535,9 +535,10 @@ terminal outcomes.
 
 `listDeliveredHandovers` lists Restaurants' delivered handovers before a
 moment (`restaurant_id`, `order_id`, `terminal_at`, in Order id
-order), selecting only those fields. Restaurant statements and
-Earnings use it to find earlier-month handovers finance has not accounted for
-(#292), a check over every handover ever.
+order) as plain rows from one query, without loading them as entities
+(#328). Restaurant statements and Earnings use it to find earlier-month
+handovers finance has not accounted for (#292), a check over every handover
+ever.
 
 ### Work waiting for operators (#260)
 
