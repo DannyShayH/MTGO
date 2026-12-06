@@ -106,7 +106,7 @@ export const CUSTOMER_ORDER_DETAIL_TEXT = {
     state_delivered: "Leveret",
     state_failed: "Levering afsluttet",
     state_picked_up: "Afhentet",
-    arrival_estimate: "Forventet ankomst {earliest}–{latest}",
+    arrival_estimate: "Forventet ankomst",
     arrival_estimate_unavailable: "Intet ankomstestimat lige nu",
     progress_updated: "Opdateret {time}",
     progress_updating: "Opdaterer …",
@@ -227,7 +227,7 @@ export const CUSTOMER_ORDER_DETAIL_TEXT = {
     state_delivered: "Delivered",
     state_failed: "Delivery ended",
     state_picked_up: "Picked up",
-    arrival_estimate: "Estimated arrival {earliest}–{latest}",
+    arrival_estimate: "Estimated arrival",
     arrival_estimate_unavailable: "No arrival estimate available right now",
     progress_updated: "Updated {time}",
     progress_updating: "Updating …",
@@ -265,23 +265,39 @@ export type ArrivalEstimate =
   | null
 
 /**
- * The line shown beside the timeline for an Arrival estimate (#307): a
- * window on the Copenhagen clock, or that none is available right now.
+ * The line shown beside the timeline for an Arrival estimate (#307): a label
+ * and its window on the Copenhagen clock, apart so that the page can make the
+ * times stand out; or, without a window, that none is available right now.
  * `null` shows no line: no estimate applies, or the read has none because
  * its Feature flag is off.
  */
 export function arrivalEstimateText(
   estimate: ArrivalEstimate | undefined,
   locale: Locale,
-): string | null {
+): { label: string; window: string | null } | null {
   if (!estimate) return null
   const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
   if (estimate.status === "unavailable")
-    return text.arrival_estimate_unavailable
-  return formatText(text.arrival_estimate, {
-    earliest: formatOrderTime(estimate.earliest, locale),
-    latest: formatOrderTime(estimate.latest, locale),
+    return { label: text.arrival_estimate_unavailable, window: null }
+  const earliest = formatOrderTime(estimate.earliest, locale)
+  const latest = formatOrderTime(estimate.latest, locale)
+  return { label: text.arrival_estimate, window: `${earliest}–${latest}` }
+}
+
+/**
+ * When a timeline step was recorded, on the Copenhagen clock: the time alone
+ * on the day of the read (`asOf`), with its date on any other.
+ */
+export function formatStepTime(at: string, asOf: string, locale: Locale) {
+  const date = new Intl.DateTimeFormat(locale === "da" ? "da-DK" : "en-GB", {
+    timeZone: "Europe/Copenhagen",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   })
+  const day = date.format(new Date(at))
+  const time = formatOrderTime(at, locale)
+  return day === date.format(new Date(asOf)) ? time : `${day} ${time}`
 }
 
 /** Codes a Customer cancellation can be refused with; `unknown_error` covers the rest (#145). */

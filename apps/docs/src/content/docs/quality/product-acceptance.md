@@ -19,21 +19,23 @@ Agreed on 11 November 2026 in the issue #10 business review. These requirements 
 ## Droplet evidence
 
 The reporting reads' timings on the staging Droplet (#315, #316, #327),
-measured on 5 December 2026 with release `43191e01`. The Droplet has 1 shared
+measured on 5 December 2026 with release `43191e01`, and Operations and
+Earnings again on 6 December with release `9ba87f7d` after #330 and #328. The Droplet has 1 shared
 vCPU, 2 GB, a 768 MB backend limit and the finance jobs in the same process,
 unlike the CI and devcontainer runs the pages also record. Each run is twenty
 simultaneous journeys on staging's own data with the 100-Customer, 500-Order
 population seeded into it (the data decision and commands are in the
 [staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks)).
 
-**No read meets the target on the Droplet yet.** Each has a follow-up issue.
+**Only Operations has met the target on the Droplet, on a warm backend.** Each
+read has a follow-up issue.
 
-| Read                                       | Droplet result                                                                    | Within 2 s | p95 ms | Follow-up                                             |
-| ------------------------------------------ | --------------------------------------------------------------------------------- | ---------: | -----: | ----------------------------------------------------- |
-| Partner and Admin Operations (#264)        | [Missed](/MTGO/product/operations-performance/#droplet-evidence)                  |      69.0% |  3,597 | [#330](https://github.com/DannyShayH/MTGO/issues/330) |
-| Partner and Admin statements (#235)        | [Missed](/MTGO/product/restaurant-statement-population/#droplet-evidence)         |      78.5% |  3,467 | [#331](https://github.com/DannyShayH/MTGO/issues/331) |
-| Agent Bonus and Admin Agent bonuses (#243) | [Missed](/MTGO/quality/agent-bonus-performance/#droplet-evidence)                 |      17.6% | 10,979 | [#329](https://github.com/DannyShayH/MTGO/issues/329) |
-| Admin Earnings (#315)                      | [Missed, 178 of 300 failed](/MTGO/quality/earnings-performance/#droplet-evidence) |      27.3% | 12,123 | [#328](https://github.com/DannyShayH/MTGO/issues/328) |
+| Read                                       | Droplet result                                                                   | Within 2 s | p95 ms | Follow-up                                             |
+| ------------------------------------------ | -------------------------------------------------------------------------------- | ---------: | -----: | ----------------------------------------------------- |
+| Partner and Admin Operations (#264)        | [Met when warm](/MTGO/product/operations-performance/#after-330)                 |     100.0% |  1,520 | [#330](https://github.com/DannyShayH/MTGO/issues/330) |
+| Partner and Admin statements (#235)        | [Missed](/MTGO/product/restaurant-statement-population/#droplet-evidence)        |      78.5% |  3,467 | [#331](https://github.com/DannyShayH/MTGO/issues/331) |
+| Agent Bonus and Admin Agent bonuses (#243) | [Missed](/MTGO/quality/agent-bonus-performance/#droplet-evidence)                |      17.6% | 10,979 | [#329](https://github.com/DannyShayH/MTGO/issues/329) |
+| Admin Earnings (#315)                      | [Missed, none failed](/MTGO/quality/earnings-performance/#the-droplet-after-328) |      80.0% |  2,404 | [#328](https://github.com/DannyShayH/MTGO/issues/328) |
 
 Order submission (#317) has its own target: every one of twenty simultaneous
 submissions within five seconds, each placing exactly one paid Order, with
@@ -56,8 +58,8 @@ seconds.
 requests on one Node.js thread, so more vCPUs help only with more backend
 processes, and a faster CPU would at best bring staging to the devcontainer's
 figures, where submission still misses five seconds. The follow-up issues
-fix the cost in code first, then a rerun with the finance jobs in their own
-worker (#330) shows how much the shared CPU adds.
+fix the cost in code first. Running the finance jobs in their own worker gave
+Operations no reliable gain (#330).
 
 These exercise baselines are testable assumptions to revisit with evidence, rather than production service guarantees. Discovery #223, Q19, revised the shared reporting dataset on 24 November 2026 from 50,000 Customers and 200,000 Orders to 100 synthetic Customers and 500 Orders. The assignment's growth figures remain context; this smaller dataset does not establish that future capacity. Concurrency and response-time targets remain.
 

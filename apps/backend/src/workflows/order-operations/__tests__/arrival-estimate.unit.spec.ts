@@ -1,5 +1,7 @@
+import type { RestaurantPhaseStatistics } from "../../../modules/order-operation/service"
 import {
   arrivalEstimate,
+  estimateBasisOf,
   PLATFORM_DEFAULTS,
   type ArrivalEstimateFacts,
   type EstimateBasis,
@@ -185,5 +187,89 @@ describe("The Arrival estimate", () => {
     expect(
       arrivalEstimate({ ...accepted, ...facts }, now, PLATFORM_DEFAULTS),
     ).toEqual(expected)
+  })
+})
+
+/** Five qualifying Orders: medians 2, 8 and 5 minutes, 80th percentiles 4, 15 and 11. */
+const history: RestaurantPhaseStatistics = {
+  qualifying_orders: 5,
+  to_preparation: { samples: 5, median_seconds: 120, p80_seconds: 240 },
+  preparation: { samples: 5, median_seconds: 480, p80_seconds: 900 },
+  to_pickup: { samples: 5, median_seconds: 300, p80_seconds: 660 },
+}
+const noSamples = { samples: 0, median_seconds: null, p80_seconds: null }
+
+describe("The Arrival estimate's basis (#308)", () => {
+  const defaultWindow = {
+    status: "estimated",
+    earliest: at("17:35:00"),
+    latest: at("17:45:00"),
+    basis: "platform_defaults",
+  }
+
+  it.each<{
+    statistics: RestaurantPhaseStatistics
+    expected: object
+    reason: string
+  }>([
+    {
+      statistics: { ...history, qualifying_orders: 4 },
+      expected: defaultWindow,
+      reason: "BVA four qualifying Orders: platform defaults",
+    },
+    {
+      statistics: history,
+      expected: {
+        status: "estimated",
+        earliest: at("17:25:00"),
+        latest: at("17:40:00"),
+        basis: "restaurant_history",
+      },
+      reason:
+        "BVA five qualifying Orders: 17:00 + medians 15 min + 10 min trip = 17:25, and + 80th percentiles 30 min + trip = 17:40",
+    },
+    {
+      statistics: {
+        ...history,
+        preparation: { samples: 4, median_seconds: 60, p80_seconds: 60 },
+      },
+      expected: {
+        status: "estimated",
+        earliest: at("17:25:00"),
+        latest: at("17:40:00"),
+        basis: "restaurant_history",
+      },
+      reason:
+        "BVA a phase with four samples uses its default: 2 + 12 + 5 + 10 = 17:29 and 4 + 12 + 11 + 10 = 17:37",
+    },
+    {
+      statistics: {
+        ...history,
+        to_preparation: noSamples,
+        preparation: noSamples,
+      },
+      expected: {
+        status: "estimated",
+        earliest: at("17:30:00"),
+        latest: at("17:40:00"),
+        basis: "restaurant_history",
+      },
+      reason:
+        "EP preparation start never recorded: both its phases use their defaults, 3 + 12 + 5 + 10 = 17:30 and 3 + 12 + 11 + 10 = 17:36",
+    },
+    {
+      statistics: {
+        qualifying_orders: 0,
+        to_preparation: noSamples,
+        preparation: noSamples,
+        to_pickup: noSamples,
+      },
+      expected: defaultWindow,
+      reason: "EP no qualifying Orders: platform defaults",
+    },
+  ])("$reason", ({ statistics, expected }) => {
+    expect(arrivalEstimate(accepted, now, estimateBasisOf(statistics))).toEqual(
+      expected,
+    )
   })
 })

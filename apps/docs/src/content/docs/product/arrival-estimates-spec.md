@@ -89,12 +89,13 @@ A pure module next to the tracking read, `apps/backend/src/workflows/order-opera
 ### 2. Phase times and basis
 
 - `platform_defaults`: 3 minutes to preparation start, 12 minutes of preparation and 10 minutes from ready to pickup, the same for both bounds.
-- `restaurant_history` (#308): with five or more of the Restaurant's as soon as possible Orders delivered in the last 30 days, the lower bound uses each phase's median and the upper bound its 80th percentile. With fewer, the platform defaults are used. The route duration counts the same in both bounds.
+- `restaurant_history` (#308): with five or more of the Restaurant's as soon as possible Orders delivered in the last 30 days, the lower bound uses each phase's median and the upper bound its 80th percentile. With fewer, the platform defaults are used. The five are counted over all the Restaurant's qualifying Orders; a single phase that fewer than five of them recorded (staff skipped a milestone) keeps its platform default in both bounds. The route duration counts the same in both bounds.
 
 ### 3. Reading the statistics
 
 - The Restaurant's phase statistics are computed in one SQL statement in the order-operation service (#308), over the Order operation record's phase times, with a partial index on `(restaurant_id, delivery_ended_at)` for delivered Orders.
-- The tracking read reruns every 2 seconds per open page, so the statistics are memoised briefly per Restaurant. The estimate itself is never stored.
+- The tracking read reruns every 2 seconds per open page, so the statistics are kept in the process for five minutes, per Restaurant and the five minutes its Orders' milestones fall in. The estimate itself is never stored.
+- The 30 days end at the Order's latest milestone, rounded down to five minutes, not at the time of the read. An Order the Restaurant delivers meanwhile therefore does not move an open window. The one exception is rare: a handover or pickup from before that time that is copied to the Order record late, after a failed copy, can still change the statistics.
 
 ### 4. Route duration
 
@@ -109,6 +110,7 @@ A pure module next to the tracking read, `apps/backend/src/workflows/order-opera
 ### 6. The Order page
 
 - One line beside the timeline in the timeline's language from `packages/i18n`: "Forventet ankomst 18:35–18:50" / "Estimated arrival 18:35–18:50", "Intet ankomstestimat lige nu" / "No arrival estimate available right now", and (#309) "Det tager længere end forventet" / "Taking longer than estimated". Times are hours and minutes on the Copenhagen clock, written with a colon in both languages as the agreed copy has them.
+- The line stands above the timeline's steps, right under the Order's status, with the window as the largest text of the card (#308), so a Customer sees it without scrolling. It looks alive only where something is: a dot pulses while the page receives live updates, and a window that moves on an open page swaps in under a wash of colour that fades. The times never count or drift between milestones. With reduced motion only the colour remains.
 - A late window is detected on the page from the read's server time plus elapsed time, as the location age already is, so a wrong device clock does not matter (#309).
 - The delivery map and the timeline's steps are unchanged.
 

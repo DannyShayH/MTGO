@@ -114,6 +114,7 @@ export {
   CUSTOMER_CANCEL_ERROR_CODES,
   FOOD_STEPS,
   arrivalEstimateText,
+  formatStepTime,
   customerCancelErrorCode,
   foodProgressSteps,
   type ArrivalEstimate,

@@ -389,6 +389,261 @@ medusaIntegrationTestRunner({
         expect(await estimateOf(failed.id)).toBeNull()
       })
 
+      describe("from the Restaurant's own recent pace (#308)", () => {
+        const MINUTE = 60_000
+        const DAY = 24 * 60 * MINUTE
+        const ANCHOR = "2026-12-05T17:00:00.000Z"
+        let sequence = 0
+        /** The minutes each phase took, from acceptance to pickup. */
+        type Phases = { start: number; cook: number; pickup: number }
+
+        /**
+         * Delivered Orders of the Restaurant as history holds them, each
+         * handed over a day before the estimated Order's acceptance unless
+         * `facts` says otherwise.
+         */
+        const recordHistory = (
+          phases: Phases[],
+          facts: Record<string, unknown> = {},
+        ) => {
+          const accepted = Date.parse(ANCHOR) - DAY
+          return operations().createOrderOperations(
+            phases.map(({ start, cook, pickup }) => {
+              const started = accepted + start * MINUTE
+              const ready = started + cook * MINUTE
+              const picked = ready + pickup * MINUTE
+              return {
+                order_id: `order_history_${++sequence}`,
+                restaurant_id: pizzeriaId,
+                state: "ready" as const,
+                accepted_at: new Date(accepted),
+                preparation_started_at: new Date(started),
+                ready_at: new Date(ready),
+                delivery_picked_up_at: new Date(picked),
+                delivery_outcome: "delivered" as const,
+                delivery_ended_at: new Date(picked + 10 * MINUTE),
+                ...facts,
+              }
+            }),
+          )
+        }
+        /**
+         * Medians 2, 8 and 5 minutes. The 80th percentile of five values
+         * is a fifth of the way from the fourth to the fifth: 4, 15 and 11.
+         */
+        const FIVE: Phases[] = [
+          { start: 1, cook: 6, pickup: 3 },
+          { start: 1, cook: 7, pickup: 4 },
+          { start: 2, cook: 8, pickup: 5 },
+          { start: 3, cook: 14, pickup: 10 },
+          { start: 8, cook: 19, pickup: 15 },
+        ]
+        // The statistics are kept for five minutes per Restaurant and time,
+        // and every test restores the same Restaurant, so each estimated
+        // Order is accepted in a five minutes of its own, from 18:05 on and
+        // so clear of the milestones the tests above record.
+        let step = 0
+        let accepted: Date
+        const estimateAfterHistory = async () => {
+          const order = await acceptedAt(accepted.toISOString())
+          await recordDelivery(order.id, { trip_duration_s: 600 })
+          const { arrival_estimate } = (await tracking(order.id)).data.progress
+          const minutesAfter = (time: string) =>
+            (Date.parse(time) - accepted.getTime()) / MINUTE
+          return {
+            basis: arrival_estimate.basis,
+            earliest: minutesAfter(arrival_estimate.earliest),
+            latest: minutesAfter(arrival_estimate.latest),
+          }
+        }
+        const fromDefaults = {
+          basis: "platform_defaults",
+          earliest: 35,
+          latest: 45,
+        }
+        beforeEach(() => {
+          setArrivalEstimate(true)
+          accepted = new Date(Date.parse(ANCHOR) + (60 + ++step * 5) * MINUTE)
+        })
+
+        it("uses medians and 80th percentiles with five delivered Orders", async () => {
+          await recordHistory(FIVE)
+
+          // 2 + 8 + 5 + 10 min trip, and 4 + 15 + 11 + 10 min trip.
+          expect(await estimateAfterHistory()).toEqual({
+            basis: "restaurant_history",
+            earliest: 25,
+            latest: 40,
+          })
+        })
+
+        it("uses platform defaults with four delivered Orders", async () => {
+          await recordHistory(FIVE.slice(0, 4))
+
+          expect(await estimateAfterHistory()).toEqual(fromDefaults)
+        })
+
+        it.each<{ facts: () => Record<string, unknown>; reason: string }>([
+          {
+            facts: () => ({ requested_delivery_at: new Date(ANCHOR) }),
+            reason: "EP Scheduled Orders are left out",
+          },
+          {
+            facts: () => ({
+              delivery_ended_at: new Date(accepted.getTime() - 30 * DAY - 1),
+            }),
+            reason:
+              "BVA Orders delivered a millisecond over 30 days before are left out",
+          },
+          {
+            facts: () => ({ delivery_ended_at: accepted }),
+            reason: "BVA Orders delivered at the milestone itself are left out",
+          },
+          {
+            facts: () => ({ delivery_outcome: "not_delivered" }),
+            reason: "EP Orders that were not delivered are left out",
+          },
+          {
+            facts: () => ({ restaurant_id: "res_another" }),
+            reason: "EP another Restaurant's Orders are left out",
+          },
+        ])("$reason", async ({ facts }) => {
+          await recordHistory(FIVE.slice(0, 4))
+          await recordHistory(FIVE, facts())
+
+          expect(await estimateAfterHistory()).toEqual(fromDefaults)
+        })
+
+        it.each<{ ended: () => number; reason: string }>([
+          {
+            ended: () => accepted.getTime() - 30 * DAY,
+            reason: "BVA Orders delivered exactly 30 days before count",
+          },
+          {
+            ended: () => accepted.getTime() - 1,
+            reason: "BVA Orders delivered a millisecond before count",
+          },
+        ])("$reason", async ({ ended }) => {
+          await recordHistory(FIVE, { delivery_ended_at: new Date(ended()) })
+
+          expect((await estimateAfterHistory()).basis).toBe(
+            "restaurant_history",
+          )
+        })
+
+        it("uses a phase's default when fewer than five Orders recorded it", async () => {
+          await recordHistory(FIVE.slice(0, 1), {
+            preparation_started_at: null,
+          })
+          await recordHistory(FIVE.slice(1))
+
+          // Both preparation phases have four samples: 3 + 12 + 5 + 10 min
+          // trip = 30, and 3 + 12 + 11 + 10 = 36.
+          expect(await estimateAfterHistory()).toEqual({
+            basis: "restaurant_history",
+            earliest: 30,
+            latest: 40,
+          })
+        })
+
+        it("keeps its window when the Restaurant delivers more Orders before the next milestone", async () => {
+          await recordHistory(FIVE)
+          const accepted = "2026-12-05T20:00:00.000Z"
+          const order = await acceptedAt(accepted)
+          await recordDelivery(order.id, { trip_duration_s: 600 })
+          const before = (await tracking(order.id)).data
+
+          const slow = { start: 30, cook: 60, pickup: 60 }
+          await recordHistory(Array(10).fill(slow), {
+            delivery_ended_at: new Date("2026-12-05T20:01:00.000Z"),
+          })
+          // Past the memo's five minutes, so the statistics are read again.
+          const later = Date.now() + 6 * MINUTE
+          jest.spyOn(Date, "now").mockReturnValue(later)
+          const after = (await tracking(order.id)).data
+
+          expect(after.progress.arrival_estimate).toEqual(
+            before.progress.arrival_estimate,
+          )
+          expect(after.change_token).toBe(before.change_token)
+        })
+
+        it("reads the statistics in one query an index serves, however often the page rereads", async () => {
+          await recordHistory(FIVE)
+          const knex = getContainer().resolve(
+            ContainerRegistrationKeys.PG_CONNECTION,
+          )
+          const seen: { sql: string; bindings: unknown[] }[] = []
+          const capture = (query: { sql: string; bindings: unknown[] }) => {
+            if (/percentile_cont/.test(query.sql)) seen.push(query)
+          }
+          const order = await acceptedAt("2026-12-05T21:00:00.000Z")
+          knex.on("query", capture)
+          try {
+            for (let read = 0; read < 3; read++) await tracking(order.id)
+          } finally {
+            knex.removeListener("query", capture)
+          }
+
+          expect(seen).toHaveLength(1)
+          const [{ sql, bindings }] = seen
+          // A long history, so the 30 days are a small share of the
+          // Restaurant's Orders, and the other Restaurants' of those 30 days.
+          await recordHistory(Array(100).fill(FIVE).flat(), {
+            delivery_ended_at: new Date(Date.parse(ANCHOR) - 90 * DAY),
+          })
+          await recordHistory(Array(100).fill(FIVE).flat(), {
+            restaurant_id: "res_another",
+          })
+          await knex.raw("analyze order_operation")
+          const plan = (await knex.transaction(async (trx) => {
+            await trx.raw("set local enable_seqscan = off")
+            return trx.raw(
+              `explain ${sql.replace(/\$\d+/g, "?")}`,
+              bindings as never,
+            )
+          })) as unknown as { rows: Record<string, string>[] }
+          expect(plan.rows.map((row) => row["QUERY PLAN"]).join("\n")).toMatch(
+            /IDX_order_operation_restaurant_id_delivery_ended_at/,
+          )
+        })
+
+        it("serves twenty simultaneous tracking journeys with at least 95% of reads within two seconds", async () => {
+          await recordHistory(Array(100).fill(FIVE).flat())
+          const orders: { id: string }[] = []
+          for (let i = 0; i < 5; i++) {
+            // Each in a five minutes of its own, so each reads statistics.
+            const order = await acceptedAt(`2026-12-05T22:${i}5:00.000Z`)
+            await recordDelivery(order.id, { trip_duration_s: 600 })
+            orders.push(order)
+          }
+          const durations = (
+            await Promise.all(
+              Array.from({ length: 20 }, async (_, i) => {
+                const timed: number[] = []
+                // Opening the Order page and two rereads.
+                for (let read = 0; read < 3; read++) {
+                  const start = performance.now()
+                  const { status, data } = await tracking(orders[i % 5].id)
+                  timed.push(performance.now() - start)
+                  expect(status).toBe(200)
+                  expect(data.progress.arrival_estimate.basis).toBe(
+                    "restaurant_history",
+                  )
+                }
+                return timed
+              }),
+            )
+          ).flat()
+          expect(
+            recordLatency(
+              "Customer Order tracking with the Arrival estimate",
+              durations,
+            ).shareWithin(2000),
+          ).toBeGreaterThanOrEqual(0.95)
+        })
+      })
+
       it("is refused to another Customer as before", async () => {
         setArrivalEstimate(true)
         const order = await acceptedAt("2026-12-05T17:00:00.000Z")

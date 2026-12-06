@@ -658,11 +658,18 @@ for this read and never stored:
 | `status`   | `estimated`, or `unavailable` when the trip has no route duration                                                         |
 | `earliest` | Start of the window, rounded down to five minutes; null when `unavailable`                                                |
 | `latest`   | End of the window, rounded up, at least ten minutes after `earliest` in elapsed time and on the Copenhagen clock; or null |
-| `basis`    | Where the phase times come from: `platform_defaults` (3, 12 and 10 minutes)                                               |
+| `basis`    | Where the phase times come from: `restaurant_history` or `platform_defaults` (3, 12 and 10 minutes), see below            |
 
 The window is the latest recorded of acceptance, preparation start, readiness
 and pickup, plus the phases still to come and the trip's `trip_duration_s`.
 It moves only when a milestone is recorded, and then changes `change_token`.
+
+`basis` is `restaurant_history` (#308) when at least five of the Restaurant's
+as soon as possible Orders were delivered in the 30 days before that
+milestone (rounded down to five minutes). The window then starts from each
+phase's median and ends from its 80th percentile; a phase that fewer than five
+of those Orders recorded keeps its default.
+
 `arrival_estimate` is `null` before acceptance, for a Scheduled Order, after
 the agent records arrival, after cancellation and after any delivery outcome.
 With the flag off the field is absent and the read and its `change_token` are

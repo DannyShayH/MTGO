@@ -28,7 +28,14 @@ import {
 import { orderOperationLock } from "../locks"
 import { readFeedbackEligibility } from "../../feedback/eligibility"
 import { fingerprintOf } from "../../delivery/delivery-feed"
-import { arrivalEstimate, PLATFORM_DEFAULTS } from "../arrival-estimate"
+import {
+  arrivalEstimate,
+  estimateAnchor,
+  estimateBasisOf,
+  PLATFORM_DEFAULTS,
+  type ArrivalEstimateFacts,
+} from "../arrival-estimate"
+import { restaurantPace } from "../restaurant-pace"
 
 /**
  * A deterministic digest of what the Customer's tracking read shows (#215),
@@ -179,6 +186,32 @@ export async function readOrderProgress(
   return { progress, server_time: now.toISOString() }
 }
 
+/**
+ * The Order's Arrival estimate, from its Restaurant's recent pace (#308).
+ * The pace is read only for an Order that has an estimate at all.
+ */
+async function readArrivalEstimate(
+  container: MedusaContainer,
+  restaurant_id: string | undefined,
+  facts: ArrivalEstimateFacts,
+  now: Date,
+) {
+  const anchor = estimateAnchor(facts)
+  const basis =
+    anchor && restaurant_id
+      ? estimateBasisOf(
+          await restaurantPace(
+            container.resolve<OrderOperationModuleService>(
+              ORDER_OPERATION_MODULE,
+            ),
+            restaurant_id,
+            new Date(anchor.at),
+          ),
+        )
+      : PLATFORM_DEFAULTS
+  return arrivalEstimate(facts, now, basis)
+}
+
 export const readOrderProgressStep = createStep(
   "read-order-progress",
   async (input: { order_id: string }, { container }) =>
@@ -209,6 +242,7 @@ export const readOrderTrackingStep = createStep(
           {
             select: [
               ...DELIVERY_PROGRESS_FIELDS,
+              "restaurant_id",
               "arrived_at",
               "trip_duration_s",
             ],
@@ -256,7 +290,9 @@ export const readOrderTrackingStep = createStep(
           .resolve<IFlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
           .isFeatureEnabled(ArrivalEstimateFeatureFlag.key)
           ? {
-              arrival_estimate: arrivalEstimate(
+              arrival_estimate: await readArrivalEstimate(
+                container,
+                record?.restaurant_id,
                 {
                   ...progress.progress,
                   requested_delivery_at:
@@ -267,7 +303,6 @@ export const readOrderTrackingStep = createStep(
                   trip_duration_s: record?.trip_duration_s ?? null,
                 },
                 now,
-                PLATFORM_DEFAULTS,
               ),
             }
           : {}

@@ -10,14 +10,14 @@ const estimated = {
 } as const
 
 test("EP: an estimated window reads as a time range on the Copenhagen clock, in the timeline's language", () => {
-  assert.equal(
-    arrivalEstimateText(estimated, "da"),
-    "Forventet ankomst 18:35–18:50",
-  )
-  assert.equal(
-    arrivalEstimateText(estimated, "en"),
-    "Estimated arrival 18:35–18:50",
-  )
+  assert.deepEqual(arrivalEstimateText(estimated, "da"), {
+    label: "Forventet ankomst",
+    window: "18:35–18:50",
+  })
+  assert.deepEqual(arrivalEstimateText(estimated, "en"), {
+    label: "Estimated arrival",
+    window: "18:35–18:50",
+  })
 })
 
 test("BVA: a window across the night clocks go back reads forwards on the Copenhagen clock", () => {
@@ -27,10 +27,10 @@ test("BVA: a window across the night clocks go back reads forwards on the Copenh
     earliest: "2026-10-25T00:55:00.000Z",
     latest: "2026-10-25T02:05:00.000Z",
   }
-  assert.equal(
-    arrivalEstimateText(window, "da"),
-    "Forventet ankomst 02:55–03:05",
-  )
+  assert.deepEqual(arrivalEstimateText(window, "da"), {
+    label: "Forventet ankomst",
+    window: "02:55–03:05",
+  })
 })
 
 test("EP: an unavailable estimate says so, without a time", () => {
@@ -40,14 +40,14 @@ test("EP: an unavailable estimate says so, without a time", () => {
     latest: null,
     basis: "platform_defaults",
   } as const
-  assert.equal(
-    arrivalEstimateText(unavailable, "da"),
-    "Intet ankomstestimat lige nu",
-  )
-  assert.equal(
-    arrivalEstimateText(unavailable, "en"),
-    "No arrival estimate available right now",
-  )
+  assert.deepEqual(arrivalEstimateText(unavailable, "da"), {
+    label: "Intet ankomstestimat lige nu",
+    window: null,
+  })
+  assert.deepEqual(arrivalEstimateText(unavailable, "en"), {
+    label: "No arrival estimate available right now",
+    window: null,
+  })
 })
 
 test("EP: no estimate, or a read from before the flag, shows no line", () => {

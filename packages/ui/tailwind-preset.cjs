@@ -49,6 +49,13 @@ module.exports = {
         "mtogo-tick": {
           from: { opacity: "0", transform: "translateY(35%)" },
         },
+        // A ring leaving a dot: something is being followed live.
+        "mtogo-live": {
+          from: { opacity: "0.5", transform: "scale(1)" },
+          "70%, to": { opacity: "0", transform: "scale(2.75)" },
+        },
+        // A wash of colour over something that just changed, fading away.
+        "mtogo-highlight": { from: { opacity: "0.2" } },
         // A bar fixed to the bottom edge rising from beneath it.
         "mtogo-rise-in": {
           from: { transform: "translateY(calc(100% + 1rem))" },
@@ -61,6 +68,8 @@ module.exports = {
         "pop-in": "mtogo-pop-in 200ms cubic-bezier(0.23, 1, 0.32, 1) both",
         "swap-in": "mtogo-swap-in 180ms cubic-bezier(0.23, 1, 0.32, 1) both",
         tick: "mtogo-tick 140ms cubic-bezier(0.23, 1, 0.32, 1) both",
+        live: "mtogo-live 2.4s cubic-bezier(0.23, 1, 0.32, 1) infinite",
+        highlight: "mtogo-highlight 1200ms cubic-bezier(0.23, 1, 0.32, 1) both",
         "rise-in": "mtogo-rise-in 320ms cubic-bezier(0.32, 0.72, 0, 1) both",
       },
     },

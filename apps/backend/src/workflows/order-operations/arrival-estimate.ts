@@ -1,5 +1,9 @@
 import type { TerminalOutcome } from "../../modules/delivery/models/intended-delivery"
 import type { OrderOperationState } from "../../modules/order-operation/models/order-operation"
+import type {
+  PhaseSpread,
+  RestaurantPhaseStatistics,
+} from "../../modules/order-operation/service"
 import { copenhagenParts } from "../shared/copenhagen-time"
 
 const MINUTE_MS = 60_000
@@ -19,11 +23,11 @@ export type PhaseMinutes = {
 /**
  * Where an estimate's phase times come from (Arrival estimates spec): the
  * lower bound adds the `earliest` phase times and the upper bound the
- * `latest` ones. Platform defaults use the same times for both; #308 adds a
- * Restaurant-history basis with medians and 80th percentiles.
+ * `latest` ones. Platform defaults use the same times for both; the
+ * Restaurant's history (#308) uses medians and 80th percentiles.
  */
 export type EstimateBasis = {
-  name: "platform_defaults"
+  name: "platform_defaults" | "restaurant_history"
   earliest: PhaseMinutes
   latest: PhaseMinutes
 }
@@ -38,6 +42,38 @@ export const PLATFORM_DEFAULTS: EstimateBasis = {
   name: "platform_defaults",
   earliest: DEFAULT_PHASES,
   latest: DEFAULT_PHASES,
+}
+
+type Statistic = "median_seconds" | "p80_seconds"
+
+/** The Orders a Restaurant's history needs, and the samples each phase needs. */
+const MINIMUM_HISTORY = 5
+
+/**
+ * The basis a Restaurant's phase statistics give (#308): its own history
+ * from five qualifying Orders, the platform defaults below that. In a
+ * history, a phase with fewer than five samples (staff skipped a milestone)
+ * keeps its default in both bounds.
+ */
+export function estimateBasisOf(
+  statistics: RestaurantPhaseStatistics,
+): EstimateBasis {
+  if (statistics.qualifying_orders < MINIMUM_HISTORY) return PLATFORM_DEFAULTS
+  const minutes = (phase: keyof PhaseMinutes, value: Statistic) => {
+    const spread: PhaseSpread = statistics[phase]
+    const seconds = spread.samples < MINIMUM_HISTORY ? null : spread[value]
+    return seconds === null ? DEFAULT_PHASES[phase] : seconds / 60
+  }
+  const phases = (value: Statistic): PhaseMinutes => ({
+    to_preparation: minutes("to_preparation", value),
+    preparation: minutes("preparation", value),
+    to_pickup: minutes("to_pickup", value),
+  })
+  return {
+    name: "restaurant_history",
+    earliest: phases("median_seconds"),
+    latest: phases("p80_seconds"),
+  }
 }
 
 type Moment = Date | string | null
@@ -131,6 +167,23 @@ function latestMilestoneOf(facts: ArrivalEstimateFacts) {
 }
 
 /**
+ * The milestone an Order's estimate counts from, or null when the Order has
+ * no estimate at all: before acceptance, for a Scheduled Order, after
+ * recorded arrival, or after cancellation or any terminal Delivery outcome.
+ */
+export function estimateAnchor(facts: ArrivalEstimateFacts) {
+  if (
+    facts.accepted_at == null ||
+    facts.requested_delivery_at != null ||
+    facts.arrived_at != null ||
+    facts.state === "cancelled" ||
+    facts.delivery_outcome != null
+  )
+    return null
+  return latestMilestoneOf(facts)
+}
+
+/**
  * The Arrival estimate of an Order at `now` (Arrival estimates spec).
  *
  * The anchor is the latest recorded of acceptance, preparation started,
@@ -142,26 +195,20 @@ function latestMilestoneOf(facts: ArrivalEstimateFacts) {
  * hours, so five-minute steps of UTC are five-minute steps of the
  * Copenhagen clock, on both sides of a daylight-saving change.
  *
- * The window depends only on recorded milestones, so it moves only when one
+ * The window depends only on recorded milestones and the basis, which the
+ * caller takes as of the anchor (#308), so it moves only when one
  * is recorded. `now`, the time of the read, does not move it: it is there
  * for the rules that compare a window with the clock (#309).
  *
- * No estimate (`null`) before acceptance, for a Scheduled Order, after
- * recorded arrival, or after cancellation or any terminal Delivery outcome.
+ * No estimate (`null`) when `estimateAnchor` finds none.
  */
 export function arrivalEstimate(
   facts: ArrivalEstimateFacts,
   _now: Date,
   basis: EstimateBasis,
 ): ArrivalEstimate {
-  if (
-    facts.accepted_at == null ||
-    facts.requested_delivery_at != null ||
-    facts.arrived_at != null ||
-    facts.state === "cancelled" ||
-    facts.delivery_outcome != null
-  )
-    return null
+  const anchor = estimateAnchor(facts)
+  if (!anchor) return null
   if (facts.trip_duration_s == null)
     return {
       status: "unavailable",
@@ -169,7 +216,6 @@ export function arrivalEstimate(
       latest: null,
       basis: basis.name,
     }
-  const anchor = latestMilestoneOf(facts)
   const trip = facts.trip_duration_s * 1000
   const lower =
     anchor.at +

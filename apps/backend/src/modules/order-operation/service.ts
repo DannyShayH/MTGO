@@ -105,6 +105,35 @@ export type ProcessingTimeCounts = {
   scheduled_order: number
 }
 
+/** How long one phase took (#308); null times when it has no samples. */
+export type PhaseSpread = {
+  /** Qualifying Orders with both of the phase's timestamps. */
+  samples: number
+  median_seconds: number | null
+  p80_seconds: number | null
+}
+
+/** A Restaurant's recent pace, for the Arrival estimate (#308). */
+export type RestaurantPhaseStatistics = {
+  qualifying_orders: number
+  /** Acceptance to preparation started. */
+  to_preparation: PhaseSpread
+  /** Preparation started to ready. */
+  preparation: PhaseSpread
+  /** Ready to picked up. */
+  to_pickup: PhaseSpread
+}
+
+const PHASE_STATISTICS_DAYS = 30
+
+/** The columns each phase starts and ends at. */
+const PHASE_COLUMNS = {
+  to_preparation: ["o.accepted_at", "o.preparation_started_at"],
+  preparation: ["o.preparation_started_at", "o.ready_at"],
+  to_pickup: ["o.ready_at", "o.delivery_picked_up_at"],
+} as const
+type Phase = keyof typeof PHASE_COLUMNS
+
 export type CancellationCommand = {
   /** The record and the revision and state the caller decided on. */
   id: string
@@ -162,8 +191,8 @@ export type RefundAttemptRecord = {
   }
 }
 
-/** A database average as a number; no rows averaged is no average. */
-const averageOrNull = (value: string | null) =>
+/** A database average or percentile as a number; no rows give none. */
+const numberOrNull = (value: string | null) =>
   value === null ? null : Number(value)
 
 /** A Partial refund carries its share and the rest, retained (#293). */
@@ -457,7 +486,7 @@ class OrderOperationModuleService extends MedusaService({
     >[]
     return periods.map((_, index) => ({
       included: Number(handedOver[`included_${index}`]),
-      average_seconds: averageOrNull(handedOver[`average_seconds_${index}`]),
+      average_seconds: numberOrNull(handedOver[`average_seconds_${index}`]),
       no_placement_time: Number(handedOver[`no_placement_time_${index}`]),
       no_handover_time: Number(withoutHandover[`no_handover_time_${index}`]),
       scheduled_order: Number(handedOver[`scheduled_order_${index}`]),
@@ -491,8 +520,57 @@ class OrderOperationModuleService extends MedusaService({
     return rows.map((row) => ({
       starts_on: row.starts_on,
       included: Number(row.included),
-      average_seconds: averageOrNull(row.average_seconds),
+      average_seconds: numberOrNull(row.average_seconds),
     }))
+  }
+
+  /**
+   * How long a Restaurant's phases took (#308): the median and 80th
+   * percentile of each phase over its as soon as possible Orders delivered
+   * in the 30 days before `now`. A phase counts the Orders with both of its
+   * timestamps. One query, served by the Restaurant's handover-time index.
+   */
+  @InjectManager()
+  async restaurantPhaseStatistics(
+    restaurant_id: string,
+    now: Date,
+    @MedusaContext() context: Context = {},
+  ): Promise<RestaurantPhaseStatistics> {
+    const manager = context.manager as EntityManager
+    const knex = manager.getKnex()
+    const from = new Date(
+      now.getTime() - PHASE_STATISTICS_DAYS * 24 * 60 * 60 * 1000,
+    )
+    const query = this.delivered(manager, { restaurant_id })
+      .where("o.delivery_ended_at", ">=", from)
+      .where("o.delivery_ended_at", "<", now)
+      .whereNull("o.requested_delivery_at")
+      .select(knex.raw("count(*) as qualifying_orders"))
+    for (const [phase, [start, end]] of Object.entries(PHASE_COLUMNS)) {
+      // Null, and so in no aggregate, unless both timestamps are recorded.
+      const seconds = `extract(epoch from ${end} - ${start})`
+      query.select(
+        knex.raw(`count(${seconds}) as ${phase}_samples`),
+        knex.raw(
+          `percentile_cont(0.5) within group (order by ${seconds}) as ${phase}_median`,
+        ),
+        knex.raw(
+          `percentile_cont(0.8) within group (order by ${seconds}) as ${phase}_p80`,
+        ),
+      )
+    }
+    const [row] = (await query) as Record<string, string | null>[]
+    const spread = (phase: Phase): PhaseSpread => ({
+      samples: Number(row[`${phase}_samples`]),
+      median_seconds: numberOrNull(row[`${phase}_median`]),
+      p80_seconds: numberOrNull(row[`${phase}_p80`]),
+    })
+    return {
+      qualifying_orders: Number(row.qualifying_orders),
+      to_preparation: spread("to_preparation"),
+      preparation: spread("preparation"),
+      to_pickup: spread("to_pickup"),
+    }
   }
 
   /**

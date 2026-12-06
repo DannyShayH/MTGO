@@ -1409,10 +1409,11 @@ medusaIntegrationTestRunner({
         }
         for (const plan of plans)
           expect(plan).toMatch(
-            /IDX_order_operation_delivery_ended_at|IDX_intended_delivery_(delivered_terminal_at_id|restaurant_id_terminal_at_id)/,
+            /IDX_order_operation_(restaurant_id_)?delivery_ended_at|IDX_intended_delivery_(delivered_terminal_at_id|restaurant_id_terminal_at_id)/,
           )
         expect(plans.join("\n")).toMatch(
-          /IDX_order_operation_delivery_ended_at/,
+          // Either handover-time index: on this tiny table both cost the same.
+          /IDX_order_operation_(restaurant_id_)?delivery_ended_at/,
         )
         expect(plans.join("\n")).toMatch(
           // Either delivered handover-time index serves it.

@@ -413,6 +413,32 @@ whole range by `averageProcessingTimes`. The same index serves it; on two
 years of history the 12-month read used it in 23 ms (ADR-0015, #267
 revision).
 
+## A Restaurant's phase statistics (#308)
+
+`restaurantPhaseStatistics(restaurant_id, now)` measures how long a Restaurant's
+phases took, for the Customer's Arrival estimate. Its qualifying Orders are
+`delivered`, not deleted, without `requested_delivery_at`, with
+`delivery_ended_at` in the 30 days before `now` (inclusive, exclusive). One
+query returns `qualifying_orders` and, for each phase,
+`{ samples, median_seconds, p80_seconds }`:
+
+| Phase            | From                     | To                       |
+| ---------------- | ------------------------ | ------------------------ |
+| `to_preparation` | `accepted_at`            | `preparation_started_at` |
+| `preparation`    | `preparation_started_at` | `ready_at`               |
+| `to_pickup`      | `ready_at`               | `delivery_picked_up_at`  |
+
+A phase counts only the Orders with both of its timestamps, so `samples` can
+be lower than `qualifying_orders`; with none, its times are `null`. The partial
+index `IDX_order_operation_restaurant_id_delivery_ended_at` (only delivered,
+not deleted records) keeps the read to one Restaurant's 30 days, as
+`customer-order-progress.spec.ts` checks with `EXPLAIN`. The index can also
+serve one Restaurant's Order processing time.
+
+The tracking read passes the Order's latest milestone as `now`, rounded down
+to five minutes, and keeps the answer in the process for five minutes
+(`workflows/order-operations/restaurant-pace.ts`).
+
 ## Placement outcomes (#263)
 
 `countPlacementsByHourAndOutcome(period, { restaurant_id? })` groups the

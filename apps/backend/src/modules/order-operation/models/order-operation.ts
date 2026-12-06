@@ -119,6 +119,11 @@ const OrderOperation = model
       on: ["delivery_ended_at"],
       where: "delivery_outcome = 'delivered'",
     },
+    // A Restaurant's phase statistics (#308): its handovers in 30 days.
+    {
+      on: ["restaurant_id", "delivery_ended_at"],
+      where: "delivery_outcome = 'delivered'",
+    },
     // Open Orders by stage (#259): only work that has not ended.
     {
       on: ["restaurant_id", "state"],

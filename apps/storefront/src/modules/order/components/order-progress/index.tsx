@@ -7,6 +7,7 @@ import {
   CUSTOMER_AUTH,
   foodProgressSteps,
   formatOrderTime,
+  formatStepTime,
   formatText,
   type FoodStep,
   type Locale,
@@ -396,6 +397,90 @@ const STATE_TONE: Record<
 const REFRESH_BUTTON =
   "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-mtogo-border-control bg-mtogo-surface-card px-4 text-sm font-medium text-mtogo-text-primary transition-[background-color,transform] duration-150 ease-out-strong active:scale-[0.97] disabled:text-mtogo-text-secondary motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mtogo-focus-ring sm:w-auto [@media(hover:hover)_and_(pointer:fine)]:hover:bg-mtogo-surface-page"
 
+/**
+ * Text that swaps in when a refresh changes it. Key it by its content: it
+ * animates only if it appears once the page is live, never when the page
+ * becomes live with the text already shown.
+ */
+function SwapIn({
+  isLive,
+  className,
+  testId,
+  children,
+}: {
+  isLive: boolean
+  className: string
+  testId?: string
+  children: string
+}) {
+  const [animates] = useState(isLive)
+  return (
+    <span
+      className={`${className} ${animates ? "motion-safe:animate-swap-in" : ""}`}
+      data-testid={testId}
+    >
+      {children}
+    </span>
+  )
+}
+
+/**
+ * The Arrival estimate's window (#308). It looks alive only when it is: the
+ * dot pulses while the page receives live updates, and a window moved by a
+ * milestone swaps in under a fading wash. Nothing counts or drifts between
+ * milestones, because the window does not.
+ */
+function ArrivalWindow({
+  label,
+  window,
+  isLive,
+  isConnected,
+}: {
+  label: string
+  window: string
+  isLive: boolean
+  isConnected: boolean
+}) {
+  return (
+    <div
+      className="relative mt-5 overflow-hidden rounded-lg bg-mtogo-surface-selected p-4"
+      data-testid="order-progress-arrival-estimate"
+    >
+      <Wash key={window} isLive={isLive} />
+      <p className="flex items-center gap-x-2 text-sm leading-6 text-mtogo-text-secondary">
+        {label}
+        {isConnected && (
+          // The card's footer says in words that the page updates live.
+          <span aria-hidden="true" className="relative size-2 shrink-0">
+            <span className="absolute inset-0 rounded-full bg-mtogo-action-primary opacity-0 motion-safe:animate-live" />
+            <span className="absolute inset-0 rounded-full bg-mtogo-action-primary" />
+          </span>
+        )}
+      </p>
+      <p>
+        <SwapIn
+          key={window}
+          isLive={isLive}
+          className="inline-block text-2xl font-semibold tabular-nums"
+        >
+          {window}
+        </SwapIn>
+      </p>
+    </div>
+  )
+}
+
+/** Colour only, so it stays with reduced motion, where nothing moves. */
+function Wash({ isLive }: { isLive: boolean }) {
+  const [animates] = useState(isLive)
+  return animates ? (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 animate-highlight bg-mtogo-action-primary opacity-0"
+    />
+  ) : null
+}
+
 function Timeline({
   confirmed,
   freshness,
@@ -455,15 +540,14 @@ function Timeline({
           {text.progress_heading}
         </h2>
         {state && (
-          <span
+          <SwapIn
             key={state}
-            className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${STATE_TONE[state]} ${
-              isLive ? "motion-safe:animate-swap-in" : ""
-            }`}
-            data-testid="order-progress-state"
+            isLive={isLive}
+            className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${STATE_TONE[state]}`}
+            testId="order-progress-state"
           >
             {text[`state_${state}`]}
-          </span>
+          </SwapIn>
         )}
       </div>
       {/* Always rendered, so a refresh that changes the stage is announced. */}
@@ -473,6 +557,31 @@ function Timeline({
       >
         {state && text[`now_${state}`]}
       </p>
+
+      {/*
+        The Arrival estimate sits beside the timeline, never as a step of it:
+        a window, not a recorded fact or a promise (#307). It comes first,
+        because when the food arrives is what the Customer opens the page
+        for (#308). Always rendered, so a window moved by a new milestone is
+        announced.
+      */}
+      <div role="status">
+        {estimate?.window ? (
+          <ArrivalWindow
+            label={estimate.label}
+            window={estimate.window}
+            isLive={isLive}
+            isConnected={connection === "live" && freshness === "current"}
+          />
+        ) : estimate ? (
+          <p
+            className="mt-5 rounded-lg bg-mtogo-surface-page p-4 text-sm leading-6"
+            data-testid="order-progress-arrival-estimate"
+          >
+            {estimate.label}
+          </p>
+        ) : null}
+      </div>
 
       {assignment && (
         <p className="mt-5 rounded-lg bg-mtogo-surface-page p-4 text-sm leading-6">
@@ -499,26 +608,12 @@ function Timeline({
               step={step}
               isLast={index === timeline.length - 1}
               isLive={isLive}
+              asOf={confirmed.server_time}
               locale={locale}
             />
           ))}
         </ol>
       )}
-      {/*
-        The Arrival estimate sits beside the timeline, never as a step of it:
-        a window, not a recorded fact or a promise (#307). Always rendered,
-        so a window moved by a new milestone is announced.
-      */}
-      <div role="status">
-        {estimate && (
-          <p
-            className="mt-5 max-w-prose rounded-lg bg-mtogo-surface-page p-4 text-sm leading-6 tabular-nums [overflow-wrap:anywhere]"
-            data-testid="order-progress-arrival-estimate"
-          >
-            {estimate}
-          </p>
-        )}
-      </div>
 
       <div role="status">
         {progress?.feedback_eligibility?.can_submit && (
@@ -742,12 +837,15 @@ function StepItem({
   step,
   isLast,
   isLive,
+  asOf,
   locale,
 }: {
   step: FoodStep
   isLast: boolean
   /** The page has loaded, so a step that appears now is a change. */
   isLive: boolean
+  /** The read's server time: a step of the same day shows no date. */
+  asOf: string
   locale: Locale
 }) {
   const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
@@ -801,13 +899,7 @@ function StepItem({
             dateTime={step.at}
             className="text-sm tabular-nums text-mtogo-text-secondary"
           >
-            {new Intl.DateTimeFormat(locale === "da" ? "da-DK" : "en-GB", {
-              timeZone: "Europe/Copenhagen",
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            }).format(new Date(step.at))}{" "}
-            {formatOrderTime(step.at, locale)}
+            {formatStepTime(step.at, asOf, locale)}
           </time>
         ) : null}
         {/* An upcoming step says so through its dashed marker and, for

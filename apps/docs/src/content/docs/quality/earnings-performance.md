@@ -114,10 +114,41 @@ and the commands in the
 status they returned. The closed previous month is fast; the trend and the
 open month are not.
 [#328](https://github.com/DannyShayH/MTGO/issues/328) found the cause of the
-failures and brought both reads within the target locally; see below. The
-Droplet run after #328 is still to be recorded here. The query-count guard below is a
+failures and brought both reads within the target locally; see below. On the Droplet they
+no longer fail but [still miss it](#the-droplet-after-328). The query-count guard below is a
 separate check: it keeps the query count from growing with the number of
 Restaurants, but does not bound the time of a single read.
+
+### The Droplet after #328
+
+Measured on 6 December 2026 with release `9ba87f7d` and
+`STAGING_SPLIT_WORKER=false`, on the same Droplet with 34 Restaurants and
+4,493 Orders, after a full unmeasured run of the check.
+
+| Read           | Requests | Failed | Within 2 s | p50 ms | p95 ms | Max ms | Met |
+| -------------- | -------: | -----: | ---------: | -----: | -----: | -----: | :-: |
+| Trend          |      100 |      0 |      58.0% |  1,978 |  2,569 |  2,669 | No  |
+| Current month  |      100 |      0 |      82.0% |  1,615 |  2,329 |  2,404 | No  |
+| Previous month |      100 |      0 |     100.0% |    640 |  1,071 |  1,076 | Yes |
+| **All**        |      300 |      0 |      80.0% |  1,441 |  2,404 |  2,669 | No  |
+
+**The target is still missed, but nothing fails any more:** 178 failed
+requests became none, and the p95 fell from 12,123 ms to 2,404 ms.
+Reconciliation passed for December and November. Both reads that miss
+calculate the open month; the closed previous month meets the target.
+
+Two warm runs followed with `STAGING_SPLIT_WORKER=true`, on the same release
+and data. No request failed, and reconciliation passed in both.
+
+| Run    | Trend within 2 s | Current month | Previous month | All within 2 s | p50 ms | p95 ms | Max ms | Met |
+| ------ | ---------------: | ------------: | -------------: | -------------: | -----: | -----: | -----: | :-: |
+| First  |           100.0% |        100.0% |         100.0% |         100.0% |  1,462 |  1,837 |  1,845 | Yes |
+| Second |            80.0% |         92.0% |         100.0% |          90.7% |  1,171 |  2,184 |  2,215 | No  |
+
+Both runs beat the single run with `false`, but only one met the target, so a
+separate worker does not reliably meet it. One run with `false` is too few to
+say how much the worker helps. With the worker running, the Droplet used
+843 MB of swap. Staging was set back to `false`.
 
 ## Why reads failed, and the fix (#328)
 

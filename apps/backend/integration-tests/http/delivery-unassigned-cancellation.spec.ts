@@ -596,7 +596,11 @@ medusaIntegrationTestRunner({
     describe("operator attention and available work", () => {
       it("removes cancelled work from attention, the available list and the operator's unclaimed list", async () => {
         const order = await acceptedOrder()
-        await deadlineIn(order.id, -1000)
+        // Attention is already due, the claim deadline is not: the real
+        // every-minute recovery job must not cancel the Order before this
+        // test does.
+        await deadlineIn(order.id, 10 * 60 * 1000)
+        const deadline = await deadlineOf(order.id)
         const agent = await agentFor()
         await recoverDeliveryAttentionWorkflow(getContainer()).run({
           input: {},
@@ -607,7 +611,7 @@ medusaIntegrationTestRunner({
           ).data.attention.map(({ order_id }: { order_id: string }) => order_id)
         expect(await listed()).toContain(order.id)
 
-        await recover()
+        await recover(deadline)
         await recoverDeliveryAttentionWorkflow(getContainer()).run({
           input: {},
         })

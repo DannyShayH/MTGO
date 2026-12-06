@@ -51,7 +51,7 @@ export default async function Footer() {
               {text.tagline}
             </Text>
           </div>
-          <div className="grid grid-cols-2 gap-x-12 gap-y-8">
+          <div className="grid grid-cols-[auto_auto] gap-x-6 gap-y-8 xsmall:gap-x-12">
             {groups.map((group) => (
               <nav key={group.heading} aria-label={group.heading}>
                 <h2 className="text-base font-semibold text-mtogo-text-primary">

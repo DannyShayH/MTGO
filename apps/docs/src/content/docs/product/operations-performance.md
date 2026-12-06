@@ -1,6 +1,6 @@
 ---
 title: Operations read performance
-description: How the operator and staff operations reads perform under twenty simultaneous journeys on the verification population with the demo world loaded, with their query plans.
+description: How the operator and staff operations reads, and the Customer's tracking read, perform under twenty simultaneous journeys on the verification population with the demo world loaded, with their query plans.
 ---
 
 Issue #264 measures both operations reads (spec
@@ -117,8 +117,41 @@ and the commands in the
 The target is missed on the Droplet, although it is met in CI and on the
 devcontainer. Every read is slower, rather than one read standing out.
 [#330](https://github.com/DannyShayH/MTGO/issues/330) profiled the reads and
-cut their cost; see below. **The Droplet run after #330 is still to be
-recorded here**, in both worker modes.
+cut their cost; see [below](#where-the-time-goes-and-the-fix-330).
+
+### After #330
+
+Measured on 6 December 2026 with release `9ba87f7d`, on the same Droplet with
+529 Customers, 4,493 Orders and 33 Restaurants with authorized staff. The cold
+runs started just after a backend restart; the warm ones after a full
+unmeasured run of the check. No request failed.
+
+| Worker mode | Backend | Requests | Within 2 s | p50 ms | p95 ms | Max ms | Met |
+| ----------- | ------- | -------: | ---------: | -----: | -----: | -----: | :-: |
+| in process  | warm    |      300 |     100.0% |    597 |  1,364 |  1,892 | Yes |
+| in process  | warm    |      300 |     100.0% |    822 |  1,520 |  1,785 | Yes |
+| own worker  | warm    |      300 |     100.0% |    626 |  1,587 |  1,882 | Yes |
+| own worker  | warm    |      300 |      88.7% |    689 |  2,886 |  4,985 | No  |
+| in process  | cold    |      300 |      88.7% |  1,079 |  3,164 |  5,831 | No  |
+| own worker  | cold    |      300 |      93.3% |    693 |  2,515 |  3,747 | No  |
+
+**The target is met on a warm backend in staging's own mode**
+(`STAGING_SPLIT_WORKER=false`): every one of 600 reads within two seconds. By
+read, those two runs:
+
+| Read                    | Within 2 s | p95 ms, run 1 | p95 ms, run 2 | Max ms |
+| ----------------------- | ---------: | ------------: | ------------: | -----: |
+| Partner: own Restaurant |     100.0% |         1,742 |         1,381 |  1,892 |
+| Admin: one Restaurant   |     100.0% |         1,364 |         1,784 |  1,785 |
+| Admin: all Restaurants  |     100.0% |           639 |         1,000 |  1,249 |
+
+- **It is missed just after a restart**, so after every deploy until the
+  backend has served some requests.
+- **The finance jobs stay in process.** Their own worker showed no reliable
+  gain: one warm run met the target and the other missed it, for a reason the
+  report does not show. It also left 577 MB of memory available and 824 MB in
+  swap on the 2 GB Droplet.
+- The margin is small: the slowest read took 1,892 ms.
 
 ## Where the time goes, and the fix (#330)
 
@@ -179,5 +212,40 @@ the backend's processor time per read, the steadiest of the figures.
   own worker), and it varied more between runs than the CPU did.
 - These are a fast laptop core's figures, so they show the size of the gain,
   not the Droplet's timings. Its p95 of 3,597 ms needs a gain of 1.8 times.
-  The CPU gain is that large and the local p95 gain is not, so **whether the
-  target is now met is open until the check runs on the Droplet**.
+  The CPU gain is that large and the local p95 gain is not, so whether it
+  would be enough was open until the check ran on
+  [the Droplet](#after-330), where a warm backend meets the target.
+
+## Tracking read with the Arrival estimate (#308)
+
+With the `arrival_estimate` flag on, the Customer's tracking read
+`GET /store/orders/:id/tracking` also reads the Restaurant's phase statistics
+([Arrival estimates specification](/MTGO/product/arrival-estimates-spec/)),
+at most once per five minutes for the same Restaurant and milestone time.
+
+**Workload:** 20 simultaneous journeys x 5 rounds of 3 tracking reads, after
+each Order was read once, over the 11 readable open as soon as possible
+Orders of the local demo world (530 Customers, 4,994 Orders). Their
+Restaurants each delivered 24 to 232 Orders in the last 30 days. **Target:**
+95% within 2000 ms. The backend ran in `medusa develop` mode in the dev
+container on 6 December 2026, with the flag off and then on, three runs
+each on the same data (Node v24.22.3, WSL2, AMD Ryzen 7 PRO 6850U, 9 GB).
+
+| Flag | Run | Requests | Within 2 s | p50 ms | p95 ms | Max ms |
+| ---- | --: | -------: | ---------: | -----: | -----: | -----: |
+| off  |   1 |      300 |     100.0% |    356 |    485 |    680 |
+| off  |   2 |      300 |     100.0% |    346 |    476 |    614 |
+| off  |   3 |      300 |     100.0% |    299 |    628 |    831 |
+| on   |   1 |      300 |     100.0% |    415 |  1,070 |  1,584 |
+| on   |   2 |      300 |     100.0% |    331 |    579 |    901 |
+| on   |   3 |      300 |     100.0% |    318 |    456 |    588 |
+
+**The target is met: every read succeeded within two seconds.** The first run
+with the flag on was the slowest, and the next two are within the spread of
+the runs with it off. These Orders have no recorded route duration, so their
+estimate was `unavailable`; the statistics are read all the same.
+
+The ready flow repeats the check: `customer-order-progress.spec.ts` times
+twenty simultaneous journeys over estimated Orders with 500 delivered Orders
+of history, and reports it as "Customer Order tracking with the Arrival
+estimate". It has not been measured on the staging Droplet.
