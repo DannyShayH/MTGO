@@ -2065,9 +2065,11 @@ empty until preparation started; it is a hint, and
 **Actor:** MTOGO operator (`user`, session or bearer). How the platform is
 doing right now (#54). The default-off Feature flag that hid it was removed
 after #54 was accepted (#282, ADR-0022). The route runs
-`readOperationsWorkflow` with the platform scope and the server's time as
+`readAdminOperationsWorkflow` with the platform scope and the server's time as
 `now`; every figure is calculated for that one moment, which the response
-returns as `as_of`. #259 adds Open Orders by
+returns as `as_of`. Simultaneous requests for the same scope and range share
+one read while it is running, if made within the same five seconds (#330);
+nothing is kept afterwards. #259 adds Open Orders by
 stage, #260 unassigned deliveries, attention and unresolved Full refunds,
 the Order volume comes from #261, Order processing time and Delivery
 transit time from #262, and the Unfulfilled Order rate and the Customer
@@ -2633,10 +2635,10 @@ An operator choosing the Restaurant and the same range sees the same counts
 and averages.
 
 `readRestaurantOperationsWorkflow` authorizes the staff member as the
-statements routes do, runs the one operations read
-(`readOperationsWorkflow`) for `{ type: "restaurant", restaurant_id }` and
+statements routes do, reads the figures from the same functions as
+`GET /admin/operations` for `{ type: "restaurant", restaurant_id }` and
 the server's time, and keeps an allow-list of measures
-(`staffOperations`): `as_of`, `scope`, `open_orders`, `placements`,
+(`staffOperations`; operator-only figures are not calculated, #330): `as_of`, `scope`, `open_orders`, `placements`,
 `orders_per_hour`, `placements_per_day`, `busy_hours`, `processing_time`,
 `times_per_day` (its `range`, `unit`, `period`, `processing_time` and each
 period without its `delivery_transit_time`, over the chosen range) and `unfulfilled_orders`, each exactly as `GET /admin/operations`

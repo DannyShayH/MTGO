@@ -12,7 +12,7 @@ import { FEEDBACK_MODULE } from "../../src/modules/feedback"
 import type FeedbackModuleService from "../../src/modules/feedback/service"
 import syncOperationsNavigation from "../../src/jobs/sync-operations-navigation"
 import { recoverDeliveryAttentionWorkflow } from "../../src/workflows/delivery/attention"
-import { readOperationsWorkflow } from "../../src/workflows/operations-monitoring"
+import { readAdminOperationsWorkflow } from "../../src/workflows/operations-monitoring"
 import type { OperationsRange } from "../../src/workflows/operations-monitoring/volume"
 import { RESTAURANT_MODULE } from "../../src/modules/restaurant"
 import type RestaurantModuleService from "../../src/modules/restaurant/service"
@@ -178,6 +178,22 @@ medusaIntegrationTestRunner({
         { headers: agentHeaders, validateStatus: () => true },
       )
 
+    /** A Restaurant that exists but has no Orders. */
+    const restaurantWithoutOrders = async () =>
+      (
+        await getContainer()
+          .resolve<RestaurantModuleService>(RESTAURANT_MODULE)
+          .createRestaurants({
+            name: "Operations fixture without Orders",
+            address_street: "Test 1",
+            address_postal_code: "2200",
+            address_city: "København N",
+            contact_phone: "12345678",
+            contact_email: "operations@example.test",
+            pickup_address_key: "operations:without-orders",
+          })
+      ).id
+
     const stagesOf = (body: { open_orders: { stages: Stage[] } }) =>
       Object.fromEntries(
         body.open_orders.stages.map(({ stage, count }) => [stage, count]),
@@ -300,7 +316,9 @@ medusaIntegrationTestRunner({
           order_id: order.id,
         })
         const acceptedAt = new Date(record.accepted_at).getTime()
-        const { result } = await readOperationsWorkflow(getContainer()).run({
+        const { result } = await readAdminOperationsWorkflow(
+          getContainer(),
+        ).run({
           input: {
             scope: { type: "platform" },
             now: new Date(acceptedAt + minutes * MINUTE).toISOString(),
@@ -455,7 +473,7 @@ medusaIntegrationTestRunner({
         range: OperationsRange = "7_days",
       ) =>
         (
-          await readOperationsWorkflow(getContainer()).run({
+          await readAdminOperationsWorkflow(getContainer()).run({
             input: { scope, now: now.toISOString(), range },
           })
         ).result
@@ -727,7 +745,7 @@ medusaIntegrationTestRunner({
         expect((await readAt(now)).placements.total).toBe(2)
         const other = await readAt(now, {
           type: "restaurant",
-          restaurant_id: "rest_another_restaurant",
+          restaurant_id: await restaurantWithoutOrders(),
         })
         expect(other.placements.total).toBe(0)
       })
@@ -810,7 +828,7 @@ medusaIntegrationTestRunner({
           expect((await readAt(now)).busy_hours.total).toBe(2)
           const quiet = await readAt(now, {
             type: "restaurant",
-            restaurant_id: "rest_another_restaurant",
+            restaurant_id: await restaurantWithoutOrders(),
           })
           expect(quiet.busy_hours).toMatchObject({ total: 0, busiest: null })
         })
@@ -837,10 +855,10 @@ medusaIntegrationTestRunner({
         } finally {
           knex.removeListener("query", capture)
         }
-        // Placements, Orders per hour, placements per day, Busy hours
-        // (#269) and the Unfulfilled Orders (#263), at seven days and at 12
-        // months (#267).
-        expect(seen).toHaveLength(10)
+        // Placements with the Unfulfilled Orders (#263) and Orders per hour
+        // (one query since #330), placements per day and Busy hours (#269),
+        // at seven days and at 12 months (#267).
+        expect(seen).toHaveLength(6)
         for (const { sql, bindings } of seen) {
           // The test database is tiny, so a sequential scan would be
           // cheaper; ruling it out shows whether the index can serve.
@@ -909,7 +927,7 @@ medusaIntegrationTestRunner({
         range: OperationsRange = "7_days",
       ) =>
         (
-          await readOperationsWorkflow(getContainer()).run({
+          await readAdminOperationsWorkflow(getContainer()).run({
             input: { scope, now: now.toISOString(), range },
           })
         ).result
@@ -1027,7 +1045,7 @@ medusaIntegrationTestRunner({
         const now = new Date()
         const other = await readAt(now, {
           type: "restaurant",
-          restaurant_id: "rest_another_restaurant",
+          restaurant_id: await restaurantWithoutOrders(),
         })
         expect(other.processing_time.included).toBe(0)
         expect(other.delivery_transit_time.included).toBe(0)
@@ -1375,10 +1393,9 @@ medusaIntegrationTestRunner({
         } finally {
           knex.removeListener("query", capture)
         }
-        // On the Order and on the delivery: the last 24 hours, the seven
-        // days and the seven days per day; at 12 months (#267) also the
-        // months' total and their averages per month.
-        expect(seen).toHaveLength(14)
+        // On the Order and on the delivery: every total in one query (#330)
+        // and the averages per day or, at 12 months (#267), per month.
+        expect(seen).toHaveLength(8)
         const plans: string[] = []
         for (const { sql, bindings } of seen) {
           // The test database is tiny, so a sequential scan would be
@@ -1523,7 +1540,7 @@ medusaIntegrationTestRunner({
           count: rating.count,
         })
 
-        const scoped = await readOperationsWorkflow(getContainer()).run({
+        const scoped = await readAdminOperationsWorkflow(getContainer()).run({
           input: {
             scope: { type: "restaurant", restaurant_id: pizzeriaId },
             now: new Date().toISOString(),
@@ -1833,6 +1850,116 @@ medusaIntegrationTestRunner({
         expect((await adminRead("?restaurant_id=")).status).toBe(400)
       })
 
+      /** The SQL of the figures a read sends, not its authorization. */
+      const figureQueries = async (run: () => Promise<unknown>) => {
+        const knex = getContainer().resolve(
+          ContainerRegistrationKeys.PG_CONNECTION,
+        )
+        const seen: string[] = []
+        const capture = ({ sql }: { sql: string }) => {
+          if (/^\s*select/i.test(sql) && /count\(|avg\(/i.test(sql))
+            seen.push(sql)
+        }
+        knex.on("query", capture)
+        try {
+          await run()
+        } finally {
+          knex.removeListener("query", capture)
+        }
+        return seen
+      }
+
+      it("calculates no operator-only figure for staff (#330)", async () => {
+        await delivered()
+        const seen = await figureQueries(async () =>
+          expect((await staffRead(staff)).status).toBe(200),
+        )
+        expect(seen).toHaveLength(7)
+        expect(seen.join("\n")).not.toMatch(
+          /intended_delivery|delivery_attention|refund_obligation|feedback/,
+        )
+      })
+
+      it.each([
+        {
+          view: "all Restaurants",
+          isScoped: false,
+          queries: 13,
+          reason: "EP: the platform, with the Customer rating",
+        },
+        {
+          view: "one Restaurant",
+          isScoped: true,
+          queries: 12,
+          reason: "EP: a Restaurant has no Customer rating",
+        },
+      ])(
+        "reads $view in $queries queries (#330; $reason)",
+        async ({ isScoped, queries }) => {
+          for (const range of ["7_days", "12_months"]) {
+            const query = isScoped
+              ? `?range=${range}&restaurant_id=${pizzeriaId}`
+              : `?range=${range}`
+            const seen = await figureQueries(async () =>
+              expect((await adminRead(query)).status).toBe(200),
+            )
+            expect(seen).toHaveLength(queries)
+          }
+        },
+      )
+
+      it("shares one read between simultaneous requests for the same figures, never across scopes, ranges or moments (#330)", async () => {
+        const order = await placePaidOrder(pizzeriaId)
+        const now = new Date("2026-11-26T12:00:00.000Z")
+        const [record] = await operations().listOrderOperations({
+          order_id: order.id,
+        })
+        await operations().updateOrderOperations({
+          id: record.id,
+          placed_at: new Date("2026-11-26T11:00:00.000Z"),
+        })
+        const at = (
+          scope:
+            | { type: "platform" }
+            | { type: "restaurant"; restaurant_id: string },
+          range: OperationsRange = "7_days",
+          moment = now,
+        ) =>
+          readAdminOperationsWorkflow(getContainer()).run({
+            input: { scope, range, now: moment.toISOString() },
+          })
+        const platform = { type: "platform" } as const
+        const shared = await figureQueries(async () => {
+          const reads = await Promise.all([
+            at(platform),
+            at(platform),
+            at(platform),
+          ])
+          for (const { result } of reads)
+            expect(result.placements.total).toBe(1)
+        })
+        expect(shared).toHaveLength(13)
+
+        const [all, burger, months, yesterday] = await Promise.all([
+          at(platform),
+          at({
+            type: "restaurant",
+            restaurant_id: harness.seeded().burgerId,
+          }),
+          at(platform, "12_months"),
+          at(platform, "7_days", new Date("2026-11-25T12:00:00.000Z")),
+        ])
+        expect(all.result.placements.total).toBe(1)
+        expect(burger.result.placements.total).toBe(0)
+        expect(months.result.placements_per_day.range).toBe("12_months")
+        expect(yesterday.result.placements.total).toBe(0)
+
+        // Nothing is kept once it has been read.
+        expect((await reject(staff, order.id)).status).toBe(200)
+        const after = await at(platform)
+        expect(after.result.placements.cancelled.total).toBe(1)
+      })
+
       it("serves every aggregate of the staff read from an index, with no sequential scan", async () => {
         await delivered()
         await placePaidOrder(pizzeriaId)
@@ -1944,7 +2071,7 @@ medusaIntegrationTestRunner({
 
       const scoped = async (restaurant_id: string) =>
         (
-          await readOperationsWorkflow(getContainer()).run({
+          await readAdminOperationsWorkflow(getContainer()).run({
             input: {
               scope: { type: "restaurant", restaurant_id },
               now: new Date().toISOString(),
@@ -1959,7 +2086,7 @@ medusaIntegrationTestRunner({
       expect(own.attention.total).toBe(1)
       expect(own.full_refunds).toMatchObject({ failed: 1, pending: 0 })
 
-      const other = await scoped("rest_another_restaurant")
+      const other = await scoped(harness.seeded().burgerId)
       expect(other.unassigned_deliveries.total).toBe(0)
       expect(other.attention.total).toBe(0)
       expect(other.full_refunds.total).toBe(0)

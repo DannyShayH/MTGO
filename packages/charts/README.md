@@ -9,7 +9,9 @@ the two versions had already started to differ.
 - `CountBars`: counts per category as horizontal bars, in the order the rows
   arrive. `names="axis"` puts the names on an axis to the left (the Admin);
   `names="above"` puts each name over its bar, so a long Danish name fits a
-  phone (the partner app).
+  phone (the partner app). `unit` writes what each bar counts after its value
+  ("21,833 pts") and rounds it to a whole number (#330). The plot leaves room
+  for the longest value.
 - `TimeBars`: columns of counts over time, with an optional dashed average
   line. A partial period is outlined and lighter. When the chart is too
   narrow for every tick label, only every few are labelled, counted back from

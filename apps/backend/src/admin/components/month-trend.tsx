@@ -114,6 +114,13 @@ export function MonthTrend({
   }
   return (
     <figure aria-label={label} className="space-y-2">
+      {/* The axis unit, over its figures; half a line clear of the top one. */}
+      <div
+        aria-hidden="true"
+        className="txt-compact-xsmall text-ui-fg-muted w-12 pb-1 text-right"
+      >
+        DKK
+      </div>
       <div className="flex gap-2">
         <div
           aria-hidden="true"

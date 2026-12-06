@@ -116,5 +116,68 @@ and the commands in the
 
 The target is missed on the Droplet, although it is met in CI and on the
 devcontainer. Every read is slower, rather than one read standing out.
-[#330](https://github.com/DannyShayH/MTGO/issues/330) profiles the reads and
-compares a run with the finance jobs in their own worker.
+[#330](https://github.com/DannyShayH/MTGO/issues/330) profiled the reads and
+cut their cost; see below. **The Droplet run after #330 is still to be
+recorded here**, in both worker modes.
+
+## Where the time goes, and the fix (#330)
+
+**Profile.** A CPU profile of the backend under the check, on one CPU, showed
+a busy Node.js thread and no slow query. The time was spread over
+building, sending and parsing many small queries, over the workflow engine
+and over time zone formatting. So the cost of a read is how many queries and
+workflow steps it takes, not how many rows it reads (the plans above ran in
+1.3 ms or less on this population), and aggregating more in
+the database would not have helped: every figure already was.
+
+| Read                    | Figure queries before | After |
+| ----------------------- | --------------------: | ----: |
+| Partner: own Restaurant |                    17 |     7 |
+| Admin: one Restaurant   |                    17 |    12 |
+| Admin: all Restaurants  |                    20 |    13 |
+
+**Fix.**
+
+- The staff read no longer calculates the operator-only figures it then left
+  out of its response.
+- Figures over the same records come from one query: the last 24 hours'
+  placements, cancellations, Orders per hour and Unfulfilled Orders; and each
+  time measure's averages over 24 hours, seven days and the chosen range. The
+  Customer rating reads only the experience ratings.
+- The figures are read in one workflow step instead of a nested workflow of
+  seven.
+- Simultaneous operator requests for the same scope and range share one read
+  while it runs, within the same five seconds. Nothing is cached, and `as_of` states the moment read.
+- Copenhagen's UTC offset is looked up once per hour of time, not formatted
+  for every date.
+
+`admin-operations.spec.ts` pins the query counts, that the staff read touches
+no operator-only table, and that only identical reads are shared.
+
+**Local evidence, 6 December 2026.** The backend **pinned to one CPU**
+(`taskset`), the check on another core, on the local demo world (35
+Restaurants, 4,563 Orders) with Redis. PostgreSQL was not on that CPU. Before
+and after ran alternately, three times each, after a warm-up; each run is
+900 reads (15 rounds). The table gives the median of the three runs. "CPU" is
+the backend's processor time per read, the steadiest of the figures.
+
+| Version     | Finance jobs | CPU ms | p50 ms | p95 ms | Failed |
+| ----------- | ------------ | -----: | -----: | -----: | -----: |
+| Before #330 | in process   |   12.2 |    221 |    377 |      0 |
+| After #330  | in process   |    6.7 |    124 |    279 |      0 |
+| Before #330 | own worker   |   12.6 |    227 |    391 |      0 |
+| After #330  | own worker   |    6.3 |    130 |    227 |      0 |
+
+- **The read costs a little over half of what it did** (about 1.8 times less
+  CPU).
+- **The finance jobs are not the cause here.** Moving them out of the
+  backend process (`MEDUSA_WORKER_MODE=server`, with another local backend running the jobs) changed the figures by no more
+  than the runs differ among themselves. The Droplet may differ: there the
+  worker would share the one vCPU.
+- **The slowest reads gained less than the CPU figure.** With the jobs in
+  process, as on the Droplet, the p95 fell 1.35 times (1.7 times with their
+  own worker), and it varied more between runs than the CPU did.
+- These are a fast laptop core's figures, so they show the size of the gain,
+  not the Droplet's timings. Its p95 of 3,597 ms needs a gain of 1.8 times.
+  The CPU gain is that large and the local p95 gain is not, so **whether the
+  target is now met is open until the check runs on the Droplet**.

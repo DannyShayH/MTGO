@@ -298,6 +298,23 @@ export const formatAmount = (amount: string, currency = "dkk") =>
     : `${currency.toUpperCase()} ${amount}`
   ).replace(/^-/, "\u2212")
 
+const ROUNDED_DKK = new Intl.NumberFormat("en-GB", {
+  style: "currency",
+  currency: "DKK",
+})
+
+/**
+ * An exact decimal amount in DKK rounded to whole øre for reading: three
+ * decimals ("DKK 3,188.726") read as millions where a full stop separates
+ * thousands, as in Danish. Show `formatAmount` beside it when the exact
+ * amount matters.
+ */
+export const formatRoundedAmount = (amount: string) =>
+  ROUNDED_DKK.format(amount as unknown as number)
+    // An amount under half an øre is zero, with no sign.
+    .replace(/^-(?=\D*0\.00$)/, "")
+    .replace(/^-/, "\u2212")
+
 const EXACT_PERCENT = new Intl.NumberFormat("en-GB", {
   style: "percent",
   maximumFractionDigits: 2,

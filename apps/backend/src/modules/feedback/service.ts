@@ -50,6 +50,28 @@ class FeedbackModuleService extends MedusaService({ Feedback }) {
   }
 
   /**
+   * The platform's experience ratings in a period, grouped by rating: the
+   * `experience` grouping of `statistics` alone, in one query, for a read
+   * that needs no other rating (#330).
+   */
+  @InjectManager()
+  async experienceRatings(
+    range: { from: Date; to: Date },
+    @MedusaContext() context?: Context,
+  ): Promise<{ experience_rating: number; count: string }[]> {
+    const manager = context!.manager as EntityManager
+    const rows = await manager
+      .getKnex()("feedback")
+      .whereNull("deleted_at")
+      .where("delivered_at", ">=", range.from)
+      .where("delivered_at", "<", range.to)
+      .select("experience_rating")
+      .count({ count: "*" })
+      .groupBy("experience_rating")
+    return rows as unknown as { experience_rating: number; count: string }[]
+  }
+
+  /**
    * The listed Restaurants' food ratings since `from`, grouped by Restaurant
    * and rating in one query (#284). Only `food_rating` is read: the public
    * rating never includes the experience or agent rating.

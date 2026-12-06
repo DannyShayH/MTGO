@@ -18,17 +18,51 @@ const COPENHAGEN_FORMAT = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 })
 
-export const copenhagenParts = (instant: Date) => {
+const HOUR_MS = 60 * 60 * 1000
+/** Enough for over a year of hours; emptied when full, so it cannot grow. */
+const CACHED_HOURS = 10_000
+const offsetOfHour = new Map<number, number>()
+
+/** The wall clock at an instant, from the time zone data. */
+const wallClock = (instant: Date) => {
   const parts = COPENHAGEN_FORMAT.formatToParts(instant)
   const part = (type: string) =>
     Number(parts.find((entry) => entry.type === type)?.value)
+  return Date.UTC(
+    part("year"),
+    part("month") - 1,
+    part("day"),
+    part("hour"),
+    part("minute"),
+    part("second"),
+  )
+}
+
+/**
+ * Copenhagen's offset from UTC, in milliseconds, for the UTC hour an instant
+ * falls in. The clocks change on a whole UTC hour, so one hour has one
+ * offset, and formatting it once serves every later read (#330).
+ */
+const hourOffset = (instant: Date) => {
+  const start = Math.floor(instant.getTime() / HOUR_MS) * HOUR_MS
+  const known = offsetOfHour.get(start)
+  if (known !== undefined) return known
+  // Throws on an invalid date, as formatting one does.
+  const offset = wallClock(new Date(start)) - start
+  if (offsetOfHour.size >= CACHED_HOURS) offsetOfHour.clear()
+  offsetOfHour.set(start, offset)
+  return offset
+}
+
+export const copenhagenParts = (instant: Date) => {
+  const local = new Date(instant.getTime() + hourOffset(instant))
   return {
-    year: part("year"),
-    month: part("month"),
-    day: part("day"),
-    hour: part("hour"),
-    minute: part("minute"),
-    second: part("second"),
+    year: local.getUTCFullYear(),
+    month: local.getUTCMonth() + 1,
+    day: local.getUTCDate(),
+    hour: local.getUTCHours(),
+    minute: local.getUTCMinutes(),
+    second: local.getUTCSeconds(),
   }
 }
 

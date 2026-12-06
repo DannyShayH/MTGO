@@ -14,6 +14,7 @@ export function CountBarChart({
   valueHeader,
   total,
   labelWidth = 200,
+  unit,
 }: Readonly<{
   rows: CountBar[]
   caption: string
@@ -23,6 +24,8 @@ export function CountBarChart({
   total?: number
   /** Room for the longest category name, in pixels. */
   labelWidth?: number
+  /** Shown after each bar's value, such as "pts". */
+  unit?: string
 }>) {
   return (
     <>
@@ -30,6 +33,7 @@ export function CountBarChart({
         rows={rows}
         names="axis"
         labelWidth={labelWidth}
+        unit={unit}
         className="px-6 py-4"
       />
       <ChartNumbers

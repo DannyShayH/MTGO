@@ -567,16 +567,17 @@ most a minute; the deliveries page hides it at once), and as unassigned until
 the unassigned deadline sweep ends its delivery. Making the counts exact
 would need a join across modules, which the read must not do.
 
-`readOperationsWorkflow` passes both the same cutoff, `now` minus the ten
+The operations read passes both the same cutoff, `now` minus the ten
 minutes of the unassigned attention deadline (`unassignedWaitingCutoff` in
 `src/workflows/operations-monitoring/work-waiting.ts`).
 
 ### Delivery transit time (#262)
 
-`averageTransitTime({ starts_at, ends_at, restaurant_id? })` averages, in
-one query, `terminal_at - picked_up_at` in seconds for deliveries with the
+`averageTransitTimes(periods, { restaurant_id? })` averages, for each period in
+one query (#330), `terminal_at - picked_up_at` in seconds for deliveries with the
 `delivered` outcome and `terminal_at` from `starts_at` inclusive to `ends_at`
-exclusive. It returns `{ included, average_seconds, no_pickup_time }`:
+exclusive. It returns, for each period in the order given,
+`{ included, average_seconds, no_pickup_time }`:
 `included` counts those with a recorded pickup, `average_seconds` is `null`
 when none is included, and a handover without `picked_up_at` counts as
 `no_pickup_time` instead of being averaged as zero. Selecting by handover time
@@ -591,7 +592,7 @@ or the Restaurant one when narrowed) serve it;
 groups the same handovers by the Copenhagen day, ISO week (from Monday) or
 month of `terminal_at` (`unit`: `day`, `week` or `month`, #267) and returns
 `{ starts_on, included, average_seconds }` for each period with a handover,
-`starts_on` its first date as `YYYY-MM-DD`; `averageTransitTime` counts the
+`starts_on` its first date as `YYYY-MM-DD`; `averageTransitTimes` counts the
 exclusions for the whole range. When a range holds a large share of all
 deliveries (12 months out of two years), PostgreSQL may read the table
 sequentially instead of through the index, which it found cheaper there

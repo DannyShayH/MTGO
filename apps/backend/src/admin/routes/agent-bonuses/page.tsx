@@ -26,6 +26,7 @@ import { FetchError } from "@medusajs/js-sdk"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router-dom"
+import { Amount } from "../../components/amount"
 import { CountBarChart } from "../../components/count-bar-chart"
 import {
   AgentsSkeleton,
@@ -44,6 +45,7 @@ import {
   formatAmount,
   formatDateTime,
   formatMonth,
+  formatRoundedAmount,
   isStatementMonth,
   problemText,
 } from "../../lib/statement-api"
@@ -96,8 +98,9 @@ function About({ label, text }: Readonly<{ label: string; text: string }>) {
   )
 }
 
-const POOL_PRECISION =
-  "Not rounded: the pool is 20% of the balance exactly. Each award is rounded down to DKK 0.01."
+/** The exact amount behind one shown to the øre, and why it has decimals. */
+const poolPrecision = (amount: string) =>
+  `Exactly ${formatAmount(amount)}: the pool is 20% of the balance, not rounded. Each award is rounded down to DKK 0.01.`
 
 /** A month's one status: provisional, finalized or finalized late. */
 function statusOf(month: AgentBonusMonth) {
@@ -150,7 +153,11 @@ const updatedText = (month: AgentBonusMonth) =>
     : `Calculated ${calculatedAt(month)}`
 
 const poolText = (month: AgentBonusMonth) =>
-  month.pool === null ? "No pool" : formatAmount(month.pool)
+  month.pool === null ? "No pool" : formatRoundedAmount(month.pool)
+
+/** The pool as `poolText` words it, set as an amount. */
+const Pool = ({ month }: Readonly<{ month: AgentBonusMonth }>) =>
+  month.pool === null ? <>No pool</> : <Amount value={month.pool} />
 
 /** What decided the month's figures, or when they were calculated. */
 function describeMonth(month: AgentBonusMonth) {
@@ -160,7 +167,7 @@ function describeMonth(month: AgentBonusMonth) {
       : ""
     return `Finalized ${formatDateTime(month.finalized_at)}${cutOff}.`
   }
-  return `Provisional: ${updatedText(month).toLowerCase()} from the facts so far, and finalized on the 8th of the following month. Until the month before it is finalized, that month's Carried loss and facts recorded late are not counted here, as in the agents' estimates.`
+  return `Provisional: calculated ${calculatedAt(month)} from the facts so far, and finalized on the 8th of the following month. Until the month before it is finalized, that month's Carried loss and facts recorded late are not counted here, as in the agents' estimates.`
 }
 
 const AWARDED_FILL = "bg-ui-fg-interactive"
@@ -188,9 +195,9 @@ const trendColumn = (month: AgentBonusMonth): TrendColumn => {
     description: [
       formatMonth(month.month),
       `pool ${poolText(month)}`,
-      `total awarded ${formatAmount(month.total_awarded)}`,
+      `total awarded ${formatRoundedAmount(month.total_awarded)}`,
       ...(loss > 0
-        ? [`Carried loss out ${formatAmount(month.carried_loss_out)}`]
+        ? [`Carried loss out ${formatRoundedAmount(month.carried_loss_out)}`]
         : []),
       statusLabel(month).toLowerCase(),
       ...(month.evidence_warning ? ["incomplete evidence"] : []),
@@ -268,12 +275,14 @@ function BonusTrend({
                   <th scope="row" className="py-1.5 pr-3 text-left font-normal">
                     {formatMonth(month.month)}
                   </th>
-                  <td className="py-1.5 pr-3 text-right">{poolText(month)}</td>
                   <td className="py-1.5 pr-3 text-right">
-                    {formatAmount(month.total_awarded)}
+                    <Pool month={month} />
                   </td>
                   <td className="py-1.5 pr-3 text-right">
-                    {formatAmount(month.carried_loss_out)}
+                    <Amount value={month.total_awarded} />
+                  </td>
+                  <td className="py-1.5 pr-3 text-right">
+                    <Amount value={month.carried_loss_out} />
                   </td>
                   <td className="text-ui-fg-subtle py-1.5">
                     {statusLabel(month)}
@@ -372,9 +381,7 @@ function MonthsTable({
       monthHelper.accessor("balance", {
         header: "Balance",
         align: "right",
-        cell: ({ row }) => (
-          <span className={NUMERIC}>{formatAmount(row.original.balance)}</span>
-        ),
+        cell: ({ row }) => <Amount value={row.original.balance} />,
       }),
       monthHelper.accessor("pool", {
         // The header is the sort button: no info button inside it. The
@@ -392,7 +399,7 @@ function MonthsTable({
               row.original.pool === null && "text-ui-fg-subtle",
             )}
           >
-            {poolText(row.original)}
+            <Pool month={row.original} />
           </span>
         ),
       }),
@@ -405,7 +412,7 @@ function MonthsTable({
         sortDescLabel: "Highest first",
         cell: ({ row }) => (
           <span className={clx(NUMERIC, "txt-compact-small-plus")}>
-            {formatAmount(row.original.total_awarded)}
+            <Amount value={row.original.total_awarded} />
           </span>
         ),
       }),
@@ -505,8 +512,12 @@ function AgentAmount({
   isApproximate,
 }: Readonly<{ amount: string | null; isApproximate: boolean }>) {
   if (amount === null) return <span className="text-ui-fg-subtle">No pool</span>
-  const prefix = isApproximate ? "≈ " : ""
-  return <>{`${prefix}${formatAmount(amount)}`}</>
+  return (
+    <>
+      {isApproximate && <span className="text-ui-fg-muted">≈ </span>}
+      <Amount value={amount} />
+    </>
+  )
 }
 
 const AGENTS_PAGE_SIZE = 20
@@ -564,19 +575,21 @@ function PointsShare({
     <section aria-labelledby="bonus-points-share">
       <div className="px-6 pt-4">
         <Heading level="h3" id="bonus-points-share">
-          Points per agent
+          Bonus points per agent
         </Heading>
-        <Text size="small" className="text-ui-fg-subtle">
-          {agents.length > BARS_SHOWN
-            ? `The ${BARS_SHOWN} agents with most points of ${agents.length}.`
-            : "Each agent's share of the month's points."}
+        <Text size="small" className="text-ui-fg-subtle max-w-prose">
+          Points (pts) are not DKK: they decide each agent's share of the pool.
+          {agents.length > BARS_SHOWN &&
+            ` The ${BARS_SHOWN} agents with most points of ${agents.length}.`}
         </Text>
       </div>
       <CountBarChart
         rows={rows}
-        caption={`Points per agent, ${formatMonth(month)}`}
+        caption={`Bonus points per agent, ${formatMonth(month)}`}
         categoryHeader="Delivery agent"
         valueHeader="Points"
+        unit="pts"
+        labelWidth={150}
       />
     </section>
   )
@@ -633,7 +646,10 @@ function AgentsTable({
         sortAscLabel: "Lowest first",
         sortDescLabel: "Highest first",
         cell: ({ row }) => (
-          <span className={NUMERIC}>{formatPoints(row.original.points)}</span>
+          <span className={NUMERIC}>
+            {formatPoints(row.original.points)}{" "}
+            <span className="text-ui-fg-muted">pts</span>
+          </span>
         ),
       }),
       agentHelper.accessor("amount", {
@@ -863,10 +879,12 @@ function MonthDetail({
           <div className="space-y-1">
             <dt className="txt-compact-small text-ui-fg-subtle flex items-center gap-1">
               Pool (20% of a positive balance)
-              <About label="Pool" text={POOL_PRECISION} />
+              {shown.pool !== null && (
+                <About label="Pool" text={poolPrecision(shown.pool)} />
+              )}
             </dt>
             <dd className="text-ui-fg-base txt-xlarge-plus tabular-nums">
-              {poolText(shown)}
+              <Pool month={shown} />
             </dd>
           </div>
           <div className="space-y-1">
@@ -874,7 +892,7 @@ function MonthDetail({
               Total {isProvisional ? "estimated" : "awarded"}
             </dt>
             <dd className="text-ui-fg-base txt-xlarge-plus tabular-nums">
-              {formatAmount(shown.total_awarded)}
+              <Amount value={shown.total_awarded} />
             </dd>
           </div>
         </dl>
@@ -884,27 +902,27 @@ function MonthDetail({
         <Figures
           title="Funding"
           rows={[
-            ["Commission", formatAmount(shown.commission)],
-            ["Reversals", formatAmount(shown.reversals)],
-            ["Compensation", formatAmount(shown.compensation)],
-            ["Carried loss in", formatAmount(shown.carried_loss_in)],
-            ["Balance", formatAmount(shown.balance)],
+            ["Commission", <Amount value={shown.commission} />],
+            ["Reversals", <Amount value={shown.reversals} />],
+            ["Compensation", <Amount value={shown.compensation} />],
+            ["Carried loss in", <Amount value={shown.carried_loss_in} />],
+            ["Balance", <Amount value={shown.balance} />],
           ]}
         />
         <Figures
           title="Sharing"
           rows={[
-            ["Pool", poolText(shown)],
-            ["Total awarded", formatAmount(shown.total_awarded)],
-            ["Retained remainder", formatAmount(shown.retained_remainder)],
-            ["Carried loss out", formatAmount(shown.carried_loss_out)],
+            ["Pool", <Pool month={shown} />],
+            ["Total awarded", <Amount value={shown.total_awarded} />],
+            ["Retained remainder", <Amount value={shown.retained_remainder} />],
+            ["Carried loss out", <Amount value={shown.carried_loss_out} />],
           ]}
         />
       </div>
       {agents}
       <Text size="xsmall" className="px-6 py-3 text-ui-fg-subtle">
         Each award is the pool × the agent's points ÷ all points (
-        {formatPoints(shown.all_points)}), rounded down to DKK 0.01. MTOGO
+        {formatPoints(shown.all_points)} pts), rounded down to DKK 0.01. MTOGO
         retains the remainder.
       </Text>
     </Container>

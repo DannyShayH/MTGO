@@ -207,18 +207,14 @@ class OrderOperationModuleService extends MedusaService({
   ): Promise<Record<OpenOrderStage, number>> {
     const manager = context.manager as EntityManager
     const open = manager
-      .createQueryBuilder("OrderOperation", "o")
-      .where({
-        state: { $ne: "cancelled" },
-        delivery_outcome: null,
-        ...(scope.restaurant_id && { restaurant_id: scope.restaurant_id }),
-        deleted_at: null,
-      })
-      .getKnexQuery()
+      .getKnex()("order_operation as o")
+      .whereNot("o.state", "cancelled")
+      .whereNull("o.delivery_outcome")
+      .whereNull("o.deleted_at")
+    if (scope.restaurant_id) open.where("o.restaurant_id", scope.restaurant_id)
     const rows = (await open
-      .clearSelect()
       .select(manager.getKnex().raw(`${OPEN_ORDER_STAGE_SQL} as stage`))
-      .count({ count: "o.id" })
+      .count({ count: "*" })
       .groupBy("stage")) as unknown as { stage: string; count: string }[]
     const counts = Object.fromEntries(
       OPEN_ORDER_STAGES.map((stage) => [stage, 0]),
@@ -245,61 +241,6 @@ class OrderOperationModuleService extends MedusaService({
       .where("o.placed_at", "<", new Date(period.ends_at))
     if (scope.restaurant_id) query.where("o.restaurant_id", scope.restaurant_id)
     return query
-  }
-
-  /**
-   * Counts the Orders placed in a period by the cancellation category they
-   * now have (#261), null for those not cancelled, so the volume and its
-   * cancellations come from one grouped query.
-   */
-  @InjectManager()
-  async countPlacementsByCancellation(
-    period: PlacementPeriod,
-    scope: { restaurant_id?: string } = {},
-    @MedusaContext() context: Context = {},
-  ): Promise<{ category: CancellationCategory | null; count: number }[]> {
-    const manager = context.manager as EntityManager
-    const rows = (await this.placementsIn(manager, period, scope)
-      .select(
-        manager
-          .getKnex()
-          .raw(
-            "case when o.state = 'cancelled' then o.cancellation_category end as category",
-          ),
-      )
-      .count({ count: "*" })
-      .groupBy("category")) as { category: string | null; count: string }[]
-    return rows.map(({ category, count }) => ({
-      category: category as CancellationCategory | null,
-      count: Number(count),
-    }))
-  }
-
-  /**
-   * Counts the Orders placed in a period by the hour they were placed in
-   * (#261), as each hour's start. Hours are counted on the UTC clock:
-   * Copenhagen's offset is whole hours, so each is one Copenhagen clock hour,
-   * and the repeated hour when the clocks go back stays two hours.
-   */
-  @InjectManager()
-  async countPlacementsByHour(
-    period: PlacementPeriod,
-    scope: { restaurant_id?: string } = {},
-    @MedusaContext() context: Context = {},
-  ): Promise<{ starts_at: string; count: number }[]> {
-    const manager = context.manager as EntityManager
-    const rows = (await this.placementsIn(manager, period, scope)
-      .select(
-        manager
-          .getKnex()
-          .raw("floor(extract(epoch from o.placed_at) / 3600)::bigint as hour"),
-      )
-      .count({ count: "*" })
-      .groupBy("hour")) as { hour: string; count: string }[]
-    return rows.map(({ hour, count }) => ({
-      starts_at: new Date(Number(hour) * 3600 * 1000).toISOString(),
-      count: Number(count),
-    }))
   }
 
   /**
@@ -363,24 +304,43 @@ class OrderOperationModuleService extends MedusaService({
   }
 
   /**
-   * Counts the Orders placed in a period by how they stand now (#263): the
+   * Counts the Orders placed in a period by the hour they were placed in, as
+   * each hour's start (#261), and how they stand now (#263): the
    * cancellation category of a cancelled Order (which wins over a delivery
    * that then ended `not_delivered`), else the delivery outcome, else
-   * `open`. One grouped query, so the Unfulfilled Orders, their causes, the
-   * delivered and the still-open Orders always add up to the placements.
+   * `open`. One grouped query (#330), so the placements per hour, the
+   * cancellations, the Unfulfilled Orders with their causes, the delivered
+   * and the still-open Orders always add up to the placements.
+   *
+   * Hours are counted on the UTC clock: Copenhagen's offset is whole hours,
+   * so each is one Copenhagen clock hour, and the repeated hour when the
+   * clocks go back stays two hours.
    */
   @InjectManager()
-  async countPlacementsByOutcome(
+  async countPlacementsByHourAndOutcome(
     period: PlacementPeriod,
     scope: { restaurant_id?: string } = {},
     @MedusaContext() context: Context = {},
-  ): Promise<{ outcome: PlacementOutcome; count: number }[]> {
+  ): Promise<
+    { starts_at: string; outcome: PlacementOutcome; count: number }[]
+  > {
     const manager = context.manager as EntityManager
+    const knex = manager.getKnex()
     const rows = (await this.placementsIn(manager, period, scope)
-      .select(manager.getKnex().raw(`${PLACEMENT_OUTCOME_SQL} as outcome`))
+      .select(
+        knex.raw(
+          "floor(extract(epoch from o.placed_at) / 3600)::bigint as hour",
+        ),
+        knex.raw(`${PLACEMENT_OUTCOME_SQL} as outcome`),
+      )
       .count({ count: "*" })
-      .groupBy("outcome")) as { outcome: string; count: string }[]
-    return rows.map(({ outcome, count }) => ({
+      .groupBy("hour", "outcome")) as {
+      hour: string
+      outcome: string
+      count: string
+    }[]
+    return rows.map(({ hour, outcome, count }) => ({
+      starts_at: new Date(Number(hour) * 3600 * 1000).toISOString(),
       outcome: outcome as PlacementOutcome,
       count: Number(count),
     }))
@@ -398,8 +358,8 @@ class OrderOperationModuleService extends MedusaService({
 
   /**
    * Delivered records handed over in a period, from `starts_at` inclusive to
-   * `ends_at` exclusive, with the placement-to-handover columns each
-   * processing-time read groups differently (#262). Selected by handover
+   * `ends_at` exclusive, with the placement-to-handover columns the
+   * processing time per Copenhagen period groups (#262). Selected by handover
    * time alone, so the delivery-end-time index serves it. Only as soon as
    * possible Orders are averaged: a Scheduled Order waits for its requested
    * time, so its placement-to-handover time is not kitchen speed (#304).
@@ -424,54 +384,84 @@ class OrderOperationModuleService extends MedusaService({
   }
 
   /**
-   * Averages Order processing time in the database (#262): from `placed_at`
-   * to the copied handover time, for Orders delivered with a handover time
-   * in the period (selected by handover time, so the delivery-end-time index
-   * serves it). Cancelled and not-delivered Orders are never in it. Missing
-   * data is counted by reason, never averaged as zero: a handed-over Order
-   * without a placement time (legacy), and a delivered Order without a
-   * handover time, which can only be placed in the period by its placement.
-   * A Scheduled Order handed over in the period is counted apart (#304).
+   * Averages Order processing time in the database (#262) for each of the
+   * given periods, in their order: from `placed_at` to the copied handover
+   * time, for Orders delivered with a handover time in the period (selected
+   * by handover time, so the delivery-end-time index serves it). Cancelled
+   * and not-delivered Orders are never in it. Missing data is counted by
+   * reason, never averaged as zero: a handed-over Order without a placement
+   * time (legacy), and a delivered Order without a handover time, which can
+   * only be placed in the period by its placement. A Scheduled Order handed
+   * over in the period is counted apart (#304).
+   *
+   * Two queries however many periods (#330): each reads from the first
+   * period's start to the last one's end and counts every period apart.
    */
   @InjectManager()
-  async averageProcessingTime(
-    period: PlacementPeriod,
+  async averageProcessingTimes(
+    periods: PlacementPeriod[],
     scope: { restaurant_id?: string } = {},
     @MedusaContext() context: Context = {},
-  ): Promise<ProcessingTimeCounts> {
+  ): Promise<ProcessingTimeCounts[]> {
+    if (!periods.length) return []
     const manager = context.manager as EntityManager
-    const [handedOver] = (await this.handedOverIn(
-      manager,
-      period,
-      scope,
-    ).select(
-      manager
-        .getKnex()
-        .raw(
-          "count(*) filter (where o.placed_at is null) as no_placement_time",
-        ),
-      manager.getKnex().raw(
-        // A legacy Order is counted once, under no_placement_time.
-        "count(*) filter (where o.requested_delivery_at is not null and o.placed_at is not null) as scheduled_order",
-      ),
-    )) as {
-      included: string
-      average_seconds: string | null
-      no_placement_time: string
-      scheduled_order: string
-    }[]
-    const [withoutHandover] = (await this.delivered(manager, scope)
+    const knex = manager.getKnex()
+    const bounds = periods.map(({ starts_at, ends_at }) => [
+      new Date(starts_at),
+      new Date(ends_at),
+    ])
+    const first = new Date(Math.min(...bounds.map(([start]) => +start)))
+    const last = new Date(Math.max(...bounds.map(([, end]) => +end)))
+    const handedOverQuery = this.delivered(manager, scope)
+      .where("o.delivery_ended_at", ">=", first)
+      .where("o.delivery_ended_at", "<", last)
+    const withoutHandoverQuery = this.delivered(manager, scope)
       .whereNull("o.delivery_ended_at")
-      .where("o.placed_at", ">=", new Date(period.starts_at))
-      .where("o.placed_at", "<", new Date(period.ends_at))
-      .count({ count: "*" })) as { count: string }[]
-    return {
-      included: Number(handedOver.included),
-      average_seconds: averageOrNull(handedOver.average_seconds),
-      no_placement_time: Number(handedOver.no_placement_time),
-      no_handover_time: Number(withoutHandover.count),
-      scheduled_order: Number(handedOver.scheduled_order),
-    }
+      .where("o.placed_at", ">=", first)
+      .where("o.placed_at", "<", last)
+    bounds.forEach((bound, index) => {
+      const handed = "o.delivery_ended_at >= ? and o.delivery_ended_at < ?"
+      handedOverQuery.select(
+        knex.raw(
+          `count(o.placed_at) filter (where o.requested_delivery_at is null and ${handed}) as included_${index}`,
+          bound,
+        ),
+        knex.raw(
+          `avg(extract(epoch from o.delivery_ended_at - o.placed_at)) filter (where o.requested_delivery_at is null and ${handed}) as average_seconds_${index}`,
+          bound,
+        ),
+        knex.raw(
+          `count(*) filter (where o.placed_at is null and ${handed}) as no_placement_time_${index}`,
+          bound,
+        ),
+        // A legacy Order is counted once, under no_placement_time.
+        knex.raw(
+          `count(*) filter (where o.requested_delivery_at is not null and o.placed_at is not null and ${handed}) as scheduled_order_${index}`,
+          bound,
+        ),
+      )
+      withoutHandoverQuery.select(
+        knex.raw(
+          `count(*) filter (where o.placed_at >= ? and o.placed_at < ?) as no_handover_time_${index}`,
+          bound,
+        ),
+      )
+    })
+    const [handedOver] = (await handedOverQuery) as Record<
+      string,
+      string | null
+    >[]
+    const [withoutHandover] = (await withoutHandoverQuery) as Record<
+      string,
+      string
+    >[]
+    return periods.map((_, index) => ({
+      included: Number(handedOver[`included_${index}`]),
+      average_seconds: averageOrNull(handedOver[`average_seconds_${index}`]),
+      no_placement_time: Number(handedOver[`no_placement_time_${index}`]),
+      no_handover_time: Number(withoutHandover[`no_handover_time_${index}`]),
+      scheduled_order: Number(handedOver[`scheduled_order_${index}`]),
+    }))
   }
 
   /**
@@ -479,7 +469,7 @@ class OrderOperationModuleService extends MedusaService({
    * the handover (#262, #267), each as its first date, `YYYY-MM-DD`. A
    * period without handovers is absent, and one with only Scheduled Orders
    * has none included and no average (#304); exclusions are counted once
-   * for the whole range by `averageProcessingTime`.
+   * for the whole range by `averageProcessingTimes`.
    */
   @InjectManager()
   async averageProcessingTimeByCopenhagenPeriod(

@@ -4,6 +4,7 @@ import {
 } from "../../modules/order-operation/models/order-operation"
 import type {
   CopenhagenUnit,
+  PlacementOutcome,
   PlacementPeriod,
 } from "../../modules/order-operation/service"
 import {
@@ -146,11 +147,17 @@ const previousPeriods = (now: Date, unit: CopenhagenUnit, count: number) => {
   }
 }
 
-export type PlacementCount = {
-  /** The cancellation category, or null while the Order is not cancelled. */
-  category: CancellationCategory | null
-  count: number
-}
+/** Placements by how the Orders stand now (#263): cancelled, ended or open. */
+export type PlacementCount = { outcome: PlacementOutcome; count: number }
+
+/** The placements with an outcome, in however many groups they were counted. */
+export const countOutcome = (
+  rows: PlacementCount[],
+  outcome: PlacementOutcome,
+) =>
+  rows
+    .filter((row) => row.outcome === outcome)
+    .reduce((sum, { count }) => sum + count, 0)
 
 /**
  * Orders placed in a period, with those now cancelled by category (#261).
@@ -159,7 +166,7 @@ export type PlacementCount = {
  */
 export const placementsFigure = (rows: PlacementCount[], period: Period) => {
   const cancelledBy = (category: CancellationCategory) =>
-    rows.find((row) => row.category === category)?.count ?? 0
+    countOutcome(rows, category)
   const categories = CANCELLATION_CATEGORIES.map((category) => ({
     category,
     count: cancelledBy(category),
@@ -188,9 +195,11 @@ export const ordersPerHourFigure = (
   now: Date,
 ) => {
   const period = hourWindow(now)
-  const counts = new Map(
-    rows.map(({ starts_at, count }) => [Date.parse(starts_at), count]),
-  )
+  const counts = new Map<number, number>()
+  for (const { starts_at, count } of rows) {
+    const start = Date.parse(starts_at)
+    counts.set(start, (counts.get(start) ?? 0) + count)
+  }
   const first = Date.parse(period.starts_at)
   const hours = Array.from({ length: HOURS_SHOWN }, (_, index) => {
     const start = new Date(first + index * HOUR_MS)

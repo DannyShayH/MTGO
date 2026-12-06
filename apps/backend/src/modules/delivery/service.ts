@@ -433,8 +433,8 @@ class DeliveryModuleService extends MedusaService({
 
   /**
    * Deliveries handed over in a period, from `starts_at` inclusive to
-   * `ends_at` exclusive, with the pickup-to-handover columns each transit
-   * read groups differently (#262). Selected by handover time, so the
+   * `ends_at` exclusive, with the pickup-to-handover columns the transit
+   * time per Copenhagen period groups (#262). Selected by handover time, so the
    * delivered handover-time indexes serve it.
    */
   private handedOverIn(manager: EntityManager, input: HandoverPeriod) {
@@ -455,38 +455,70 @@ class DeliveryModuleService extends MedusaService({
   }
 
   /**
-   * Averages Delivery transit time in the database (#262): from the recorded
-   * pickup to the handover, for deliveries handed over in the period. A
-   * delivery handed over without a recorded pickup is counted as excluded,
-   * never averaged as zero.
+   * Averages Delivery transit time in the database (#262) for each of the
+   * given periods, in their order: from the recorded pickup to the handover,
+   * for deliveries handed over in the period. A delivery handed over without
+   * a recorded pickup is counted as excluded, never averaged as zero. One
+   * query however many periods (#330): it reads from the first period's
+   * start to the last one's end and counts every period apart.
    */
   @InjectManager()
-  async averageTransitTime(
-    input: HandoverPeriod,
+  async averageTransitTimes(
+    periods: Pick<HandoverPeriod, "starts_at" | "ends_at">[],
+    scope: Pick<HandoverPeriod, "restaurant_id"> = {},
     @MedusaContext() context: Context = {},
-  ): Promise<TransitTimeCounts> {
+  ): Promise<TransitTimeCounts[]> {
+    if (!periods.length) return []
     const manager = context.manager as EntityManager
-    const [row] = (await this.handedOverIn(manager, input).select(
-      manager
-        .getKnex()
-        .raw("count(*) filter (where picked_up_at is null) as no_pickup_time"),
-    )) as {
-      included: string
-      average_seconds: string | null
-      no_pickup_time: string
-    }[]
-    return {
-      included: Number(row.included),
-      average_seconds: averageOrNull(row.average_seconds),
-      no_pickup_time: Number(row.no_pickup_time),
-    }
+    const knex = manager.getKnex()
+    const bounds = periods.map(({ starts_at, ends_at }) => [
+      new Date(starts_at),
+      new Date(ends_at),
+    ])
+    const query = knex("intended_delivery")
+      .where("terminal_outcome", "delivered")
+      .whereNull("deleted_at")
+      .where(
+        "terminal_at",
+        ">=",
+        new Date(Math.min(...bounds.map(([start]) => +start))),
+      )
+      .where(
+        "terminal_at",
+        "<",
+        new Date(Math.max(...bounds.map(([, end]) => +end))),
+      )
+    if (scope.restaurant_id) query.where("restaurant_id", scope.restaurant_id)
+    bounds.forEach((bound, index) => {
+      const handed = "terminal_at >= ? and terminal_at < ?"
+      query.select(
+        knex.raw(
+          `count(picked_up_at) filter (where ${handed}) as included_${index}`,
+          bound,
+        ),
+        knex.raw(
+          `avg(extract(epoch from terminal_at - picked_up_at)) filter (where ${handed}) as average_seconds_${index}`,
+          bound,
+        ),
+        knex.raw(
+          `count(*) filter (where picked_up_at is null and ${handed}) as no_pickup_time_${index}`,
+          bound,
+        ),
+      )
+    })
+    const [row] = (await query) as Record<string, string | null>[]
+    return periods.map((_, index) => ({
+      included: Number(row[`included_${index}`]),
+      average_seconds: averageOrNull(row[`average_seconds_${index}`]),
+      no_pickup_time: Number(row[`no_pickup_time_${index}`]),
+    }))
   }
 
   /**
    * Averages Delivery transit time per Copenhagen day, ISO week (from
    * Monday) or month of the handover (#262, #267), each as its first date,
    * `YYYY-MM-DD`. A period without handovers is absent; exclusions are
-   * counted once for the whole range by `averageTransitTime`.
+   * counted once for the whole range by `averageTransitTimes`.
    */
   @InjectManager()
   async averageTransitTimeByCopenhagenPeriod(

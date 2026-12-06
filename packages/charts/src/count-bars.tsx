@@ -28,6 +28,11 @@ const ABOVE_BAR_SIZE = 12
 /** How far each bar moves down from the middle of its row, under its name. */
 const ABOVE_BAR_OFFSET = (ABOVE_ROW_HEIGHT - ABOVE_BAR_SIZE) / 2 - 6
 
+/** Room right of the longest bar for its value, at 12px, and at least this. */
+const MIN_VALUE_ROOM = 32
+const CHARACTER_WIDTH = 7
+const VALUE_GAP = 12
+
 const barFill = (count: number | undefined) =>
   count ? "var(--fg-interactive)" : "var(--border-strong)"
 
@@ -70,6 +75,7 @@ export function CountBars({
   labelWidth = 200,
   className,
   locale,
+  unit,
 }: Readonly<{
   rows: CountBar[]
   names: "axis" | "above"
@@ -78,7 +84,24 @@ export function CountBars({
   className?: string
   /** The locale counts are written in, "da" or "en"; en-GB by default. */
   locale?: string
+  /**
+   * What each bar counts, after its value ("21,833 pts"), when a bare number
+   * could be read as something else. Values are then rounded to whole ones;
+   * the table under the chart keeps the decimals.
+   */
+  unit?: string
 }>) {
+  const formatValue = (value: number) =>
+    unit
+      ? `${formatCount(Math.round(value), locale)} ${unit}`
+      : formatCount(value, locale)
+  // The longest bar reaches the plot's edge, so its value needs room outside.
+  const valueRoom = Math.max(
+    MIN_VALUE_ROOM,
+    ...rows.map(
+      ({ count }) => formatValue(count).length * CHARACTER_WIDTH + VALUE_GAP,
+    ),
+  )
   const isOnAxis = names === "axis"
   const barSize = isOnAxis ? AXIS_BAR_SIZE : ABOVE_BAR_SIZE
   const offset = isOnAxis ? 0 : ABOVE_BAR_OFFSET
@@ -92,7 +115,12 @@ export function CountBars({
           <BarChart
             data={rows}
             layout="vertical"
-            margin={{ top: isOnAxis ? 0 : 4, right: 32, bottom: 0, left: 0 }}
+            margin={{
+              top: isOnAxis ? 0 : 4,
+              right: valueRoom,
+              bottom: 0,
+              left: 0,
+            }}
             accessibilityLayer={false}
           >
             {isOnAxis && (
@@ -162,7 +190,7 @@ export function CountBars({
                     }
                     fontSize={12}
                   >
-                    {formatCount(Number(label.value), locale)}
+                    {formatValue(Number(label.value))}
                   </text>
                 )}
               />

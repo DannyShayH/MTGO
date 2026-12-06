@@ -1,7 +1,7 @@
 import type { PlacementOutcome } from "../../modules/order-operation/service"
 import { ratingSummary } from "../feedback/rating-summary"
 import type { lastThirtyDays } from "../feedback/statistics-period"
-import type { Period } from "./volume"
+import { countOutcome, type Period } from "./volume"
 
 /**
  * Who an Unfulfilled Order's cause lies with (#263), so Customer
@@ -43,8 +43,7 @@ export const unfulfilledOrdersFigure = (
   rows: { outcome: PlacementOutcome; count: number }[],
   period: Period,
 ) => {
-  const countOf = (outcome: PlacementOutcome) =>
-    rows.find((row) => row.outcome === outcome)?.count ?? 0
+  const countOf = (outcome: PlacementOutcome) => countOutcome(rows, outcome)
   const causes = UNFULFILLED_CAUSES.map(({ cause, group }) => ({
     cause,
     group,

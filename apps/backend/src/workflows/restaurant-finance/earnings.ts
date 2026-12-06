@@ -25,7 +25,7 @@ import {
   type RestaurantPageQuery,
   type RestaurantStatementSummary,
 } from "./earnings-rules"
-import { shareInFlightReads } from "./in-flight-reads"
+import { shareInFlightReads } from "../shared/in-flight-reads"
 
 /**
  * MTOGO's earnings across all Restaurants (#256), for operators only. Each

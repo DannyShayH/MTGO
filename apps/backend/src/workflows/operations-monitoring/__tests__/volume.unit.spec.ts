@@ -40,9 +40,11 @@ describe("Placements in the last 24 hours", () => {
     expect(
       placementsFigure(
         [
-          { category: null, count: 37 },
-          { category: "customer_cancelled", count: 2 },
-          { category: "restaurant_rejected", count: 1 },
+          { outcome: "delivered", count: 30 },
+          { outcome: "open", count: 6 },
+          { outcome: "not_delivered", count: 1 },
+          { outcome: "customer_cancelled", count: 2 },
+          { outcome: "restaurant_rejected", count: 1 },
         ],
         period,
       ),

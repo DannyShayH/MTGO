@@ -88,11 +88,36 @@ const periodAverage = (rows: PeriodAverage[], startsOn: string) => {
 }
 
 /**
- * Order processing time and Delivery transit time over the complete
- * Copenhagen periods of a range (#262, #267), the same periods as the
- * placements: the average over every Order handed over in them, with
- * exclusions, and each day's, ISO week's or month's own average for the
- * trend. A period without handovers has no average, never zero.
+ * Order processing time over the complete Copenhagen periods of a range
+ * (#262, #267), the same periods as the placements: the average over every
+ * Order handed over in them, with exclusions, and each day's, ISO week's or
+ * month's own average for the trend. A period without handovers has no
+ * average, never zero.
+ */
+export const processingPerDayFigure = (
+  counts: {
+    processing: PeriodAverage[]
+    processingTotal: ProcessingTimeCounts
+  },
+  now: Date,
+  chosen: OperationsRange = DEFAULT_RANGE,
+) => {
+  const { range, unit, periods, ...period } = previousRange(now, chosen)
+  return {
+    range,
+    unit,
+    period,
+    processing_time: processingTimeFigure(counts.processingTotal, period),
+    periods: periods.map((rangePeriod) => ({
+      ...rangePeriod,
+      processing_time: periodAverage(counts.processing, rangePeriod.starts_on),
+    })),
+  }
+}
+
+/**
+ * `processingPerDayFigure` with Delivery transit time over the same periods
+ * (#262, #267), which only operators see (#264).
  */
 export const timesPerDayFigure = (
   counts: {
@@ -104,20 +129,17 @@ export const timesPerDayFigure = (
   now: Date,
   chosen: OperationsRange = DEFAULT_RANGE,
 ) => {
-  const { range, unit, periods, ...period } = previousRange(now, chosen)
+  const { range, unit, period, processing_time, periods } =
+    processingPerDayFigure(counts, now, chosen)
   return {
     range,
     unit,
     period,
-    processing_time: processingTimeFigure(counts.processingTotal, period),
+    processing_time,
     delivery_transit_time: transitTimeFigure(counts.transitTotal, period),
-    periods: periods.map((rangePeriod) => ({
-      ...rangePeriod,
-      processing_time: periodAverage(counts.processing, rangePeriod.starts_on),
-      delivery_transit_time: periodAverage(
-        counts.transit,
-        rangePeriod.starts_on,
-      ),
+    periods: periods.map((each) => ({
+      ...each,
+      delivery_transit_time: periodAverage(counts.transit, each.starts_on),
     })),
   }
 }

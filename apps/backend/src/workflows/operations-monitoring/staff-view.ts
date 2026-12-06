@@ -2,10 +2,10 @@
 type TimesPerDay<Processing, Day> = {
   period: unknown
   processing_time: Processing
-  delivery_transit_time: unknown
+  delivery_transit_time?: unknown
   range: unknown
   unit: unknown
-  periods: (Day & { delivery_transit_time: unknown })[]
+  periods: (Day & { delivery_transit_time?: unknown })[]
 }
 
 /** The measures of one Restaurant's operations read the staff view draws on. */

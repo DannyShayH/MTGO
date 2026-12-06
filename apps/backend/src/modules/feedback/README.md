@@ -108,6 +108,9 @@ open, so `all_time` reads every Feedback. The workflow resolves the period
 previous Copenhagen calendar month (reusing the Restaurant-finance month
 bounds) or all time.
 
+`experienceRatings({ from, to })` is the experience grouping of `statistics`
+alone, in one query, for the Operations read's Customer rating (#330).
+
 ## Restaurant staff's food rating
 
 `statistics` takes an optional `restaurant_id` that narrows every grouping to

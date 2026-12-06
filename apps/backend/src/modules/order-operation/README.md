@@ -341,7 +341,7 @@ up to the total:
 
 Every stage is returned, zero when empty. A partial index on
 `(restaurant_id, state)` covers only records that have not ended, so the read
-stays small as history grows. `readOperationsWorkflow`
+stays small as history grows. The operations read
 (`src/workflows/operations-monitoring`) is the only caller.
 
 ## Unresolved Full refunds (#260)
@@ -351,36 +351,38 @@ records with status `pending` and with status `failed` in one query, the same
 statuses the Refunds page lists; `succeeded` obligations are resolved and left
 out. One Restaurant's refunds are found by joining its own `OrderOperation`
 records on `order_id`, inside this module. The `(status, created_at, id)` index
-serves the read. `readOperationsWorkflow` is the only caller.
+serves the read. The operations read is the only caller.
 
 ## Placements (#261)
 
 Three reads count the records with `placed_at` in a period, from `starts_at`
 inclusive to `ends_at` exclusive, optionally for one `restaurant_id`. Each is
 one grouped query in the database; a record without `placed_at` (a legacy
-Order) is never in a period. `readOperationsWorkflow` derives every period
+Order) is never in a period. The operations read derives every period
 from its one `now` and is the only caller.
 
-| Method                                                                | Groups by                                                                                                                                                                                                                                                                        |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `countPlacementsByCancellation(period, { restaurant_id? })`           | The `cancellation_category` of records now `cancelled`, `null` for the rest, so the volume and its cancellations come from one query                                                                                                                                             |
-| `countPlacementsByHour(period, { restaurant_id? })`                   | The UTC hour of `placed_at`, returned as each hour's start. Copenhagen's offset is whole hours, so each UTC hour is one Copenhagen clock hour, and the repeated hour when the clocks go back stays two hours                                                                     |
-| `countPlacementsByCopenhagenPeriod(period, unit, { restaurant_id? })` | The Copenhagen day, ISO week (from Monday) or calendar month of `placed_at` (`unit`: `day`, `week` or `month`, #267), returned as its first date `starts_on`, `YYYY-MM-DD`, computed with `date_trunc` on `at time zone 'Europe/Copenhagen'`, whatever the session's time zone   |
-| `countPlacementsByCopenhagenWeekdayHour(period, { restaurant_id? })`  | Busy hours (#269): the Copenhagen ISO weekday (`1` Monday to `7` Sunday) and clock hour (`0` to `23`) of `placed_at`, from `extract` on `at time zone 'Europe/Copenhagen'`. Both 02:00 hours of the night the clocks go back are hour 2; the night they go forward has no hour 2 |
+| Method                                                                | Groups by                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `countPlacementsByHourAndOutcome(period, { restaurant_id? })`         | The UTC hour of `placed_at`, returned as each hour's start (Copenhagen's offset is whole hours, so each UTC hour is one Copenhagen clock hour, and the repeated hour when the clocks go back stays two hours), and how the Order stands now (see [Placement outcomes](#placement-outcomes-263)). One query gives the last 24 hours' volume, cancellations, Orders per hour and Unfulfilled Orders (#330) |
+| `countPlacementsByCopenhagenPeriod(period, unit, { restaurant_id? })` | The Copenhagen day, ISO week (from Monday) or calendar month of `placed_at` (`unit`: `day`, `week` or `month`, #267), returned as its first date `starts_on`, `YYYY-MM-DD`, computed with `date_trunc` on `at time zone 'Europe/Copenhagen'`, whatever the session's time zone                                                                                                                           |
+| `countPlacementsByCopenhagenWeekdayHour(period, { restaurant_id? })`  | Busy hours (#269): the Copenhagen ISO weekday (`1` Monday to `7` Sunday) and clock hour (`0` to `23`) of `placed_at`, from `extract` on `at time zone 'Europe/Copenhagen'`. Both 02:00 hours of the night the clocks go back are hour 2; the night they go forward has no hour 2                                                                                                                         |
 
 A partial index on `placed_at` (`IDX_order_operation_placed_at`, only records
-with a placement time and not deleted) serves all four, so the read touches
+with a placement time and not deleted) serves all three, so the read touches
 only the period's rows however much history accumulates.
 `integration-tests/http/admin-operations.spec.ts` captures the queries
 the workflow sends and checks with `EXPLAIN` that each can use the index.
 
 ## Order processing time (#262)
 
-`averageProcessingTime(period, { restaurant_id? })` averages, in the
-database, `delivery_ended_at - placed_at` in seconds for records with
+`averageProcessingTimes(periods, { restaurant_id? })` averages, in the
+database and for each period, `delivery_ended_at - placed_at` in seconds for records with
 `delivery_outcome = 'delivered'` and `delivery_ended_at` in the period
 (inclusive, exclusive). Cancelled and `not_delivered` records are never in it.
-It returns `{ included, average_seconds, no_placement_time, no_handover_time, scheduled_order }`:
+Two queries serve any number of periods (#330): each reads from the first
+period's start to the last one's end and counts every period apart. It returns,
+for each period in the order given,
+`{ included, average_seconds, no_placement_time, no_handover_time, scheduled_order }`:
 
 - `included` counts the handovers with a placement time and no
   `requested_delivery_at`; `average_seconds` is their average, `null` when
@@ -397,8 +399,8 @@ It returns `{ included, average_seconds, no_placement_time, no_handover_time, sc
 A partial index on `delivery_ended_at` (`IDX_order_operation_delivery_ended_at`,
 only delivered, not deleted records) serves the first query and the placement
 index the second. `integration-tests/http/admin-operations.spec.ts` checks the
-plan with `EXPLAIN`. The delivery module's `averageTransitTime` selects by
-handover time over the same period.
+plan with `EXPLAIN`. The delivery module's `averageTransitTimes` selects by
+handover time over the same periods.
 
 `averageProcessingTimeByCopenhagenPeriod(period, unit, { restaurant_id? })`
 groups the same handovers by the Copenhagen day, ISO week or month of
@@ -407,18 +409,18 @@ for each period with a handover, `starts_on` its first date as `YYYY-MM-DD`,
 for the trend over the chosen range. Scheduled Orders are left out the same
 way, so a period with only Scheduled Orders has `included: 0` and no
 average. Exclusions are counted once for the
-whole range by `averageProcessingTime`. The same index serves it; on two
+whole range by `averageProcessingTimes`. The same index serves it; on two
 years of history the 12-month read used it in 23 ms (ADR-0015, #267
 revision).
 
 ## Placement outcomes (#263)
 
-`countPlacementsByOutcome(period, { restaurant_id? })` groups the Orders
-placed in a period, in one query, by how each stands now: its
+`countPlacementsByHourAndOutcome(period, { restaurant_id? })` groups the
+Orders placed in a period, in one query, by hour and by how each stands now: its
 `cancellation_category` when cancelled (even when its delivery then ended
 `not_delivered`), else its `delivery_outcome` (`delivered` or
-`not_delivered`), else `open`. It returns `{ outcome, count }` for each
-outcome present. The operations read turns it into the Unfulfilled Order rate
+`not_delivered`), else `open`. It returns `{ starts_at, outcome, count }` for each
+hour and outcome present. The operations read turns it into the Unfulfilled Order rate
 by cause. The placement index serves it, as `admin-operations.spec.ts` checks.
 
 ## Link

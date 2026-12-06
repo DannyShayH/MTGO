@@ -721,7 +721,7 @@ Back returns to the earlier month.
 - **Months**: a `DataTable` of Month, one Status badge (`Provisional`,
   `Finalized` or `Finalized late`, with a warning icon whose tooltip lists the
   evidence problems), Updated (finalized or calculated time), Balance, Pool
-  (unrounded; its info icon says why) and Total awarded. It sorts by month,
+  and Total awarded, to the øre. It sorts by month,
   pool and total awarded, and filters by any of the statuses and Evidence
   warning. In the default order the table follows the selected month to the
   page that holds it. The selected month's
@@ -734,13 +734,19 @@ Back returns to the earlier month.
   reads its month ahead. Then the status, what decided the
   figures, Pool and Total awarded as headline figures, the #52 evidence
   warning, and the evidence in two short lists, Funding and Sharing.
-  **Points per agent** draws the ten agents with most points as bars.
+  **Bonus points per agent** draws the ten agents with most points as bars.
   **Delivery agents** is a `DataTable` like Earnings' Restaurant table
   (`lib/use-table-state.ts`, shared): search by name (or ID), sort by name,
   deliveries, points and award or estimate ("≈" while provisional), filter by
   "Earned an amount" or "DKK 0.00 or no pool" and by a minimum of deliveries,
   20 a page. Another month keeps the search, sort and filters and starts on
   page 1.
+- **Money and points look different (#330)**: amounts are
+  `components/amount.tsx`, "DKK" muted before the figure and two decimals,
+  because "DKK 3,188.726" reads as millions where a full stop separates
+  thousands. The Pool's info icon gives the exact amount. Points always end in
+  "pts", since they are not money (GLOSSARY, Bonus points), and the trend's
+  axis is headed "DKK" (on Earnings too).
 - **Sorting in the browser**: a provisional month is calculated on every
   read and never kept (#243), so each server-side sort took as long as
   loading the month. The page reads every month once (`limit=120`) and each
