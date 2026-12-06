@@ -152,6 +152,10 @@ _Avoid_: Commission, Customer refund, bank payout
 A Copenhagen calendar month's commercial account of a Restaurant's food credits, commission, service fees, adjustments and resulting balance, excluding VAT. The current month is provisional; a closed month stays fixed and later adjustments appear in the month they are recorded.
 _Avoid_: Tax invoice, completed bank payout, settlement (when referring to an actual transfer)
 
+**Adjusted later**:
+A delivered handover, prepared-food credit or cancellation without prepared food that a closed Restaurant statement was still waiting for at its month's end, which finance has accounted for since. Any amount is counted once, as an adjustment in the month it was recorded. The closed month no longer withholds its own fixed amounts for it, but notes it with a link to that month (ADR-0026).
+_Avoid_: recovered, resolved (for a closed month)
+
 **Monthly statement balance**:
 A Restaurant statement's food credits minus commission and service fee, plus signed adjustments, excluding VAT. It represents that month's activity without carrying earlier monthly balances forward.
 _Avoid_: Bank balance, outstanding payout, cumulative amount owed

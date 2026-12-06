@@ -21,6 +21,18 @@ export type StatementProblem = {
   sources: { kind: string; id: string }[]
 }
 
+/**
+ * Orders a closed month waited for that were processed later, by the month
+ * carrying them and their kind (#334). They no longer withhold its amounts.
+ */
+export type AdjustedLater = {
+  posting_month: string
+  /** Absent from a server before cancellations were included. */
+  kind?: "order_delivered" | "prepared_food_credit" | "order_cancelled"
+  count: number
+  sources: { kind: string; id: string }[]
+}
+
 export type StatementHeader = {
   month: string
   lifecycle: "provisional" | "closed"
@@ -29,6 +41,8 @@ export type StatementHeader = {
   amounts_exclude_vat: true
   totals: Record<StatementComponent, StatementTotal>
   problems: StatementProblem[]
+  /** Absent from a server older than #334. */
+  adjusted_later?: AdjustedLater[]
 }
 
 export type StatementEntry = {

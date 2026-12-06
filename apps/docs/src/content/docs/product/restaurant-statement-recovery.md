@@ -53,8 +53,9 @@ the startup reconciliation.
   never accrued late. Its verified amount posts once as a `service_fee_difference`
   adjustment in the current month, and a replay recognizes no second difference.
 - Old work keeps its original date and month and posts as a linked
-  current-month adjustment. The closed statement's snapshot and warnings stay
-  fixed.
+  current-month adjustment. The closed statement's snapshot stays fixed. Once
+  a late handover or cancellation of the month is accounted for, the closed
+  month lists it as adjusted later instead of withholding its amounts (#334).
 
 ## What a statement shows meanwhile
 

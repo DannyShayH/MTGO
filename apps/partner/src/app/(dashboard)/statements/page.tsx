@@ -20,6 +20,7 @@ import {
 import {
   LINK_BUTTON,
   MonthPicker,
+  StatementAdjustedLater,
   StatementBadges,
   StatementEntries,
   StatementProblems,
@@ -146,6 +147,7 @@ async function StatementMonth({
             locale={locale}
           />
           <StatementProblems header={result.statement} locale={locale} />
+          <StatementAdjustedLater header={result.statement} locale={locale} />
           {result.statement.days?.length > 0 && (
             <StatementDaysChart
               month={result.statement.month}

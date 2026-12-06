@@ -27,6 +27,7 @@ import {
 import {
   readLiveStatement,
   readLiveStatementSummaries,
+  withAdjustedLaterClosures,
   type StatementReadInput,
   type StatementRestaurant,
 } from "./statement-read"
@@ -184,7 +185,14 @@ function underFinanceGuards<T>(
   return ids.length ? guarded(0) : job()
 }
 
-/** The summaries of the Restaurants' closed statements of the month. */
+/**
+ * The summaries of the Restaurants' closed statements of the month, as the
+ * closure stored them (#256). A closure stored before that has none, and one
+ * whose commission waits for processing may have waited for handovers that
+ * finance has accounted for since: both are read from their snapshot, with
+ * the handovers adjusted later as the statement shows them (#334), so
+ * Earnings follows it. One read serves all of them.
+ */
 async function readClosedSummaries(
   container: MedusaContainer,
   restaurant_ids: string[],
@@ -199,27 +207,46 @@ async function readClosedSummaries(
     { month, restaurant_id: restaurant_ids },
     { select: ["restaurant_id", "summary"], take: null },
   )
+  // What a source accounted for later can change: pending completeness, or
+  // a total withheld as pending behind missing evidence elsewhere.
+  const standsAsStored = (stored: unknown) => {
+    const summary = stored as RestaurantStatementSummary | null
+    if (!summary) return false
+    const isPending = (total: { status: string; reason?: string }) =>
+      total.status === "unavailable" && total.reason === "processing_pending"
+    return (
+      summary.completeness !== "processing_pending" &&
+      !isPending(summary.totals.commission) &&
+      !isPending(summary.mtogo_funded_food_credits)
+    )
+  }
   for (const { restaurant_id, summary } of closures)
-    if (summary)
+    if (standsAsStored(summary))
       summaries.set(
         restaurant_id,
         summary as unknown as RestaurantStatementSummary,
       )
-  const withoutSummary = closures
-    .filter(({ summary }) => !summary)
+  const fromSnapshot = closures
+    .filter(({ summary }) => !standsAsStored(summary))
     .map(({ restaurant_id }) => restaurant_id)
-  if (withoutSummary.length)
-    for (const closure of await finance.listFinanceClosures(
-      { month, restaurant_id: withoutSummary },
-      { select: ["restaurant_id", "snapshot"], take: null },
-    ))
-      summaries.set(
-        closure.restaurant_id,
-        statementSummary(
-          closedStatementOf(closure.snapshot, { limit: 0, offset: 0 })
-            .statement as Parameters<typeof statementSummary>[0],
-        ),
-      )
+  if (!fromSnapshot.length) return summaries
+  const stored = await finance.listFinanceClosures(
+    { month, restaurant_id: fromSnapshot },
+    { select: ["restaurant_id", "snapshot"], take: null },
+  )
+  const read = await closedStatementsOf(
+    container,
+    stored.map(({ snapshot }) => snapshot),
+    { limit: 0, offset: 0 },
+  )
+  stored.forEach(({ restaurant_id }, index) =>
+    summaries.set(
+      restaurant_id,
+      statementSummary(
+        read[index].statement as Parameters<typeof statementSummary>[0],
+      ),
+    ),
+  )
   return summaries
 }
 
@@ -234,12 +261,31 @@ async function readClosedStatement(
       { restaurant_id: input.restaurant_id, month: input.month },
       { take: 1 },
     )
-  return closure ? closedStatementOf(closure.snapshot, input) : null
+  if (!closure) return null
+  const [statement] = await closedStatementsOf(
+    container,
+    [closure.snapshot],
+    input,
+  )
+  return statement
 }
 
-/** One page of a closure's fixed snapshot. */
-function closedStatementOf(stored: unknown, page: Page): StatementSnapshot {
-  const snapshot = stored as StatementSnapshot
+/**
+ * One page of each closure's fixed snapshot, with the handovers it waited
+ * for that finance has accounted for since adjusted later (#334).
+ */
+async function closedStatementsOf(
+  container: MedusaContainer,
+  stored: unknown[],
+  page: Page,
+): Promise<StatementSnapshot[]> {
+  return (
+    await withAdjustedLaterClosures(container, stored as StatementSnapshot[])
+  ).map((snapshot) => pageOf(snapshot, page))
+}
+
+/** One page of a closure's snapshot. */
+function pageOf(snapshot: StatementSnapshot, page: Page): StatementSnapshot {
   return {
     ...snapshot,
     statement: {
@@ -337,6 +383,7 @@ export async function listStatements(
       totals,
       mtogo_funded_food_credits,
       problems,
+      adjusted_later,
       timezone,
       currency_code,
       amounts_exclude_vat,
@@ -348,6 +395,7 @@ export async function listStatements(
       totals,
       mtogo_funded_food_credits,
       problems,
+      adjusted_later,
       timezone,
       currency_code,
       amounts_exclude_vat,

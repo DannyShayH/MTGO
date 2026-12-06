@@ -289,7 +289,9 @@ replacement for a withheld total. A page past the last entry says so and
 offers the first page. Problems list up to ten identified sources: Orders link to the Order, months
 link to that statement. Entries link their Order and, when their original
 month differs from the posting month, the original statement. A closed
-month (#230) says its amounts and warnings are fixed; a later adjustment
+month (#230) says its amounts are fixed; deliveries, prepared-food credits and
+cancellations it waited for that were processed later are listed by kind under
+"Processed after month end" with a link to the month carrying them (#334). A later adjustment
 links "Adjustment for {month}", and a service-fee adjustment shows the
 monthly fee, the amount already recognized and the difference. Unknown codes
 from later financial kinds show as their code instead of being hidden. Month

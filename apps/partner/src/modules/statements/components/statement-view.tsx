@@ -7,6 +7,7 @@ import {
   formatStatementMonth,
   formatText,
   RESTAURANT_STATEMENTS_TEXT,
+  statementAdjustedLaterText,
   statementOutcomeText,
   statementProblemText,
   type Locale,
@@ -226,6 +227,48 @@ export function StatementProblems({
         {header.problems.map((problem) => (
           <li key={problem.code} className={clx(WRAP, "txt-compact-small")}>
             {statementProblemText(problem, locale)}
+          </li>
+        ))}
+      </ul>
+    </Container>
+  )
+}
+
+/**
+ * Orders the closed month waited for that were processed later (#334):
+ * they no longer withhold its amounts, and each line links the month whose
+ * statement carries the adjustment.
+ */
+export function StatementAdjustedLater({
+  header,
+  locale,
+}: {
+  header: StatementHeader
+  locale: Locale
+}) {
+  const text = RESTAURANT_STATEMENTS_TEXT[locale]
+  const groups = header.adjusted_later ?? []
+  if (!groups.length) return null
+  return (
+    <Container className="rounded-card flex flex-col gap-2 px-4 py-4 sm:px-6">
+      <Heading level="h2">{text.adjusted_later_heading}</Heading>
+      <Text size="small" className="text-ui-fg-subtle max-w-prose">
+        {text.adjusted_later_intro}
+      </Text>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        {groups.map((group) => (
+          <li
+            key={`${group.posting_month}:${group.kind}`}
+            className={clx(WRAP, "txt-compact-small")}
+          >
+            {statementAdjustedLaterText(group, locale)}{" "}
+            <Link
+              prefetch={false}
+              href={statementHref({ month: group.posting_month, page: 1 })}
+              className="text-ui-fg-interactive rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mtogo-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-ui-bg-base"
+            >
+              {formatStatementMonth(group.posting_month, locale)}
+            </Link>
           </li>
         ))}
       </ul>

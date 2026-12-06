@@ -61,6 +61,9 @@ export async function closeRestaurantStatements(
           { restaurant_id, month, limit: null, offset: 0 },
           period.ends_at,
           period.ends_at,
+          // What it waited for stays in the closure; reads apply what
+          // was adjusted later since (#334).
+          { atCutoff: true },
         )
         await finance.closeStatement({
           restaurant_id,

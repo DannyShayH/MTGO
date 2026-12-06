@@ -36,6 +36,7 @@ import {
   originalStatementMonth,
   outcomeLabel,
   participationLabels,
+  adjustedLaterLead,
   problemText,
   reasonLabel,
   type Statement,
@@ -195,6 +196,64 @@ function ProblemSource({
 
 /** A backlog can name hundreds of Orders; the first few show the trail. */
 const SHOWN_SOURCES = 10
+
+/**
+ * Orders the closed month waited for that were processed later (#334):
+ * they no longer withhold its amounts, and each group links the month whose
+ * statement carries the adjustment.
+ */
+function AdjustedLater({
+  header,
+  restaurantId,
+}: Readonly<{ header: StatementHeader; restaurantId: string }>) {
+  const groups = header.adjusted_later ?? []
+  if (!groups.length) return null
+  return (
+    <section
+      aria-labelledby="statement-adjusted-later"
+      className="space-y-2 px-6 py-4"
+    >
+      <Heading level="h2" id="statement-adjusted-later">
+        Processed after month end
+      </Heading>
+      <Text size="small" className="text-ui-fg-subtle max-w-prose">
+        These Orders were not processed when the month closed. Each is counted
+        once, in the month named, so this month's amounts stay as they were
+        fixed.
+      </Text>
+      <ul className="flex list-disc flex-col gap-3 pl-5">
+        {groups.map((group) => (
+          <li
+            key={`${group.posting_month}:${group.kind}`}
+            className="space-y-1"
+          >
+            <Text size="small" className={WRAP_CLASSES}>
+              {adjustedLaterLead(group)}{" "}
+              <Link
+                className={LINK_CLASSES}
+                to={`/restaurants/${restaurantId}/statements?month=${group.posting_month}`}
+              >
+                {formatMonth(group.posting_month)}
+              </Link>
+            </Text>
+            <ul className="txt-compact-small flex flex-wrap gap-x-4 gap-y-1">
+              {group.sources.slice(0, SHOWN_SOURCES).map((source) => (
+                <li key={`${source.kind}:${source.id}`} className="min-w-0">
+                  <ProblemSource source={source} restaurantId={restaurantId} />
+                </li>
+              ))}
+              {group.sources.length > SHOWN_SOURCES && (
+                <li className="text-ui-fg-subtle">
+                  and {group.sources.length - SHOWN_SOURCES} more
+                </li>
+              )}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 /** What withholds amounts, with its identified sources to trace it. */
 function Problems({
@@ -782,7 +841,7 @@ function StatementBody({
             {completenessExplanations[header.completeness]}{" "}
             {header.lifecycle === "provisional"
               ? "The month has not ended, so amounts can still change."
-              : "Amounts and warnings are fixed at month end. Later processing appears as an adjustment in the month posted."}
+              : "Amounts are fixed at month end. Later processing appears as an adjustment in the month posted; an Order processed late no longer withholds this month's amounts."}
           </Text>
         </div>
         <Text size="small" className="text-ui-fg-subtle">
@@ -791,6 +850,7 @@ function StatementBody({
       </div>
       <Totals header={header} />
       <Problems header={header} restaurantId={restaurantId} />
+      <AdjustedLater header={header} restaurantId={restaurantId} />
       <ServiceFee result={result} />
       <Days result={result} />
       <OutcomesWithoutEntitlement result={result} />

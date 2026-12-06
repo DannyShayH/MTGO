@@ -197,6 +197,7 @@ export {
   RESTAURANT_STATEMENTS_TEXT,
   formatStatementDate,
   formatStatementMonth,
+  statementAdjustedLaterText,
   statementOutcomeText,
   statementProblemText,
 } from "./restaurant-statements.ts"

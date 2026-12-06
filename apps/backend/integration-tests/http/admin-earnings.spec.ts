@@ -11,6 +11,7 @@ import type DeliveryModuleService from "../../src/modules/delivery/service"
 import { copenhagenMonthOf } from "../../src/workflows/restaurant-finance/calculation"
 import { closeRestaurantStatements } from "../../src/workflows/restaurant-finance/closure"
 import { recoverRestaurantFinanceWorkflow } from "../../src/workflows/restaurant-finance/reconciliation"
+import { recognizeDeliveredOrder } from "../../src/workflows/restaurant-finance/recognition"
 import { recoverOrderOperationsWorkflow } from "../../src/workflows/order-operations"
 import syncStatementNavigation from "../../src/jobs/sync-statement-navigation"
 import {
@@ -386,6 +387,83 @@ medusaIntegrationTestRunner({
         expect(list.data.months[1]).toEqual(data.earnings)
       },
     )
+
+    it("stops withholding a closed month once its late handover is adjusted in a later month (#334)", async () => {
+      await participateFromNow(pizzeriaId)
+      const [year, number] = month().split("-").map(Number)
+      const previous = new Date(Date.UTC(year, number - 2, 15))
+      const ended = copenhagenMonthOf(previous)
+      const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION)
+      // A handover of the ended month that finance had not accounted for
+      // when the month closed. The Restaurant gets that month only now, so
+      // the delivery's own recognition closed nothing.
+      const late = await deliveredOrder(pizzeriaId)
+      for (const table of ["finance_journal_entry", "finance_receipt"])
+        await pg(table)
+          .where({ order_id: late.id })
+          .update({ deleted_at: new Date() })
+      await pg("intended_delivery")
+        .where({ order_id: late.id })
+        .update({ terminal_at: previous })
+      await pg("restaurant")
+        .where({ id: pizzeriaId })
+        .update({ created_at: previous })
+      await closeRestaurantStatements(getContainer(), pizzeriaId)
+      const withheld = (await earnings(ended)).data
+      expect(withheld.earnings.totals.commission).toEqual({
+        status: "unavailable",
+        reason: "processing_pending",
+      })
+
+      expect(await recognizeDeliveredOrder(getContainer(), late.id)).toBe(
+        "recognized",
+      )
+      const { status, data } = await earnings(ended)
+      const { statement } = (
+        await get(`/admin/restaurants/${pizzeriaId}/statements/${ended}`)
+      ).data
+
+      expect(status).toBe(200)
+      expect(statement.adjusted_later).toEqual([
+        {
+          posting_month: month(),
+          kind: "order_delivered",
+          count: 1,
+          sources: [{ kind: "order_delivered", id: late.id }],
+        },
+      ])
+      // The ended month's own commission: the adjustment belongs to this one.
+      expect(data.earnings.totals.commission).toEqual({
+        status: "available",
+        amount: "0",
+      })
+      expect(data.earnings.totals.mtogo_funded_food_credits).toEqual({
+        status: "available",
+        amount: "0",
+      })
+      expect(data.earnings.completeness).not.toBe("processing_pending")
+      expect(data.restaurants).toEqual([
+        {
+          restaurant: statement.restaurant,
+          lifecycle: "closed",
+          completeness: statement.completeness,
+          totals: {
+            commission: statement.totals.commission,
+            service_fee: statement.totals.service_fee,
+            earnings: expect.any(Object),
+            mtogo_funded_food_credits: statement.mtogo_funded_food_credits,
+          },
+        },
+      ])
+      // The trend draws the month from the same summary.
+      const list = await earningsMonths()
+      expect(list.data.months[1]).toEqual(data.earnings)
+      // Counted once, on the month it posted in.
+      expect((await statementOf(pizzeriaId)).totals.adjustments).toMatchObject({
+        status: "available",
+        amount: "71.44",
+      })
+    })
 
     it("reads every Restaurant at once as each one's own statement, unaccounted handovers included (#292)", async () => {
       for (const id of [pizzeriaId, burgerId]) await participateFromNow(id)

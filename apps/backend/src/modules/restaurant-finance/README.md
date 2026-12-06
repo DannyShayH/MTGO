@@ -137,7 +137,15 @@ names the purchase or terms evidence that is missing
 - `closure.ts`: `closeStatementsWorkflow` materializes ended months under
   the same finance guard, once per Restaurant/month. A delayed worker uses
   the exclusive boundary cutoff for journal membership, receipts and problems;
-  later recognition cannot make historical pending work look completed.
+  later recognition cannot change the stored snapshot. Reads of an ended month
+  then show what was adjusted later (#334, ADR-0026): a handover, prepared-food
+  credit or cancellation of the month it waited for that finance has
+  accounted for since (`applyAdjustedLater` in
+  `statement-rules.ts`, `withAdjustedLaterClosures` in `statement-read.ts`,
+  one lookup for all of a month's closures) no longer withholds the
+  month's own booked amounts and is listed in `adjusted_later` by the month
+  carrying it. Closing reads with `atCutoff`, so the closure keeps
+  the month exactly as it stood.
   The recorded fee accrual is never recomputed into the old obligation.
   Verified differences retain monthly target, already recognized amount,
   active dates and obligation reference in a separate `service_fee_difference`
@@ -152,7 +160,10 @@ names the purchase or terms evidence that is missing
   snapshot: lifecycle, completeness, commission, service fee and MTOGO-funded
   credits), so Earnings reads a closed month in one query without its entries.
   Closures stored before #256 have no summary and are summed up from their
-  snapshot instead; the current month, and an ended month not closed yet, are
+  snapshot instead, as is a closure whose commission waits for processing:
+  only a handover still owed recognition withholds commission that way, and
+  its snapshot is read like the statement (#334), so Earnings shows the
+  month once finance has accounted for it; the current month, and an ended month not closed yet, are
   read live. The live read is batched (#292): `readStatementSummaries` reads
   every such Restaurant's month with one query per source for all of them
   (journal entries, problems, handovers, cancellations, fee context) and runs
@@ -247,6 +258,7 @@ journeys. See
 [Statement verification population](/MTGO/product/restaurant-statement-population/).
 
 Closed snapshots retain unresolved earlier-month adjustment warnings as well as
-warnings about their own activity. Boundary reads and materialization use the
+warnings about their own activity; reads release only the month's own
+handovers and cancellations accounted for since (#334). Boundary reads and materialization use the
 same exclusive cutoff for evidence problems and recognition receipts, so a
 later recovery cannot turn a historically unavailable adjustment into zero.

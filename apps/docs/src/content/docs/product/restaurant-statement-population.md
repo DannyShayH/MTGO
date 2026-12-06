@@ -158,7 +158,12 @@ The three October statements with late deliveries are closed as **processing
 pending**. Those handovers had not been recognized when October closed, so the
 closed statement withholds its delivered totals and balance, and keeps that
 warning (ADR-0023). November then shows them once as linked adjustments. This
-is the agreed incomplete state, not an error. The other closed months are
+is the agreed incomplete state, not an error. **Since #334**
+([ADR-0026](/MTGO/architecture/decisions/0026-a-closed-month-stops-withholding-once-its-late-handovers-are-adjusted/))
+a closed month no longer withholds for handovers that finance accounted for
+after it closed. Those three Octobers now show their own fixed totals with no
+data change, and list the late deliveries as processed late, adjusted in
+November. The manifest expects that too. The other closed months are
 complete. Smørrebrød ved Søerne's first month shows its prorated fee (70.00),
 and Frederiksberg Curry House's paused October shows 87.10.
 

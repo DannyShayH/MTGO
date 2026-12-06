@@ -308,6 +308,103 @@ export function mtogoFundedFoodCredits(
 }
 
 /**
+ * The month's own sources that a closed month can wait for at its cutoff and
+ * that finance may account for later (#334): handovers, prepared-food
+ * credits and cancellations without prepared food, by the problem that
+ * names them while they are still owed.
+ */
+export const ADJUSTABLE_LATER: Partial<
+  Record<ProblemCode, AdjustedLater["kind"]>
+> = {
+  recognition_pending: "order_delivered",
+  prepared_food_credit_pending: "prepared_food_credit",
+  cancellation_processing_pending: "order_cancelled",
+}
+
+/** A source as `adjusted later` looks it up: `kind:id`. */
+export const adjustableKey = ({ kind, id }: { kind: string; id: string }) =>
+  `${kind}:${id}`
+
+/**
+ * Sources a closed month was waiting for at its cutoff that finance has
+ * accounted for since (#334), by the month that carries them and their kind:
+ * a receipt's posting month, or the month a finance problem was detected. A
+ * delivery or prepared-food credit posts there as an adjustment; a
+ * cancellation without prepared food is recorded there with no amount.
+ */
+export type AdjustedLater = {
+  posting_month: string
+  kind: "order_delivered" | "prepared_food_credit" | "order_cancelled"
+  count: number
+  sources: { kind: AdjustedLater["kind"]; id: string }[]
+}
+
+/**
+ * A closed month once the sources it waited for are accounted for (#334).
+ * Its journal membership is fixed, so their later processing cannot change
+ * its amounts: a source accounted for after the cutoff no longer withholds
+ * them, and is listed by the month that carries it instead. Any finance
+ * problem shows on that month, not here. A source still unaccounted keeps
+ * the month pending. The header is assembled again by the month's own rule
+ * from its fixed booked entries; nothing is recalculated from the late
+ * source. `accountedIn` is keyed by `adjustableKey`.
+ */
+export function applyAdjustedLater(
+  statement: { header: StatementHeader; mtogo_funded_food_credits: Total },
+  booked: (StatementFacts["booked"][number] & { funded_by: string })[],
+  accountedIn: ReadonlyMap<string, string>,
+): {
+  header: StatementHeader
+  mtogo_funded_food_credits: Total
+  adjusted_later: AdjustedLater[]
+} {
+  const { header } = statement
+  const groups = new Map<string, AdjustedLater>()
+  const problems = header.problems.map((problem) => {
+    const kind = ADJUSTABLE_LATER[problem.code]
+    if (!kind) return problem
+    const isLate = (source: { kind: string; id: string }) =>
+      source.kind === kind && accountedIn.has(adjustableKey(source))
+    for (const { id } of problem.sources.filter(isLate)) {
+      const posting_month = accountedIn.get(adjustableKey({ kind, id }))!
+      const key = `${posting_month}:${kind}`
+      const group = groups.get(key) ?? {
+        posting_month,
+        kind,
+        count: 0,
+        sources: [],
+      }
+      group.sources.push({ kind, id })
+      group.count = group.sources.length
+      groups.set(key, group)
+    }
+    const owed = problem.sources.filter((source) => !isLate(source))
+    return { ...problem, count: owed.length, sources: owed }
+  })
+  if (!groups.size) return { ...statement, adjusted_later: [] }
+  const service_fee = header.totals.service_fee
+  const read = assembleStatementHeader({
+    lifecycle: header.lifecycle,
+    booked,
+    service_fee: service_fee.status === "available" ? service_fee.amount : null,
+    problems,
+  })
+  const kinds = Object.values(ADJUSTABLE_LATER)
+  return {
+    header: read,
+    mtogo_funded_food_credits: mtogoFundedFoodCredits(
+      read.totals.food_credits,
+      booked,
+    ),
+    adjusted_later: [...groups.values()].sort(
+      (a, b) =>
+        a.posting_month.localeCompare(b.posting_month) ||
+        kinds.indexOf(a.kind) - kinds.indexOf(b.kind),
+    ),
+  }
+}
+
+/**
  * The months a Restaurant has statements for, newest first (spec #52 §10):
  * from its creation month to the current Copenhagen month, gaps included,
  * never a future month or one before it existed.

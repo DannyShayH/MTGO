@@ -110,20 +110,20 @@ describe("Expected statement results of the population (#235)", () => {
     })
   })
 
-  it("closes the late delivery's month as processing pending, withholding delivered totals and the balance", () => {
+  it("closes the late delivery's month with its own fixed amounts once the delivery is adjusted later (#334)", () => {
     expect(statement("A", "2026-10")).toMatchObject({
       lifecycle: "closed",
-      completeness: "processing_pending",
+      completeness: "complete",
       entries: 0,
       delivered: 0,
       without_entitlement: { restaurant_rejected: 1 },
       totals: {
-        food_credits: "unavailable",
-        mtogo_funded_food_credits: "unavailable",
-        commission: "unavailable",
+        food_credits: "0.00",
+        mtogo_funded_food_credits: "0.00",
+        commission: "0.00",
         service_fee: "100.00",
         adjustments: "0.00",
-        balance: "unavailable",
+        balance: "-100.00",
       },
     })
   })

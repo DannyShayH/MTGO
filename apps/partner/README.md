@@ -759,6 +759,14 @@ month picker and statement stream in behind the month's shape; another
 month shows it again, another page of entries keeps the statement), a failed read says it does not mean the month is empty and offers
 a retry, and a revoked session ends as on every page.
 
+A closed month whose deliveries, prepared-food credits or cancellations were
+not processed when it ended, and were processed later, shows "Behandlet efter månedens afslutning" / "Processed after
+month end" below its problems (#334). Each line counts them by kind and by the month
+that carries them ("1 delivery processed late: adjusted in December 2026", "1
+cancelled Order without food credit processed late: recorded in December
+2026") and links to that month's statement. They no longer withhold the closed
+month's totals; one still not processed keeps the month "Processing pending".
+
 A delivered Order placed before its purchase basis was preserved (#231),
 reconstructed from the original Order and the terms in force at purchase,
 carries the note "Genskabt fra den oprindelige ordre ..." / "Reconstructed from

@@ -310,8 +310,9 @@ async function checkMonths(
     fail(
       `${expected - fees.length} of ${expected} ended statement months have no accrued service fee`,
     )
-  // A closed month keeps what was pending when it closed, so a seed that
-  // closes a month before all its processing is in place shows it forever.
+  // A closed month stores what was pending when it closed, so a seed that
+  // closes a month before all its processing is in place withholds it until
+  // finance accounts for that work later (#334).
   const pending = closures.filter(
     ({ summary }) =>
       (summary as { completeness?: string } | null)?.completeness ===

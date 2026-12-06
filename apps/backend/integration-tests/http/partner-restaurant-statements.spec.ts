@@ -1076,7 +1076,7 @@ medusaIntegrationTestRunner({
       expect(laterPage.data.entries).toEqual([])
     })
 
-    it("fixes a pending November statement and recovers its handover once as a linked December adjustment", async () => {
+    it("fixes a pending November statement, recovers its handover once as a linked December adjustment and then stops withholding November (#334)", async () => {
       await beginNovember()
       const order = await deliveredOrder()
       await forgetFinance()
@@ -1133,7 +1133,47 @@ medusaIntegrationTestRunner({
             "2026-11",
           )
         ).data
-        expect(after).toEqual(before)
+        // The closure stays as it was fixed at the boundary.
+        const [closure] = await finance().listFinanceClosures({
+          restaurant_id: pizzeriaId,
+          month: "2026-11",
+        })
+        expect(
+          (closure.snapshot as typeof before).statement.problems,
+        ).toContainEqual(
+          expect.objectContaining({ code: "recognition_pending", count: 1 }),
+        )
+        // November's own amounts, still none, are no longer withheld for it.
+        expect(after.entries).toEqual(before.entries)
+        expect(after.statement.totals).toMatchObject({
+          food_credits: { status: "available", amount: "0" },
+          commission: { status: "available", amount: "0" },
+        })
+        expect(after.statement.mtogo_funded_food_credits).toEqual({
+          status: "available",
+          amount: "0",
+        })
+        expect(after.statement.completeness).not.toBe("processing_pending")
+        expect(
+          after.statement.problems.map(({ code }: { code: string }) => code),
+        ).not.toContain("recognition_pending")
+        expect(after.statement.adjusted_later).toEqual([
+          {
+            posting_month: "2026-12",
+            kind: "order_delivered",
+            count: 1,
+            sources: [{ kind: "order_delivered", id: order.id }],
+          },
+        ])
+        // Operators read the same month.
+        const { verified_at: _staffAt, ...staffView } = after.statement
+        const operator = (
+          await api.get(`/admin/restaurants/${pizzeriaId}/statements/2026-11`, {
+            headers: freshHeaders(admin),
+          })
+        ).data
+        const { verified_at: _operatorAt, ...operatorView } = operator.statement
+        expect(operatorView).toEqual(staffView)
         expect(
           (
             await statement(
@@ -1149,7 +1189,7 @@ medusaIntegrationTestRunner({
       }
     })
 
-    it("preserves booked membership and pending warnings while an older handover becomes an adjustment", async () => {
+    it("preserves booked membership while an older handover becomes an adjustment, and then releases the month's fixed amounts (#334)", async () => {
       await beginNovember()
       const earlier = await deliveredOrder()
       const order = await deliveredOrder(2)
@@ -1182,7 +1222,41 @@ medusaIntegrationTestRunner({
         status: "available",
         amount: "0",
       })
-      expect(
+      const after = (
+        await statement(freshHeaders(staff.headers), "", pizzeriaId, "2026-11")
+      ).data
+      expect(after.count).toBe(1)
+      expect(after.entries).toEqual(before.entries)
+      expect(before.statement.totals.food_credits.status).toBe("unavailable")
+      expect(after.statement.totals).toMatchObject({
+        food_credits: { status: "available", amount: "76" },
+        commission: { status: "available", amount: "4.56" },
+      })
+      expect(after.statement.problems).not.toContainEqual(
+        expect.objectContaining({ code: "recognition_pending" }),
+      )
+      expect(after.statement.adjusted_later).toEqual([
+        {
+          posting_month: "2026-12",
+          kind: "order_delivered",
+          count: 1,
+          sources: [{ kind: "order_delivered", id: order.id }],
+        },
+      ])
+    })
+
+    describe("a closed month's handovers accounted for after its cutoff (#334)", () => {
+      /** A November handover finance has not accounted for. */
+      const unaccountedHandover = async (quantity = 1) => {
+        const order = await deliveredOrder(quantity)
+        const [entry] = await finance().listFinanceJournalEntries({
+          order_id: order.id,
+        })
+        await finance().deleteFinanceJournalEntries(entry.id)
+        await finance().deleteFinanceReceipts(entry.receipt_id)
+        return order
+      }
+      const november = async () =>
         (
           await statement(
             freshHeaders(staff.headers),
@@ -1190,8 +1264,161 @@ medusaIntegrationTestRunner({
             pizzeriaId,
             "2026-11",
           )
-        ).data,
-      ).toEqual(before)
+        ).data
+
+      it.each([
+        {
+          reason:
+            "BVA: recognized one millisecond before the cutoff, it is November's own entry",
+          recognizedAt: "2026-11-30T22:59:59.999Z",
+          entries: 1,
+          food_credits: "76",
+          adjusted_later: [],
+        },
+        {
+          reason:
+            "BVA: recognized at the cutoff, it is a December adjustment that no longer withholds November",
+          recognizedAt: "2026-11-30T23:00:00.000Z",
+          entries: 0,
+          food_credits: "0",
+          adjusted_later: [
+            { posting_month: "2026-12", kind: "order_delivered", count: 1 },
+          ],
+        },
+      ])(
+        "$reason",
+        async ({ recognizedAt, entries, food_credits, adjusted_later }) => {
+          await beginNovember()
+          const order = await unaccountedHandover()
+          clockAt(recognizedAt)
+          expect(await recognizeDeliveredOrder(getContainer(), order.id)).toBe(
+            "recognized",
+          )
+          clockAt("2026-12-01T12:00:00.000Z")
+          await closeRestaurantStatements(getContainer(), pizzeriaId)
+
+          const closed = await november()
+
+          expect(closed.statement.lifecycle).toBe("closed")
+          expect(closed.count).toBe(entries)
+          expect(closed.statement.totals.food_credits).toEqual({
+            status: "available",
+            amount: food_credits,
+          })
+          expect(closed.statement.problems).not.toContainEqual(
+            expect.objectContaining({ code: "recognition_pending" }),
+          )
+          expect(closed.statement.adjusted_later).toEqual(
+            adjusted_later.map((adjusted) => ({
+              ...adjusted,
+              sources: [{ kind: "order_delivered", id: order.id }],
+            })),
+          )
+        },
+      )
+
+      it("EP: still unaccounted, the closed month stays processing pending with its values withheld", async () => {
+        await beginNovember()
+        const order = await unaccountedHandover()
+        clockAt("2026-12-01T12:00:00.000Z")
+        await closeRestaurantStatements(getContainer(), pizzeriaId)
+
+        const closed = await november()
+
+        expect(closed.statement.totals).toMatchObject({
+          food_credits: { status: "unavailable", reason: "processing_pending" },
+          commission: { status: "unavailable", reason: "processing_pending" },
+        })
+        expect(closed.statement.problems).toContainEqual({
+          code: "recognition_pending",
+          count: 1,
+          sources: [{ kind: "order_delivered", id: order.id }],
+        })
+        expect(closed.statement.adjusted_later).toEqual([])
+      })
+
+      it("EP: accounted for by a finance problem, it no longer withholds November and the missing evidence shows on December", async () => {
+        await beginNovember()
+        const order = await unaccountedHandover()
+        clockAt("2026-12-01T12:00:00.000Z")
+        await closeRestaurantStatements(getContainer(), pizzeriaId)
+        await finance().recordProblem({
+          source_kind: "order_delivered",
+          source_id: order.id,
+          restaurant_id: pizzeriaId,
+          order_id: order.id,
+          code: "missing_purchase_evidence",
+          original_month: "2026-11",
+          detected_at: new Date(),
+        })
+
+        const closed = await november()
+        const december = (
+          await statement(
+            freshHeaders(staff.headers),
+            "",
+            pizzeriaId,
+            "2026-12",
+          )
+        ).data
+
+        expect(closed.statement.totals).toMatchObject({
+          food_credits: { status: "available", amount: "0" },
+          commission: { status: "available", amount: "0" },
+        })
+        const codes = closed.statement.problems.map(
+          ({ code }: { code: string }) => code,
+        )
+        expect(codes).not.toContain("recognition_pending")
+        expect(codes).not.toContain("missing_purchase_evidence")
+        expect(closed.statement.adjusted_later).toEqual([
+          {
+            posting_month: "2026-12",
+            kind: "order_delivered",
+            count: 1,
+            sources: [{ kind: "order_delivered", id: order.id }],
+          },
+        ])
+        expect(december.statement.problems).toContainEqual(
+          expect.objectContaining({
+            code: "earlier_month_evidence_missing",
+            sources: expect.arrayContaining([
+              { kind: "order_delivered", id: order.id },
+            ]),
+          }),
+        )
+      })
+
+      it("EP: a mix in one month withholds for the one still unaccounted and lists the other", async () => {
+        await beginNovember()
+        const recognized = await unaccountedHandover()
+        const pending = await unaccountedHandover(2)
+        clockAt("2026-12-01T12:00:00.000Z")
+        await closeRestaurantStatements(getContainer(), pizzeriaId)
+        expect(
+          await recognizeDeliveredOrder(getContainer(), recognized.id),
+        ).toBe("recognized")
+
+        const closed = await november()
+
+        expect(closed.statement.totals.commission).toEqual({
+          status: "unavailable",
+          reason: "processing_pending",
+        })
+        expect(closed.statement.problems).toContainEqual({
+          code: "recognition_pending",
+          count: 1,
+          sources: [{ kind: "order_delivered", id: pending.id }],
+        })
+        expect(closed.statement.adjusted_later).toEqual([
+          {
+            posting_month: "2026-12",
+            kind: "order_delivered",
+            count: 1,
+            sources: [{ kind: "order_delivered", id: recognized.id }],
+          },
+        ])
+      })
     })
 
     it("recovers an entirely missing old fee as one difference without completing the closed warning", async () => {
@@ -2165,6 +2392,51 @@ medusaIntegrationTestRunner({
         ).toEqual(before)
       })
 
+      it("stops keeping a closed month pending once its cancellation is processed in a later month (#334)", async () => {
+        await beginNovember()
+        const rejected = await placePaidOrder(pizzeriaId)
+        expect((await reject(staff.headers, rejected.id)).status).toBe(200)
+        await forgetFinance()
+        clockAt("2026-12-01T12:00:00.000Z")
+        await closeRestaurantStatements(getContainer(), pizzeriaId)
+        const november = async () =>
+          (
+            await statement(
+              freshHeaders(staff.headers),
+              "",
+              pizzeriaId,
+              "2026-11",
+            )
+          ).data.statement
+        expect((await november()).problems).toContainEqual({
+          code: "cancellation_processing_pending",
+          count: 1,
+          sources: [{ kind: "order_cancelled", id: rejected.id }],
+        })
+
+        expect(await recognizeCancelledOrder(getContainer(), rejected.id)).toBe(
+          "recognized",
+        )
+        const closed = await november()
+
+        expect(closed.problems).not.toContainEqual(
+          expect.objectContaining({ code: "cancellation_processing_pending" }),
+        )
+        expect(closed.adjusted_later).toEqual([
+          {
+            posting_month: "2026-12",
+            kind: "order_cancelled",
+            count: 1,
+            sources: [{ kind: "order_cancelled", id: rejected.id }],
+          },
+        ])
+        // Nothing to book: November's amounts are as they were.
+        expect(closed.totals.food_credits).toEqual({
+          status: "available",
+          amount: "0",
+        })
+      })
+
       it("infers no credit from a failed delivery outcome and withholds food credits as missing evidence", async () => {
         const { order } = await collectedOrder()
         await delivery().updateIntendedDeliveries({
@@ -2596,12 +2868,19 @@ medusaIntegrationTestRunner({
           expect((await statement(freshHeaders(staff.headers))).status).toBe(
             200,
           )
+          const closures = await finance().listFinanceClosures({
+            restaurant_id: pizzeriaId,
+            month: "2026-11",
+          })
+          expect(closures).toHaveLength(1)
+          // November closed before its handover was recovered.
           expect(
-            await finance().listFinanceClosures({
-              restaurant_id: pizzeriaId,
-              month: "2026-11",
-            }),
-          ).toHaveLength(1)
+            (
+              closures[0].snapshot as {
+                statement: { totals: { food_credits: { status: string } } }
+              }
+            ).statement.totals.food_credits.status,
+          ).toBe("unavailable")
 
           const november = (
             await statement(
@@ -2612,9 +2891,20 @@ medusaIntegrationTestRunner({
             )
           ).data
           expect(november.statement.lifecycle).toBe("closed")
-          expect(november.statement.totals.food_credits.status).toBe(
-            "unavailable",
-          )
+          // Recovered as a December adjustment, it no longer withholds
+          // November's own (empty) amounts (#334).
+          expect(november.statement.totals.food_credits).toEqual({
+            status: "available",
+            amount: "0",
+          })
+          expect(november.statement.adjusted_later).toEqual([
+            {
+              posting_month: "2026-12",
+              kind: "order_delivered",
+              count: 1,
+              sources: [{ kind: "order_delivered", id: order.id }],
+            },
+          ])
           const december = (
             await statement(
               freshHeaders(staff.headers),

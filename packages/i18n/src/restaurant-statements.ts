@@ -92,7 +92,10 @@ export const RESTAURANT_STATEMENTS_TEXT = {
     entry_fee_difference_explanation:
       "Månedens gebyr {target} minus allerede bogført {recognized}: gebyrforskel {difference}.",
     closed_warnings_fixed:
-      "Beløb og advarsler er fastholdt ved månedens afslutning. Senere behandling vises som regulering i den måned, den bogføres.",
+      "Beløbene er fastholdt ved månedens afslutning. Senere behandling vises som regulering i den måned, den bogføres. Når en ordre, måneden ventede på, er behandlet senere, tilbageholdes månedens beløb ikke længere for den.",
+    adjusted_later_heading: "Behandlet efter månedens afslutning",
+    adjusted_later_intro:
+      "Disse ordrer var ikke behandlet, da måneden sluttede. De tælles én gang i den nævnte måned, så denne måneds beløb er uændrede.",
     entry_food_credit: "Madkredit",
     entry_commission: "Kommission",
     entry_net: "Netto",
@@ -203,7 +206,10 @@ export const RESTAURANT_STATEMENTS_TEXT = {
     entry_fee_difference_explanation:
       "Monthly fee {target} minus already recognized {recognized}: fee difference {difference}.",
     closed_warnings_fixed:
-      "Amounts and warnings are fixed at month end. Later processing appears as an adjustment in the month posted.",
+      "Amounts are fixed at month end. Later processing appears as an adjustment in the month posted. Once an Order the month waited for has been processed later, it no longer withholds this month's amounts.",
+    adjusted_later_heading: "Processed after month end",
+    adjusted_later_intro:
+      "These Orders were not processed when the month ended. They count once, in the month named, so this month's amounts are unchanged.",
     entry_food_credit: "Food credit",
     entry_commission: "Commission",
     entry_net: "Net",
@@ -294,6 +300,61 @@ const PROBLEM_TEXT: Record<Locale, Record<string, string>> = {
       "Evidence for earlier months is missing. Adjustments and the balance are withheld until the amounts can be established.",
     unknown: "Some financial evidence needs attention ({code}).",
   },
+}
+
+/**
+ * What a closed month's later processing was, by source kind (#334): the
+ * lead of a line the page ends with a link to the month named.
+ */
+const ADJUSTED_LATER_TEXT: Record<
+  Locale,
+  Record<string, { one: string; many: string }>
+> = {
+  da: {
+    order_delivered: {
+      one: "1 levering behandlet for sent: reguleret i",
+      many: "{count} leveringer behandlet for sent: reguleret i",
+    },
+    prepared_food_credit: {
+      one: "1 kompensation for tilberedt mad behandlet for sent: reguleret i",
+      many: "{count} kompensationer for tilberedt mad behandlet for sent: reguleret i",
+    },
+    order_cancelled: {
+      one: "1 annulleret ordre uden madkredit behandlet for sent: registreret i",
+      many: "{count} annullerede ordrer uden madkredit behandlet for sent: registreret i",
+    },
+  },
+  en: {
+    order_delivered: {
+      one: "1 delivery processed late: adjusted in",
+      many: "{count} deliveries processed late: adjusted in",
+    },
+    prepared_food_credit: {
+      one: "1 prepared-food compensation processed late: adjusted in",
+      many: "{count} prepared-food compensations processed late: adjusted in",
+    },
+    order_cancelled: {
+      one: "1 cancelled Order without food credit processed late: recorded in",
+      many: "{count} cancelled Orders without food credit processed late: recorded in",
+    },
+  },
+}
+
+/**
+ * The lead of one "processed after month end" line (#334), such as
+ * `1 delivery processed late: adjusted in`; the month link follows it. An
+ * unknown kind reads as a delivery count, the original case.
+ */
+export const statementAdjustedLaterText = (
+  group: { kind?: string; count: number },
+  locale: Locale,
+) => {
+  const text =
+    ADJUSTED_LATER_TEXT[locale][group.kind ?? "order_delivered"] ??
+    ADJUSTED_LATER_TEXT[locale].order_delivered
+  return formatText(group.count === 1 ? text.one : text.many, {
+    count: group.count,
+  })
 }
 
 const OUTCOME_TEXT: Record<Locale, Record<string, string>> = {

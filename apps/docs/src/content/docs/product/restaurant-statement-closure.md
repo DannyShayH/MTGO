@@ -46,14 +46,25 @@ A delayed worker uses the old month's exclusive posting cutoff. It cannot
 extend that month's posting window. Snapshot materialization and financial
 posting share the Restaurant's finance guard; unique closure and source
 identities protect retries and concurrent recovery. A receipt that posts later
-does not make its original month's pending warning disappear.
+does not change its original month's amounts or membership.
+
+Since #334 ([ADR-0026](/MTGO/architecture/decisions/0026-a-closed-month-stops-withholding-once-its-late-handovers-are-adjusted/)),
+a closed month stops withholding for a handover, prepared-food credit or
+cancellation of its own that finance has accounted for after its cutoff, with
+a receipt or a finance problem. Its fixed booked amounts become available, and
+the month lists them under **Processed after month end** ("1 delivery
+processed late: adjusted in December 2026", "1 cancelled Order without food
+credit processed late: recorded in December 2026") with a link to the month
+that carries them. The stored closure keeps the month as it stood at the
+cutoff; reads apply it. A source still unaccounted keeps the month
+**Processing pending** with its values withheld.
 
 Unresolved earlier-source adjustment warnings also remain fixed when the
 posting month closes. Historical problem and receipt reads use its exclusive
 closure cutoff. A missing activation history remains unknown even if a later deactivation is
 recorded. An unresolved conflict with an already booked historical recognition
 remains visible in current adjustment availability. Original closed amounts
-and warnings stay fixed in both cases. Current balances remain withheld while
+and these warnings stay fixed in both cases. Current balances remain withheld while
 required earlier evidence is missing or known processing is outstanding.
 
 Recognition recovery reads sources in bounded pages and limits each batch.

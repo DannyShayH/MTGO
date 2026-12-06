@@ -19,6 +19,19 @@ export type StatementProblem = {
   sources: { kind: string; id: string }[]
 }
 
+/**
+ * Orders a closed month waited for at its cutoff that were processed later,
+ * by the month carrying them and their kind (#334). They no longer withhold
+ * the closed month's amounts.
+ */
+export type AdjustedLater = {
+  posting_month: string
+  /** Absent from a server before cancellations were included. */
+  kind?: string
+  count: number
+  sources: { kind: string; id: string }[]
+}
+
 export type StatementHeader = {
   month: string
   lifecycle: "provisional" | "closed"
@@ -27,6 +40,8 @@ export type StatementHeader = {
   amounts_exclude_vat: boolean
   totals: Record<StatementComponent, StatementTotal>
   problems: StatementProblem[]
+  /** Absent from a server older than #334. */
+  adjusted_later?: AdjustedLater[]
 }
 
 export type StatementEntry = {
@@ -187,6 +202,34 @@ const problemTexts: Record<string, string> = {
   earlier_month_service_fee_pending:
     "The service fee of {count} earlier months is not fully booked and will appear later as an adjustment.",
 }
+const adjustedLaterNouns: Record<string, [string, string, string]> = {
+  order_delivered: ["delivery", "deliveries", "adjusted in"],
+  prepared_food_credit: [
+    "prepared-food compensation",
+    "prepared-food compensations",
+    "adjusted in",
+  ],
+  order_cancelled: [
+    "cancelled Order without food credit",
+    "cancelled Orders without food credit",
+    "recorded in",
+  ],
+}
+
+/**
+ * The lead of `1 delivery processed late: adjusted in December 2026`
+ * (#334), worded by the kind of source; the page links the month after it.
+ */
+export const adjustedLaterLead = ({
+  kind,
+  count,
+}: Pick<AdjustedLater, "kind" | "count">) => {
+  const [one, many, verb] =
+    adjustedLaterNouns[kind ?? "order_delivered"] ??
+    adjustedLaterNouns.order_delivered
+  return `${count} ${count === 1 ? one : many} processed late: ${verb}`
+}
+
 export const problemText = ({
   code,
   count,

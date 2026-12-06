@@ -39,9 +39,13 @@ import {
   assembleStatementHeader,
   mtogoFundedFoodCredits,
   outcomesWithoutEntitlement,
+  ADJUSTABLE_LATER,
+  adjustableKey,
+  applyAdjustedLater,
   statementDays,
   statementEntry,
   statementMonths,
+  type AdjustedLater,
   type StatementHeader,
   type StatementProblem,
   type Total,
@@ -423,7 +427,9 @@ function headerOf(
       .filter(({ original_month }) => inMonth(original_month))
       .map(({ source }) => source)
   // Earlier-source warnings belong to the posting month even after it closes.
-  // The cutoff retains what was unresolved then, regardless of later recovery.
+  // The cutoff retains what was unresolved then; a handover accounted for
+  // later is adjusted later by `applyAdjustedLater` (#334), never re-counted
+  // here.
   problems.push(
     problemOf("recognition_pending", handoversOf(sources.pending)),
     problemOf("earlier_month_processing_pending", [
@@ -505,8 +511,121 @@ function headerOf(
 }
 
 /**
+ * The month carrying each source's late accounting (#334), keyed by
+ * `adjustableKey`: the posting month of its receipt, or else the month
+ * finance detected its problem. A source finance has not accounted for at
+ * all is left out. Asked only about sources a closed month was still waiting
+ * for at its cutoff, so whatever accounts for them came after it.
+ */
+async function adjustmentMonths(
+  container: MedusaContainer,
+  sources: { kind: string; id: string }[],
+): Promise<Map<string, string>> {
+  const months = new Map<string, string>()
+  if (!sources.length) return months
+  const finance = resolveFinance(container)
+  const asked = new Set(sources.map(adjustableKey))
+  const ids = [...new Set(sources.map(({ id }) => id))]
+  const [receipts, problems] = await Promise.all([
+    inChunks(ids, (source_id) =>
+      finance.listFinanceReceipts(
+        { source_id },
+        { select: ["source_kind", "source_id", "posting_month"], take: null },
+      ),
+    ),
+    inChunks(ids, (source_id) =>
+      finance.listFinanceProblems(
+        { source_id },
+        {
+          select: ["source_kind", "source_id", "detected_at"],
+          order: { detected_at: "ASC" },
+          take: null,
+        },
+      ),
+    ),
+  ])
+  const keyOf = (row: { source_kind: string; source_id: string }) =>
+    adjustableKey({ kind: row.source_kind, id: row.source_id })
+  for (const problem of problems) {
+    const key = keyOf(problem)
+    if (asked.has(key) && !months.has(key))
+      months.set(key, copenhagenMonthOf(problem.detected_at))
+  }
+  // A booked receipt is where the source went, whatever was detected first.
+  for (const receipt of receipts)
+    if (asked.has(keyOf(receipt)))
+      months.set(keyOf(receipt), receipt.posting_month)
+  return months
+}
+
+/** The month's own sources a header still waits for that can be adjusted later. */
+const adjustableSources = (problems: StatementProblem[]) =>
+  problems
+    .filter(({ code }) => ADJUSTABLE_LATER[code])
+    .flatMap(({ sources }) => sources)
+
+/**
+ * Stored closures as they read now (#334): fixed at their boundary, except
+ * that sources they waited for (handovers, prepared-food credits and
+ * cancellations) that finance has accounted for since no longer withhold
+ * their own booked amounts. The closures never change. One
+ * lookup serves every closure, so Earnings reads a month's closures without
+ * a query per Restaurant (#319).
+ */
+export async function withAdjustedLaterClosures(
+  container: MedusaContainer,
+  snapshots: StatementSnapshot[],
+): Promise<StatementSnapshot[]> {
+  const months = await adjustmentMonths(
+    container,
+    snapshots.flatMap(({ statement }) =>
+      adjustableSources(statement.problems as StatementProblem[]),
+    ),
+  )
+  return snapshots.map((snapshot) => {
+    const { statement } = snapshot
+    const read = applyAdjustedLater(
+      {
+        // The stored statement holds the header it was assembled with.
+        header: statement as StatementHeader & typeof statement,
+        mtogo_funded_food_credits: statement.mtogo_funded_food_credits as Total,
+      },
+      // A closure holds every entry of its month (`limit: null`).
+      snapshot.entries.map((entry) => ({
+        food_credit: entry.amounts.food_credit,
+        commission: entry.amounts.commission,
+        service_fee: entry.amounts.service_fee,
+        funded_by: entry.funded_by,
+        is_adjustment: entry.original_month !== entry.posting_month,
+      })),
+      months,
+    )
+    if (!read.adjusted_later.length)
+      return {
+        ...snapshot,
+        statement: {
+          ...statement,
+          adjusted_later: statement.adjusted_later ?? [],
+        },
+      }
+    return {
+      ...snapshot,
+      statement: {
+        ...statement,
+        ...read.header,
+        mtogo_funded_food_credits: read.mtogo_funded_food_credits,
+        adjusted_later: read.adjusted_later,
+      },
+    }
+  })
+}
+
+/**
  * Each Restaurant's month header and MTOGO-funded food credits, with one
  * query per source for all of them (#292), then `headerOf` per Restaurant.
+ * An ended month read with its cutoff shows its handovers adjusted later
+ * (#334), unless `atCutoff`
+ * asks for it exactly as it stood then, as closing stores it.
  */
 async function readHeaders(
   container: MedusaContainer,
@@ -514,8 +633,16 @@ async function readHeaders(
   month: string,
   now: Date,
   cutoff?: Date,
+  atCutoff = false,
 ): Promise<
-  Map<string, { header: StatementHeader; mtogo_funded_food_credits: Total }>
+  Map<
+    string,
+    {
+      header: StatementHeader
+      mtogo_funded_food_credits: Total
+      adjusted_later: AdjustedLater[]
+    }
+  >
 > {
   const restaurant_ids = contexts.map(({ restaurant }) => restaurant.id)
   const finance = resolveFinance(container)
@@ -592,45 +719,61 @@ async function readHeaders(
   const failedOf = byRestaurant(failed)
   const inMonth = ({ terminal_at }: { terminal_at: Date }) =>
     new Date(terminal_at) >= period.starts_at
-  return new Map(
-    contexts.map((context) => {
-      const id = context.restaurant.id
-      const own = bookedOf.get(id) ?? []
-      const problems = recordedOf.get(id) ?? []
-      const handovers = unaccountedOf.get(id) ?? []
-      const header = headerOf(context, month, now, {
-        booked: own,
-        recorded: standingProblems(
-          id,
-          problems.filter(({ original_month }) => original_month === month),
-          recognized,
-        ),
-        earlierRecorded: standingProblems(
-          id,
-          problems.filter(({ original_month }) => original_month < month),
-          recognized,
-        ),
-        pending: handovers.filter(inMonth).map(({ order_id }) => order_id),
-        earlier: handovers
-          .filter((handover) => !inMonth(handover))
-          .map(({ order_id }) => order_id),
-        failed: (failedOf.get(id) ?? []).map(({ order_id }) => order_id),
-      })
-      return [
+  const read = contexts.map((context) => {
+    const id = context.restaurant.id
+    const own = bookedOf.get(id) ?? []
+    const problems = recordedOf.get(id) ?? []
+    const handovers = unaccountedOf.get(id) ?? []
+    const header = headerOf(context, month, now, {
+      booked: own,
+      recorded: standingProblems(
         id,
+        problems.filter(({ original_month }) => original_month === month),
+        recognized,
+      ),
+      earlierRecorded: standingProblems(
+        id,
+        problems.filter(({ original_month }) => original_month < month),
+        recognized,
+      ),
+      pending: handovers.filter(inMonth).map(({ order_id }) => order_id),
+      earlier: handovers
+        .filter((handover) => !inMonth(handover))
+        .map(({ order_id }) => order_id),
+      failed: (failedOf.get(id) ?? []).map(({ order_id }) => order_id),
+    })
+    const booked = own.map((entry) => ({
+      food_credit: exact(entry, "food_credit"),
+      commission: exact(entry, "commission"),
+      service_fee: exact(entry, "service_fee"),
+      funded_by: entry.funded_by,
+      is_adjustment: entry.original_month !== entry.posting_month,
+    }))
+    return { id, header, booked }
+  })
+  // One lookup for every Restaurant's sources owed at the cutoff.
+  const late =
+    cutoff && !atCutoff
+      ? await adjustmentMonths(
+          container,
+          read.flatMap(({ header }) => adjustableSources(header.problems)),
+        )
+      : new Map<string, string>()
+  return new Map(
+    read.map(({ id, header, booked }) => [
+      id,
+      applyAdjustedLater(
         {
           header,
           mtogo_funded_food_credits: mtogoFundedFoodCredits(
             header.totals.food_credits,
-            own.map((entry) => ({
-              food_credit: exact(entry, "food_credit"),
-              funded_by: entry.funded_by,
-              is_adjustment: entry.original_month !== entry.posting_month,
-            })),
+            booked,
           ),
         },
-      ]
-    }),
+        booked,
+        late,
+      ),
+    ]),
   )
 }
 
@@ -640,10 +783,11 @@ async function readHeader(
   month: string,
   now: Date,
   cutoff?: Date,
+  atCutoff = false,
 ) {
-  return (await readHeaders(container, [context], month, now, cutoff)).get(
-    context.restaurant.id,
-  )!
+  return (
+    await readHeaders(container, [context], month, now, cutoff, atCutoff)
+  ).get(context.restaurant.id)!
 }
 
 export type StatementReadInput = {
@@ -688,13 +832,15 @@ export async function readLiveStatementSummaries(
 /**
  * One Restaurant month: its header and whole-month totals with one page of
  * entries, newest posting first. A future month, or one before the
- * Restaurant existed, has no statement.
+ * Restaurant existed, has no statement. `atCutoff` reads an ended month
+ * exactly as it stood at its cutoff, for its closure to store (#334).
  */
 export async function readLiveStatement(
   container: MedusaContainer,
   input: Omit<StatementReadInput, "limit"> & { limit: number | null },
   now = new Date(),
   cutoff?: Date,
+  { atCutoff = false }: { atCutoff?: boolean } = {},
 ): Promise<StatementSnapshot> {
   if (!isCalendarMonth(input.month))
     throw new MedusaError(
@@ -707,12 +853,12 @@ export async function readLiveStatement(
     throw statementNotFound()
   const context = await readFeeContext(container, restaurant, cutoff)
   const [
-    { header, mtogo_funded_food_credits },
+    { header, mtogo_funded_food_credits, adjusted_later },
     [entries, count],
     monthBooked,
     zero,
   ] = await Promise.all([
-    readHeader(container, context, input.month, now, cutoff),
+    readHeader(container, context, input.month, now, cutoff, atCutoff),
     resolveFinance(container).listAndCountFinanceJournalEntries(
       {
         restaurant_id: restaurant.id,
@@ -791,6 +937,7 @@ export async function readLiveStatement(
       currency_code: "dkk",
       amounts_exclude_vat: true,
       mtogo_funded_food_credits,
+      adjusted_later,
       service_fee_evidence: serviceFeeEvidenceView(fee),
       days: statementDays({
         month: input.month,

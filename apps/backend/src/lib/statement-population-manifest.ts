@@ -171,10 +171,11 @@ export type ExpectedStatement = {
   month: string
   lifecycle: "closed" | "provisional"
   /**
-   * `processing_pending` when a delivery of the month was recognized only
-   * after the month closed: its closed statement keeps that warning.
+   * Always `complete`: the seed recognizes every delivery, so one recognized
+   * only after its month closed is adjusted later and no longer withholds
+   * that month (#334).
    */
-  completeness: "complete" | "processing_pending"
+  completeness: "complete"
   /** Journal entries posted in the month. */
   entries: number
   delivered: number
@@ -183,7 +184,7 @@ export type ExpectedStatement = {
   without_entitlement: Record<string, number>
   active_date_count: number
   month_day_count: number
-  /** Two-decimal DKK, or `unavailable` where the statement withholds it. */
+  /** Two-decimal DKK. */
   totals: Record<
     | "food_credits"
     | "mtogo_funded_food_credits"
@@ -220,22 +221,13 @@ export function expectedStatementManifest(
       const fee =
         (2n * MONTHLY_FEE_ORE * BigInt(active) + BigInt(days)) /
         (2n * BigInt(days))
-      // A late delivery was owed at the close of its month, so that closed
-      // statement withholds the delivered totals and the balance.
-      const isProcessingPending = population.orders.some(
-        (order) =>
-          order.restaurant === restaurant.key &&
-          order.outcome === "delivered_late" &&
-          order.original_month === month &&
-          month !== population.anchor_month,
-      )
-      const withheld = (amount: bigint) =>
-        isProcessingPending ? "unavailable" : formatOre(amount)
       statements.push({
         restaurant: restaurant.key,
         month,
         lifecycle: month < currentMonth ? "closed" : "provisional",
-        completeness: isProcessingPending ? "processing_pending" : "complete",
+        // A late delivery is adjusted later in the anchor month (#334): its
+        // own month shows its fixed amounts, without it.
+        completeness: "complete",
         entries: tally.delivered + tally.compensated + tally.late,
         delivered: tally.delivered,
         compensated: tally.compensated,
@@ -244,12 +236,12 @@ export function expectedStatementManifest(
         active_date_count: active,
         month_day_count: days,
         totals: {
-          food_credits: withheld(tally.foodCredits),
-          mtogo_funded_food_credits: withheld(tally.funded),
-          commission: withheld(tally.commission),
+          food_credits: formatOre(tally.foodCredits),
+          mtogo_funded_food_credits: formatOre(tally.funded),
+          commission: formatOre(tally.commission),
           service_fee: formatOre(fee),
           adjustments: formatOre(tally.adjustments),
-          balance: withheld(
+          balance: formatOre(
             tally.foodCredits - tally.commission - fee + tally.adjustments,
           ),
         },

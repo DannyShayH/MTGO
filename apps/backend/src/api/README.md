@@ -2689,6 +2689,7 @@ is the header below without entries.
       "balance": { "status": "available", "amount": "68.11" }
     },
     "problems": [],
+    "adjusted_later": [],
     "currency_code": "dkk",
     "amounts_exclude_vat": true,
     "service_fee_evidence": {
@@ -2835,6 +2836,18 @@ is the header below without entries.
   ended month with an unrecognized handover keeps that handover's problem and
   withholds its delivered totals. While any component is unavailable, the
   balance is too.
+- **`adjusted_later`** (#334) lists the month's own sources an ended month
+  was still waiting for at its cutoff that finance has accounted for since, by
+  the month carrying them and their `kind` (`order_delivered`,
+  `prepared_food_credit` or `order_cancelled`):
+  `[{ "posting_month": "2026-12", "kind": "order_delivered", "count": 1, "sources": [{ "kind": "order_delivered", "id": "order_..." }] }]`.
+  A cancellation without prepared food is recorded there with no amount.
+  They no longer withhold the ended month's booked totals, which keep the
+  amounts fixed at the boundary; the adjustment counts once, in the posting
+  month. A receipt's posting month carries it, or for a handover accounted for
+  by a finance problem, the month the problem was detected, where it shows as
+  `earlier_month_evidence_missing`. Empty for the current month and for a
+  source still unaccounted, which keeps its pending problem.
 - **`completeness`** is `incomplete` when evidence is missing,
   `processing_pending` when known processing is still owed, and `complete` only
   when every total is available.

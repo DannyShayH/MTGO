@@ -2,6 +2,7 @@ import {
   assembleStatementHeader,
   completenessOf,
   mtogoFundedFoodCredits,
+  applyAdjustedLater,
   outcomesWithoutEntitlement,
   explainReceipt,
   statementEntry,
@@ -693,5 +694,229 @@ describe("What MTOGO funded in a month's food credits (#256)", () => {
     },
   ])("$reason", ({ foodCredits, booked, expected }) => {
     expect(mtogoFundedFoodCredits(foodCredits, booked)).toEqual(expected)
+  })
+})
+
+describe("applyAdjustedLater (#334)", () => {
+  /** A closed month as it stood at its cutoff, from the month's booked entries. */
+  const closedAtCutoff = (problems: StatementProblem[]) => {
+    const header = assembleStatementHeader({
+      lifecycle: "closed",
+      booked,
+      service_fee: "1000",
+      problems,
+    })
+    return {
+      header,
+      mtogo_funded_food_credits: mtogoFundedFoodCredits(
+        header.totals.food_credits,
+        [],
+      ),
+    }
+  }
+  const entries = booked.map((entry) => ({ ...entry, funded_by: "customer" }))
+
+  it("EP: a handover recognized after the cutoff no longer withholds the month's fixed amounts", () => {
+    const read = applyAdjustedLater(
+      closedAtCutoff([problem("recognition_pending")]),
+      entries,
+      new Map([["order_delivered:order_1", "2026-12"]]),
+    )
+
+    expect(read.header).toEqual({
+      lifecycle: "closed",
+      completeness: "complete",
+      totals: {
+        food_credits: sum("228"),
+        commission: sum("13.16"),
+        service_fee: sum("1000"),
+        adjustments: sum("0"),
+        balance: sum("-785.16"),
+      },
+      problems: [],
+    })
+    expect(read.mtogo_funded_food_credits).toEqual(sum("0"))
+    expect(read.adjusted_later).toEqual([
+      {
+        posting_month: "2026-12",
+        kind: "order_delivered",
+        count: 1,
+        sources: [{ kind: "order_delivered", id: "order_1" }],
+      },
+    ])
+  })
+
+  it("EP: a handover still unaccounted keeps the month processing pending and its values withheld", () => {
+    const atCutoff = closedAtCutoff([problem("recognition_pending")])
+
+    const read = applyAdjustedLater(atCutoff, entries, new Map())
+
+    expect(read.header).toEqual(atCutoff.header)
+    expect(read.header.completeness).toBe("processing_pending")
+    expect(read.header.totals.commission).toEqual(
+      withheld("processing_pending"),
+    )
+    expect(read.mtogo_funded_food_credits).toEqual(
+      withheld("processing_pending"),
+    )
+    expect(read.adjusted_later).toEqual([])
+  })
+
+  it("EP: a mix withholds for the one still unaccounted and lists the others by their adjustment month", () => {
+    const read = applyAdjustedLater(
+      closedAtCutoff([problem("recognition_pending", 3)]),
+      entries,
+      new Map([
+        ["order_delivered:order_3", "2027-01"],
+        ["order_delivered:order_1", "2026-12"],
+      ]),
+    )
+
+    expect(read.header.completeness).toBe("processing_pending")
+    expect(read.header.totals.food_credits).toEqual(
+      withheld("processing_pending"),
+    )
+    expect(read.header.problems).toEqual([
+      {
+        code: "recognition_pending",
+        count: 1,
+        sources: [{ kind: "order_delivered", id: "order_2" }],
+      },
+    ])
+    expect(read.adjusted_later).toEqual([
+      {
+        posting_month: "2026-12",
+        kind: "order_delivered",
+        count: 1,
+        sources: [{ kind: "order_delivered", id: "order_1" }],
+      },
+      {
+        posting_month: "2027-01",
+        kind: "order_delivered",
+        count: 1,
+        sources: [{ kind: "order_delivered", id: "order_3" }],
+      },
+    ])
+  })
+
+  it("EP: other problems of the month keep withholding what they affect", () => {
+    const read = applyAdjustedLater(
+      closedAtCutoff([
+        problem("recognition_pending"),
+        participation("participation_evidence_missing"),
+      ]),
+      entries,
+      new Map([["order_delivered:order_1", "2026-12"]]),
+    )
+
+    expect(read.header.completeness).toBe("incomplete")
+    expect(read.header.totals.commission).toEqual(sum("13.16"))
+    expect(read.header.totals.service_fee).toEqual(withheld("evidence_missing"))
+    expect(read.header.totals.balance).toEqual(
+      withheld("depends_on_unavailable"),
+    )
+  })
+
+  it("EP: the month's MTOGO-funded food credits come from its own entries, not its adjustments", () => {
+    const read = applyAdjustedLater(
+      closedAtCutoff([problem("recognition_pending")]),
+      [
+        ...entries,
+        { food_credit: "40", commission: "0", funded_by: "mtogo" },
+        {
+          food_credit: "99",
+          commission: "0",
+          funded_by: "mtogo",
+          is_adjustment: true,
+        },
+      ],
+      new Map([["order_delivered:order_1", "2026-12"]]),
+    )
+
+    expect(read.header.totals.food_credits).toEqual(sum("268"))
+    expect(read.mtogo_funded_food_credits).toEqual(sum("40"))
+  })
+
+  /** A problem of the month's cancellations (#229). */
+  const cancellation = (
+    code: ProblemCode,
+    kind: "order_cancelled" | "prepared_food_credit",
+    id: string,
+  ): StatementProblem => ({ code, count: 1, sources: [{ kind, id }] })
+
+  it("EP: a cancellation without prepared food processed after the cutoff no longer keeps the month pending", () => {
+    const read = applyAdjustedLater(
+      closedAtCutoff([
+        cancellation(
+          "cancellation_processing_pending",
+          "order_cancelled",
+          "order_7",
+        ),
+      ]),
+      entries,
+      new Map([["order_cancelled:order_7", "2026-10"]]),
+    )
+
+    expect(read.header.completeness).toBe("complete")
+    expect(read.header.problems).toEqual([])
+    expect(read.header.totals.food_credits).toEqual(sum("228"))
+    expect(read.adjusted_later).toEqual([
+      {
+        posting_month: "2026-10",
+        kind: "order_cancelled",
+        count: 1,
+        sources: [{ kind: "order_cancelled", id: "order_7" }],
+      },
+    ])
+  })
+
+  it("EP: a prepared-food credit posted after the cutoff releases the month's food credits", () => {
+    const atCutoff = closedAtCutoff([
+      cancellation(
+        "prepared_food_credit_pending",
+        "prepared_food_credit",
+        "pfc_1",
+      ),
+    ])
+    expect(atCutoff.header.totals.food_credits).toEqual(
+      withheld("processing_pending"),
+    )
+
+    const read = applyAdjustedLater(
+      atCutoff,
+      entries,
+      new Map([["prepared_food_credit:pfc_1", "2026-12"]]),
+    )
+
+    expect(read.header.completeness).toBe("complete")
+    expect(read.header.totals.food_credits).toEqual(sum("228"))
+    expect(read.mtogo_funded_food_credits).toEqual(sum("0"))
+    expect(read.adjusted_later).toEqual([
+      {
+        posting_month: "2026-12",
+        kind: "prepared_food_credit",
+        count: 1,
+        sources: [{ kind: "prepared_food_credit", id: "pfc_1" }],
+      },
+    ])
+  })
+
+  it("EP: an accounted source of another kind with the same id releases nothing", () => {
+    const atCutoff = closedAtCutoff([
+      cancellation(
+        "cancellation_processing_pending",
+        "order_cancelled",
+        "order_1",
+      ),
+    ])
+
+    const read = applyAdjustedLater(
+      atCutoff,
+      entries,
+      new Map([["order_delivered:order_1", "2026-12"]]),
+    )
+
+    expect(read.header).toEqual(atCutoff.header)
+    expect(read.adjusted_later).toEqual([])
   })
 })

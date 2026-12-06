@@ -27,6 +27,18 @@ export type StatementSnapshot = {
       count: number
       sources: { kind: string; id: string }[]
     }[]
+    /**
+     * Sources the closed month waited for at its cutoff that finance has
+     * accounted for since (#334): handovers, prepared-food credits and
+     * cancellations, by the month that carries them and their kind. They no
+     * longer withhold this month. Empty for the current month.
+     */
+    adjusted_later: {
+      posting_month: string
+      kind: "order_delivered" | "prepared_food_credit" | "order_cancelled"
+      count: number
+      sources: { kind: string; id: string }[]
+    }[]
     service_fee_evidence: {
       month: string
       status: "verified" | "evidence_missing"

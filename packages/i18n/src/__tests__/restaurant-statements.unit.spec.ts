@@ -4,6 +4,7 @@ import {
   RESTAURANT_STATEMENTS_TEXT,
   formatStatementDate,
   formatStatementMonth,
+  statementAdjustedLaterText,
   statementOutcomeText,
   statementProblemText,
 } from "../restaurant-statements.ts"
@@ -95,5 +96,32 @@ test("legacy evidence problems are explained in both languages (#231)", () => {
   assert.equal(
     statementProblemText({ code: "missing_terms_evidence", count: 1 }, "en"),
     "1 delivered Orders cannot show which terms applied when they were bought, so their food credit and commission cannot be calculated. Today's agreement is not used instead.",
+  )
+})
+
+test("work processed after month end is worded by its kind in both languages (#334)", () => {
+  assert.equal(
+    statementAdjustedLaterText({ kind: "order_delivered", count: 1 }, "en"),
+    "1 delivery processed late: adjusted in",
+  )
+  assert.equal(
+    statementAdjustedLaterText({ kind: "order_delivered", count: 2 }, "da"),
+    "2 leveringer behandlet for sent: reguleret i",
+  )
+  assert.equal(
+    statementAdjustedLaterText({ kind: "order_cancelled", count: 1 }, "en"),
+    "1 cancelled Order without food credit processed late: recorded in",
+  )
+  assert.equal(
+    statementAdjustedLaterText(
+      { kind: "prepared_food_credit", count: 3 },
+      "da",
+    ),
+    "3 kompensationer for tilberedt mad behandlet for sent: reguleret i",
+  )
+  // A server before cancellations were included sends no kind.
+  assert.equal(
+    statementAdjustedLaterText({ count: 1 }, "da"),
+    "1 levering behandlet for sent: reguleret i",
   )
 })
