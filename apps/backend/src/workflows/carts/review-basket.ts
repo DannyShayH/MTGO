@@ -32,6 +32,7 @@ type CartItem = {
 export type ReviewedCart = {
   completed_at?: string | Date | null
   currency_code?: string | null
+  metadata?: Record<string, unknown> | null
   total?: BigNumberInput | null
   discount_total?: BigNumberInput | null
   shipping_total?: BigNumberInput | null
@@ -81,30 +82,47 @@ export type BasketReview = {
   dishes: PublishedDish[]
 }
 
-const variantIdsOf = (items: { variant_id?: string | null }[]) =>
+/** The lines' variant ids, ignoring custom lines without a variant. */
+export const variantIdsOf = (items: { variant_id?: string | null }[]) =>
   items.flatMap(({ variant_id }) => (variant_id ? [variant_id] : []))
+
+type VariantOwner = { restaurant_id: string | null; product_id: string | null }
+
+/** Each variant's product and the Restaurant that owns it; nulls for any other Product. */
+async function ownersOfVariants(
+  container: MedusaContainer,
+  variantIds: string[],
+) {
+  const owners = new Map<string, VariantOwner>(
+    variantIds.map((id) => [id, { restaurant_id: null, product_id: null }]),
+  )
+  if (!variantIds.length) return owners
+  const query = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "product_variant",
+    fields: ["id", "product.id", "product.restaurant.id"],
+    filters: { id: variantIds },
+  })
+  for (const variant of data as unknown as {
+    id: string
+    product?: { id: string; restaurant?: { id: string } | null } | null
+  }[])
+    owners.set(variant.id, {
+      restaurant_id: variant.product?.restaurant?.id ?? null,
+      product_id: variant.product?.id ?? null,
+    })
+  return owners
+}
 
 /** The Restaurant that owns each variant; absent for any other Product. */
 export async function restaurantsOfVariants(
   container: MedusaContainer,
   variantIds: string[],
 ) {
-  const owners = new Map<string, string | null>(
-    variantIds.map((id) => [id, null]),
+  const owners = await ownersOfVariants(container, variantIds)
+  return new Map(
+    [...owners].map(([id, { restaurant_id }]) => [id, restaurant_id]),
   )
-  if (!variantIds.length) return owners
-  const query = container.resolve(ContainerRegistrationKeys.QUERY)
-  const { data } = await query.graph({
-    entity: "product_variant",
-    fields: ["id", "product.restaurant.id"],
-    filters: { id: variantIds },
-  })
-  for (const variant of data as unknown as {
-    id: string
-    product?: { restaurant?: { id: string } | null } | null
-  }[])
-    owners.set(variant.id, variant.product?.restaurant?.id ?? null)
-  return owners
 }
 
 /** The cart's variant ids, ignoring custom lines without a variant. */
@@ -149,11 +167,13 @@ export async function reviewCartBasket(
   const items = cart.items.flatMap((item) =>
     item.variant_id ? [{ ...item, variant_id: item.variant_id }] : [],
   )
-  const owners = await restaurantsOfVariants(container, [
+  const owners = await ownersOfVariants(container, [
     ...new Set(variantIdsOf(items)),
   ])
   const restaurantIds = new Set(
-    items.map(({ variant_id }) => owners.get(variant_id) ?? null),
+    items.map(
+      ({ variant_id }) => owners.get(variant_id)?.restaurant_id ?? null,
+    ),
   )
   if (restaurantIds.size !== 1 || restaurantIds.has(null))
     throw basketRefusal(
@@ -161,7 +181,16 @@ export async function reviewCartBasket(
       MedusaError.Types.NOT_ALLOWED,
     )
   const [restaurantId] = [...restaurantIds] as string[]
-  const found = await readRestaurantWithMenu(container, restaurantId)
+  // Only the basket's dishes: their review never depends on the rest of the menu.
+  const found = await readRestaurantWithMenu(container, restaurantId, {
+    productIds: [
+      ...new Set(
+        items.flatMap(
+          ({ variant_id }) => owners.get(variant_id)?.product_id ?? [],
+        ),
+      ),
+    ],
+  })
   const published = publishedDishesOf(found)
   const lines: BasketLine[] = items.map((item) => ({
     variant_id: item.variant_id,

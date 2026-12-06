@@ -326,9 +326,56 @@ simultaneous submissions queue and finish together. One completion issues
 about 200 SQL queries, with no repeated per-row query. MTOGO's paid
 placement (`placePaidRestaurantOrderWorkflow`: Order operation, delivery
 intent, financial basis) adds about 2.4 s to Medusa's own completion for
-twenty submissions. #326 brings it within five seconds.
+twenty submissions.
 
-Until then the spec enforces a **10 s** limit for each submission, as a
+**Per-step cost (#326).** Measured on 6 December 2026 on the devcontainer,
+one completion at a time (median of eight, after three warm-up
+completions), with the step events of each workflow and the number of SQL
+queries issued during each step:
+
+| Step of one completion                                                   | Before #326 | After #326 | Queries (after) |
+| ------------------------------------------------------------------------ | ----------: | ---------: | --------------: |
+| `load-payment-state` (stale payment collection check)                    |       13 ms |      12 ms |              10 |
+| Medusa's `completeCartWorkflow`, of which:                               |      224 ms |     201 ms |             101 |
+| &nbsp;&nbsp;MTOGO's `validate` hook (basket review, freezing the review) |       35 ms |      32 ms |              23 |
+| &nbsp;&nbsp;Medusa's cart read, Order creation, payment authorization    |       93 ms |      93 ms |              50 |
+| `placePaidRestaurantOrderWorkflow`, of which:                            |      103 ms |      97 ms |              63 |
+| &nbsp;&nbsp;`load-placement-facts`                                       |       21 ms |      18 ms |              11 |
+| &nbsp;&nbsp;Medusa's `capturePaymentWorkflow`                            |       53 ms |      51 ms |              36 |
+| &nbsp;&nbsp;Restaurant link, placement record, marking, review consumed  |       27 ms |      24 ms |              15 |
+| `load-placed-order` (the response)                                       |       20 ms |      20 ms |               9 |
+| Whole `completeRestaurantCartWorkflow`                                   |      369 ms |     336 ms |             183 |
+
+The paid placement checkpoints nothing: only Medusa's `completeCartWorkflow`
+is stored (it sets a retention time), so smaller step outputs in MTOGO's
+workflows save no serialisation. #326 therefore cut reads only, and kept
+the cart lock, the `when` guards and every write as they were:
+
+- The basket review at completion reads and prices only the basket's
+  dishes (`readRestaurantWithMenu` with `product_ids`), instead of running
+  Medusa's pricing for every dish of the Restaurant's menu. Each dish is
+  judged on its own, so the review sees the same dishes. On the test
+  harness's small menu this saves little; on a demo-world menu with dozens
+  of dishes it saves one priced variant per dish on every submission.
+- The `validate` hook takes the cart's metadata from the cart Medusa read
+  under its lock, instead of reading the cart again.
+- `load-placement-facts` takes the variants from the Order's lines instead
+  of reading the cart again, and reads the variant owners and the frozen
+  purchase review at the same time.
+
+The remaining cost is mostly Medusa's: its completion and the payment
+capture make up about 190 ms of the 336 ms. Twenty simultaneous
+submissions measured after the change, in the placement spec:
+
+| Twenty simultaneous completions, 6 December 2026                   |   p50 |   p95 |   Max |
+| ------------------------------------------------------------------ | ----: | ----: | ----: |
+| `POST /store/carts/:id/complete` (HTTP, middlewares, our workflow) | 4.7 s | 4.8 s | 4.8 s |
+
+That is within five seconds, but with little margin, and the same machine
+measured 4.6 s and 9.4 s for the unchanged code within the same hour, so a
+single run proves little. The host's speed matters more than the change.
+
+The spec keeps a **10 s** limit for each submission, as a
 regression guard: a change that makes placement markedly slower, or places
 an Order twice, still fails the ready flow. The CI runners measure the
 browsing workloads at the same speed as the devcontainer, so they are
@@ -338,8 +385,10 @@ p95 1,750 ms instead of about 900 ms), twenty submissions took 11-12 s and
 the guard failed locally. If the ready flow fails it without a slower
 placement, raise the limit and note the run here. The ready flow's latency summary reports the
 "Order submission" workload with its share within 5 s, so the gap stays
-visible. When #326 lands, the spec's limit becomes `SUBMISSION_TARGET_MS`
-(`src/lib/order-submission.ts`).
+visible. The limit becomes `SUBMISSION_TARGET_MS`
+(`src/lib/order-submission.ts`) in a separate commit, once
+`node scripts/latency-report.mjs history` shows a p95 around 4 s over
+several ready runs.
 
 - **Environment:** as for the browsing workload above: the devcontainer, one
   Medusa application started by the HTTP test runner, in-memory event bus,

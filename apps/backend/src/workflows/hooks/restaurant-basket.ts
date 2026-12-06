@@ -2,7 +2,6 @@ import { MedusaContainer } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
   MedusaError,
-  Modules,
 } from "@medusajs/framework/utils"
 import {
   addToCartWorkflow,
@@ -181,10 +180,8 @@ completeCartWorkflow.hooks.validate(
   async ({ cart }, { container }) => {
     const review = await reviewCartBasket(container, cart as ReviewedCart, true)
     if (!review) return new StepResponse(undefined)
-    const storedCart = await container
-      .resolve(Modules.CART)
-      .retrieveCart((cart as { id: string }).id, { select: ["id", "metadata"] })
-    const checkout = storedCart.metadata?.[CHECKOUT_REVIEW_KEY] as
+    // Medusa read the cart, metadata included, under its completion lock.
+    const checkout = (cart as ReviewedCart).metadata?.[CHECKOUT_REVIEW_KEY] as
       { version?: number; requested_delivery_at?: unknown } | undefined
     const requested =
       checkout?.version === 2 ? checkout.requested_delivery_at : null

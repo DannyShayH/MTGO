@@ -114,7 +114,10 @@ const calculatedPriceContext = () => ({
 async function readMenuProducts(
   container: MedusaContainer,
   restaurant_id: string,
-  { withPrices = true }: { withPrices?: boolean } = {},
+  {
+    withPrices = true,
+    productIds,
+  }: { withPrices?: boolean; productIds?: string[] } = {},
 ): Promise<MenuProductRecord[]> {
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: links } = await query.graph({
@@ -128,7 +131,9 @@ async function readMenuProducts(
         ? CALCULATED_PRICE_FIELDS.map((field) => `product.variants.${field}`)
         : []),
     ],
-    filters: { restaurant_id },
+    filters: productIds
+      ? { restaurant_id, product_id: productIds }
+      : { restaurant_id },
     ...(withPrices
       ? { context: { product: { variants: calculatedPriceContext() } } }
       : {}),
@@ -154,17 +159,22 @@ async function readMenuProducts(
  * Restaurant does not exist. The Restaurant and its dish prices are read at
  * the same time. The price is Medusa's calculated DKK price, the amount a
  * cart would charge, in display units.
+ *
+ * With `productIds`, the menu holds only those of its dishes, read and
+ * priced alone: each dish is judged on its own, so they are the same dishes
+ * the whole menu would hold (#326).
  */
 export async function readRestaurantWithMenu(
   container: MedusaContainer,
   restaurant_id: string,
+  { productIds }: { productIds?: string[] } = {},
 ): Promise<{
   restaurant: RestaurantMenuRecord
   menu: PublishedCategory[]
 } | null> {
   const [restaurant, products] = await Promise.all([
     readRestaurantRecord(container, restaurant_id),
-    readMenuProducts(container, restaurant_id),
+    readMenuProducts(container, restaurant_id, { productIds }),
   ])
   if (!restaurant) return null
   return {

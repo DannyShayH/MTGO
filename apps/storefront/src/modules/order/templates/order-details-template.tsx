@@ -104,12 +104,14 @@ export default function OrderDetailsTemplate({
         </header>
       )}
 
-      <p>
-        {SCHEDULED_DELIVERY_TEXT[locale].label}:{" "}
-        {requestedDelivery
-          ? formatRequestedDelivery(requestedDelivery, locale)
-          : SCHEDULED_DELIVERY_TEXT[locale].notApplicable}
-      </p>
+      {/* Only a Scheduled Order has a requested time; an as soon as possible
+          Order looks exactly as before scheduling existed (#300). */}
+      {requestedDelivery && (
+        <p>
+          {SCHEDULED_DELIVERY_TEXT[locale].label}:{" "}
+          {formatRequestedDelivery(requestedDelivery, locale)}
+        </p>
+      )}
 
       {showsProgress && (
         <OrderProgressPanel

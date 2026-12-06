@@ -19,11 +19,7 @@ import {
 } from "@medusajs/medusa/core-flows"
 import { RESTAURANT_MODULE } from "../../modules/restaurant"
 import type RestaurantModuleService from "../../modules/restaurant/service"
-import {
-  cartVariantIds,
-  restaurantsOfVariants,
-  ReviewedCart,
-} from "../carts/review-basket"
+import { restaurantsOfVariants, variantIdsOf } from "../carts/review-basket"
 import { recordPaidPlacementStep } from "../order-operations/steps/record-paid-placement"
 import {
   readFrozenPurchase,
@@ -61,34 +57,27 @@ const loadPlacementFactsStep = createStep(
   "load-placement-facts",
   async ({ order_id, cart_id }: Input, { container }) => {
     const query = container.resolve(ContainerRegistrationKeys.QUERY)
-    const [{ data: carts }, { data: orders }] = await Promise.all([
-      query.graph({
-        entity: "cart",
-        fields: ["id", "items.variant_id"],
-        filters: { id: cart_id },
-      }),
-      query.graph({
-        entity: "order",
-        fields: [
-          "id",
-          "metadata",
-          "order_operation.id",
-          "restaurant.id",
-          "payment_collections.payments.id",
-          "payment_collections.payments.captured_at",
-          // The purchase as placed, for its financial basis (#226).
-          "version",
-          "currency_code",
-          "items.id",
-          "items.variant_id",
-          "items.raw_unit_price",
-          "items.is_tax_inclusive",
-          "items.quantity",
-        ],
-        filters: { id: order_id },
-      }),
-    ])
-    const cart = carts[0] as ReviewedCart | undefined
+    // The Order's lines are the completed cart's, so the cart is not read again (#326).
+    const { data: orders } = await query.graph({
+      entity: "order",
+      fields: [
+        "id",
+        "metadata",
+        "order_operation.id",
+        "restaurant.id",
+        "payment_collections.payments.id",
+        "payment_collections.payments.captured_at",
+        // The purchase as placed, for its financial basis (#226).
+        "version",
+        "currency_code",
+        "items.id",
+        "items.variant_id",
+        "items.raw_unit_price",
+        "items.is_tax_inclusive",
+        "items.quantity",
+      ],
+      filters: { id: order_id },
+    })
     const order = orders[0] as unknown as
       | (PlacedOrder & {
           metadata?: Record<string, unknown> | null
@@ -99,13 +88,17 @@ const loadPlacementFactsStep = createStep(
           }[]
         })
       | undefined
-    if (!cart || !order)
+    if (!order)
       throw new MedusaError(MedusaError.Types.NOT_FOUND, "order_not_found")
     if (hasPaidPlacement(order))
       return new StepResponse({ placed: true } as PlacementFacts)
 
-    const variants = cartVariantIds(cart.items)
-    const owners = await restaurantsOfVariants(container, variants)
+    const variants = variantIdsOf(order.items)
+    // Frozen when completion reviewed the basket; never reread from the menu.
+    const [owners, frozen] = await Promise.all([
+      restaurantsOfVariants(container, variants),
+      readFrozenPurchase(container, cart_id),
+    ])
     const restaurantIds = new Set(variants.map((id) => owners.get(id) ?? null))
     const payments =
       order.payment_collections?.flatMap(({ payments }) => payments ?? []) ?? []
@@ -122,8 +115,6 @@ const loadPlacementFactsStep = createStep(
         MedusaError.Types.NOT_ALLOWED,
         "order_restaurant_mismatch",
       )
-    // Frozen when completion reviewed the basket; never reread from the menu.
-    const frozen = await readFrozenPurchase(container, cart_id)
     // The terms in force now, at placement, are the ones this purchase keeps.
     const [agreement] = await container
       .resolve<RestaurantModuleService>(RESTAURANT_MODULE)

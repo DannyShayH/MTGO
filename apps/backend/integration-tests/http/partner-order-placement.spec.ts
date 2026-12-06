@@ -33,10 +33,11 @@ jest.setTimeout(240000)
 
 /**
  * The enforced limit for each of twenty simultaneous submissions (#317).
- * ADR-0014's target is five seconds, but twenty submissions take about
- * 6.7 s on the devcontainer and CI runners today, so this guards against
- * regressions until #326 brings them within five seconds and lowers it to
- * `SUBMISSION_TARGET_MS`. The ready flow's latency summary shows the share
+ * ADR-0014's target is five seconds. Twenty submissions took about 6.7 s
+ * before #326 and about 4.8 s after it on a fast devcontainer, but a slow
+ * host doubles that, so this guards against regressions until the ready
+ * runs' p95 stays around 4 s; then it becomes `SUBMISSION_TARGET_MS` in a
+ * commit of its own. The ready flow's latency summary shows the share
  * within five seconds meanwhile.
  */
 const SUBMISSION_REGRESSION_LIMIT_MS = 10000

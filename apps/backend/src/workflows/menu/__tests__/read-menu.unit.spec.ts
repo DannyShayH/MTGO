@@ -69,8 +69,14 @@ function pendingQuery({ signing = true } = {}) {
   const pending = (read: string) =>
     new Promise<unknown[]>((resolve) => started.push({ read, answer: resolve }))
   const fields: Record<string, string[]> = {}
-  const graph = async (input: { entity: string; fields: string[] }) => {
+  const filters: Record<string, Record<string, unknown>> = {}
+  const graph = async (input: {
+    entity: string
+    fields: string[]
+    filters?: Record<string, unknown>
+  }) => {
     fields[input.entity] = input.fields
+    filters[input.entity] = input.filters ?? {}
     return { data: await pending(input.entity) }
   }
   const services: Record<string, unknown> = {
@@ -108,7 +114,7 @@ function pendingQuery({ signing = true } = {}) {
   } as unknown as MedusaContainer
   const answer = (read: string, data: unknown[]) =>
     started.find((started) => started.read === read)?.answer(data)
-  return { container, started, answer, fields }
+  return { container, started, answer, fields, filters }
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))
@@ -143,6 +149,24 @@ describe("readRestaurantWithMenu", () => {
         },
       ],
     })
+  })
+
+  it("reads and prices only the named dishes, so a basket check costs the basket, not the menu (#326)", async () => {
+    const { container, answer, filters } = pendingQuery()
+
+    const read = readRestaurantWithMenu(container, "rest_1", {
+      productIds: ["prod_1"],
+    })
+    await settle()
+    answer("restaurant", [restaurant])
+    answer("restaurant_product", [{ product: margherita }])
+
+    const found = await read
+    expect(filters.restaurant_product).toEqual({
+      restaurant_id: "rest_1",
+      product_id: ["prod_1"],
+    })
+    expect(found?.menu[0].dishes.map(({ id }) => id)).toEqual(["prod_1"])
   })
 
   it("is nothing when the Restaurant does not exist", async () => {

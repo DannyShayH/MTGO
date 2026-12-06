@@ -74,3 +74,14 @@ export const takeBasketLine = (
         quantity: line?.quantity ?? 0,
         isAhead: true,
       }
+
+/**
+ * The quantity to send once a line being added exists (#326): the one the
+ * Customer tapped to meanwhile, or null when there is nothing more to send.
+ * Taps made while the add is on its way are kept, never dropped, and only
+ * their result is sent, as for quick taps on a saved line.
+ */
+export const quantityAfterAdd = (
+  saved: number,
+  wanted: number | null,
+): number | null => (wanted === null || wanted === saved ? null : wanted)

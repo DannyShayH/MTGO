@@ -126,7 +126,6 @@ export const SCHEDULED_DELIVERY_TEXT = {
     laterHint: "Vælg et tidspunkt i dag",
     timeLabel: "Tidspunkt",
     today: "i dag kl.",
-    notApplicable: "Ikke relevant (N/A)",
     staleTime: (time: string, canChooseAnother: boolean) =>
       `Det ønskede tidspunkt ${time} er ikke længere muligt. ${
         canChooseAnother
@@ -142,7 +141,6 @@ export const SCHEDULED_DELIVERY_TEXT = {
     laterHint: "Choose a time today",
     timeLabel: "Time",
     today: "today",
-    notApplicable: "Not applicable (N/A)",
     staleTime: (time: string, canChooseAnother: boolean) =>
       `Your requested time ${time} is no longer available. ${
         canChooseAnother

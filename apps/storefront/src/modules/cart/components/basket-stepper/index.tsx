@@ -3,12 +3,13 @@
 import { CUSTOMER_MENU_TEXT, cartRefusalToast, type Locale } from "@dtc/i18n"
 import { deleteLineItem, updateLineItem } from "@lib/data/cart"
 import { basketChangeRefreshesPage } from "@lib/util/basket-refresh"
+import { quantityAfterAdd } from "@lib/util/basket-line"
 import { beginCartChange, notifyCartUpdated } from "@lib/util/cart-events"
 import { Minus, Plus, Trash } from "@medusajs/icons"
 import { toast } from "@medusajs/ui"
 import { clx } from "@modules/common/components/ui"
 import { usePathname } from "next/navigation"
-import { useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 export const MAX_DISH_QUANTITY = 99
 
@@ -26,7 +27,9 @@ const stepButton = clx(
  * Taps show at once and the count ticks in; each tap sends the wanted
  * quantity, so a quick run of taps ends on the right number. The header badge
  * and phone basket bar count each tap at once (#203). A failure puts the count
- * back and says so in a toast.
+ * back and says so in a toast. Taps made while the line is still being added
+ * count on screen at once and are sent once the line exists (#326); if the
+ * add fails, they are taken back with it.
  */
 export default function BasketStepper({
   lineId,
@@ -66,47 +69,87 @@ export default function BasketStepper({
   }
 
   const isAdding = lineId === null
-  const change = async (next: number) => {
-    if (!lineId) return
+  type CartChange = ReturnType<typeof beginCartChange>
+  // Taps made while the line is being added: the quantity tapped to, and
+  // their counts on the badge, settled or taken back once the add answers.
+  const queued = useRef<{ wanted: number; changes: CartChange[] } | null>(null)
+
+  const save = useCallback(
+    async (id: string, next: number, counted: CartChange[]) => {
+      lastTap.current = next
+      setTapsOnTheirWay((count) => count + 1)
+      const result = await (
+        next === 0
+          ? deleteLineItem(id, { isPageRefreshed })
+          : updateLineItem({ lineId: id, quantity: next, isPageRefreshed })
+      ).catch(() => ({ error: { code: "order_not_placed" as const } }))
+      setTapsOnTheirWay((count) => count - 1)
+      if (!("error" in result)) {
+        // Only the last tap's quantity is the one to keep.
+        if (lastTap.current === next) onSettled?.(next)
+        counted.forEach((change) => change.settle())
+        notifyCartUpdated(result.cart)
+        return
+      }
+      const refused = result
+      counted.forEach((change) => change.fail())
+      setShown(saved)
+      // The basket may have changed elsewhere (a line removed in the header
+      // basket, another tab), so every basket display reads it again (#266).
+      notifyCartUpdated()
+      // A basket held by another change says so; anything else keeps the
+      // stepper's own explanation (#252).
+      const { title, description } =
+        refused.error.code === "cart_busy"
+          ? cartRefusalToast("cart_busy", locale)
+          : {
+              title: text.basket_update_error_title,
+              description: text.basket_update_error_note,
+            }
+      toast.error(title, { description })
+    },
+    [isPageRefreshed, locale, onSettled, saved, text],
+  )
+
+  const change = (next: number) => {
     const step = next - shown
     setShown(next)
-    lastTap.current = next
-    setTapsOnTheirWay((count) => count + 1)
-    const pending = beginCartChange(
+    const counted = beginCartChange(
       { count: step, total: step * unitPrice },
       // At zero the line goes, so the basket hides it at the tap (#252).
-      { removesLine: next === 0 ? lineId : undefined },
+      { removesLine: next === 0 && lineId ? lineId : undefined },
     )
-    const result = await (
-      next === 0
-        ? deleteLineItem(lineId, { isPageRefreshed })
-        : updateLineItem({ lineId, quantity: next, isPageRefreshed })
-    ).catch(() => ({ error: { code: "order_not_placed" as const } }))
-    setTapsOnTheirWay((count) => count - 1)
-    if (!("error" in result)) {
-      // Only the last tap's quantity is the one to keep.
-      if (lastTap.current === next) onSettled?.(next)
-      pending.settle()
-      notifyCartUpdated(result.cart)
+    if (!lineId) {
+      // The queue counts as one tap on its way until the line exists.
+      if (!queued.current) setTapsOnTheirWay((count) => count + 1)
+      queued.current = {
+        wanted: next,
+        changes: [...(queued.current?.changes ?? []), counted],
+      }
       return
     }
-    const refused = result
-    pending.fail()
-    setShown(saved)
-    // The basket may have changed elsewhere (a line removed in the header
-    // basket, another tab), so every basket display reads it again (#266).
-    notifyCartUpdated()
-    // A basket held by another change says so; anything else keeps the
-    // stepper's own explanation (#252).
-    const { title, description } =
-      refused.error.code === "cart_busy"
-        ? cartRefusalToast("cart_busy", locale)
-        : {
-            title: text.basket_update_error_title,
-            description: text.basket_update_error_note,
-          }
-    toast.error(title, { description })
+    void save(lineId, next, [counted])
   }
+
+  // The add answered with its line: send what was tapped meanwhile.
+  useEffect(() => {
+    if (!lineId || !queued.current) return
+    const { wanted, changes } = queued.current
+    queued.current = null
+    setTapsOnTheirWay((count) => count - 1)
+    const next = quantityAfterAdd(quantity, wanted)
+    if (next === null) changes.forEach((change) => change.settle())
+    else void save(lineId, next, changes)
+  }, [lineId, quantity, save])
+
+  // A failed add removes the stepper: its queued taps are taken back.
+  useEffect(
+    () => () => {
+      queued.current?.changes.forEach((change) => change.fail())
+      queued.current = null
+    },
+    [],
+  )
 
   return (
     <div
@@ -123,8 +166,7 @@ export default function BasketStepper({
         type="button"
         className={stepButton}
         aria-label={label(shown === 1 ? "remove_label" : "decrease_label")}
-        aria-disabled={isAdding}
-        onClick={() => void change(shown - 1)}
+        onClick={() => change(shown - 1)}
         data-testid="dish-quantity-decrease"
       >
         {shown === 1 ? <Trash /> : <Minus />}
@@ -150,8 +192,7 @@ export default function BasketStepper({
         className={stepButton}
         disabled={shown >= MAX_DISH_QUANTITY}
         aria-label={label("increase_label")}
-        aria-disabled={isAdding}
-        onClick={() => void change(shown + 1)}
+        onClick={() => change(shown + 1)}
         data-testid="dish-quantity-increase"
       >
         <Plus />

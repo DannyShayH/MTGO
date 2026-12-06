@@ -3,6 +3,7 @@ import { describe, it } from "node:test"
 import {
   confirmLine,
   initialLineState,
+  quantityAfterAdd,
   takeBasketLine,
   withLineProp,
 } from "../basket-line.ts"
@@ -110,5 +111,23 @@ describe("a dish's line from the basket after a change anywhere (#266)", () => {
   it("BVA: the same line as shown is no change", () => {
     const shown = confirmLine(initialLineState(null), eleven)
     assert.equal(takeBasketLine(shown, { ...eleven }), shown)
+  })
+})
+
+describe("taps on a dish's stepper while its add is on its way (#326)", () => {
+  it("EP: two taps on plus during the add send three once the line exists", () => {
+    assert.equal(quantityAfterAdd(1, 3), 3)
+  })
+
+  it("EP: no taps during the add send nothing more", () => {
+    assert.equal(quantityAfterAdd(1, null), null)
+  })
+
+  it("BVA: tapping back to what the add saved sends nothing more", () => {
+    assert.equal(quantityAfterAdd(1, 1), null)
+  })
+
+  it("BVA: removing the dish during the add removes the line once it exists", () => {
+    assert.equal(quantityAfterAdd(1, 0), 0)
   })
 })
