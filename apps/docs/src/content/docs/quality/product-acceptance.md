@@ -27,8 +27,8 @@ simultaneous journeys on staging's own data with the 100-Customer, 500-Order
 population seeded into it (the data decision and commands are in the
 [staging runbook](/MTGO/quality/staging-deployment/#reporting-reads-performance-checks)).
 
-**Only Operations has met the target on the Droplet, on a warm backend.** Each
-read has a follow-up issue.
+**Only Operations has met the target on the Droplet, on a warm backend.** The
+table links each read's follow-up issue; #329 and #331 are still open.
 
 | Read                                       | Droplet result                                                                   | Within 2 s | p95 ms | Follow-up                                             |
 | ------------------------------------------ | -------------------------------------------------------------------------------- | ---------: | -----: | ----------------------------------------------------- |
@@ -47,8 +47,10 @@ The target is missed on the devcontainer and CI too (p95 6.7 s, see
 [browser verification](/MTGO/quality/browser-verification/#order-submission-workload)).
 On the Droplet every submission took 20.5 to 21.2 seconds: the twenty queue
 and finish together, so the backend spent about 1 s on each (21 s for
-twenty), against about 0.3 s on the devcontainer. #326 brings it within five
-seconds.
+twenty), against about 0.3 s on the devcontainer. #326 has since made
+placement cheaper, the Droplet has not been measured again, and
+[#333](https://github.com/DannyShayH/MTGO/issues/333) enforces the five
+seconds in the ready flow.
 
 | Workload                | Droplet result | Within 5 s | p50 ms | p95 ms | Max ms | One Order each | Follow-up                                             |
 | ----------------------- | -------------- | ---------: | -----: | -----: | -----: | -------------- | ----------------------------------------------------- |

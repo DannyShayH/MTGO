@@ -19,6 +19,7 @@ export const DEMO_CUISINES: Record<string, RestaurantCuisine[]> = {
   "Bodega Burger": ["burger"],
   "Ceviche Lima": ["latin_american", "seafood"],
   "Curry Huset": ["indian"],
+  "Dosa Darbar": ["indian", "vegetarian"],
   "Fjordens Fiskebar": ["danish", "seafood"],
   "Golden Lotus Dim Sum": ["asian"],
   "Grønt & Godt": ["vegetarian"],

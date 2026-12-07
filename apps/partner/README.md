@@ -1,8 +1,8 @@
 # Partner app
 
-The Next.js app where Restaurant staff operate their Restaurant (ADR-0017), at
-`http://localhost:8100` in development. Delivery agents will use it later. It uses Medusa UI
-components with the MTOGO tokens from `@dtc/ui`, and all of its Danish and
+The Next.js app where Restaurant staff operate their Restaurant and Delivery
+agents handle deliveries (ADR-0017), at `http://localhost:8100` in development. It
+uses Medusa UI components with the MTOGO tokens from `@dtc/ui`, and all of its Danish and
 English text comes from `@dtc/i18n`.
 
 ## Password recovery

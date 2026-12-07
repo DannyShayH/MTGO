@@ -19,13 +19,13 @@ import "../../../styles/review-documents.css"
   </p>
 </aside>
 
-The model describes the business rather than the database. The Medusa column identifies proposed reuse of the framework and the custom modules we expect to build. It does not describe features already implemented.
+The model describes the business rather than the database. The [concept table](#concepts-and-where-they-live) shows what Medusa provides and which module holds the rest.
 
-The [recipe compatibility review](/MTGO/architecture/restaurant-recipe-review/) compares a pinned upstream example with installed Medusa 2.22.4. Concrete implementation choices remain for each Feature grill.
+The [recipe compatibility review](https://github.com/DannyShayH/MTGO/blob/1e6bb32fc756a980ec9c8a1d7ef2d78703d4380b/apps/docs/src/content/docs/architecture/restaurant-recipe-review.md) compares a pinned upstream example with installed Medusa 2.22.4. Concrete implementation choices remain for each Feature grill.
 
 <nav class="review-jump not-content" aria-label="Domain model sections">
   <a href="#business-overview">Business overview</a>
-  <a href="#concepts-and-proposed-implementation">Concept reference</a>
+  <a href="#concepts-and-where-they-live">Concept reference</a>
   <a href="#delivery-lifecycle">Delivery lifecycle</a>
   <a href="#decision-record">Decision record</a>
 </nav>
@@ -36,7 +36,7 @@ A Customer places an Order with one Restaurant location. The Restaurant prepares
 
 ## Agreed foundations
 
-- **Scope:** Website journeys for Customers, Restaurant staff, Delivery agents and MTOGO operators, in Danish and English, with mocked payment demonstrating success and failure, and browser updates with a live delivery map under the Feature #48/#50 revisions agreed in discovery #152. Native apps, telephone ordering and scheduled orders are outside the MVP. See [ADR-0004](/MTGO/architecture/decisions/0004-website-mvp-with-mocked-external-services/).
+- **Scope:** Website journeys for Customers, Restaurant staff, Delivery agents and MTOGO operators, in Danish and English, with mocked payment demonstrating success and failure, and browser updates with a live delivery map under the Feature #48/#50 revisions agreed in discovery #152. Native apps, telephone ordering and scheduled orders are outside the MVP; [Scheduled Orders](/MTGO/product/scheduled-orders-spec/) were added later. See [ADR-0004](/MTGO/architecture/decisions/0004-website-mvp-with-mocked-external-services/).
 - **Restaurant identity:** One preparation and pickup location, including a catering business operating that way; separate branches are separate Restaurants. Restaurant staff, Delivery agents and MTOGO operators are distinct business roles. See the [glossary](/MTGO/architecture/glossary/).
 - **Order boundary:** One Customer, exactly one Restaurant, one destination and one intended delivery. Ordered names, quantities, prices and the destination remain historical facts after menu or saved-address changes. See [ADR-0005](/MTGO/architecture/decisions/0005-single-restaurant-orders-and-historical-facts/).
 - **Fees:** Marginal commission tiers on Order value excluding VAT, plus DKK 100 excluding VAT per active Restaurant per month under a common MVP policy. The service fee is prorated by active Copenhagen calendar days, with historical amounts preserved. See [ADR-0006](/MTGO/architecture/decisions/0006-marginal-commission-and-monthly-service-fee/).
@@ -45,14 +45,14 @@ A Customer places an Order with one Restaurant location. The Restaurant prepares
 - **Bonuses and Feedback:** A monthly bonus pool capped at 20% of commission revenue after refunds and reversals, excluding service fees. Voluntary Feedback has separate 1–5 food, experience and agent ratings, one uneditable submission by the ordering Customer within seven days of delivery. See [ADR-0010](/MTGO/architecture/decisions/0010-commission-funded-bonuses-and-separate-feedback-ratings/).
 - **Planning:** Five developers pull Features in priority order. Weeks 47–49 have [provisional demo goals](/MTGO/product/mvp-and-roadmap/), rather than fixed time budgets or a fixed delivery plan.
 
-The business foundations and rules below are agreed. Medusa module mappings remain implementation proposals to validate during the relevant Feature grill; agreement on the business model does not claim implemented functionality.
+The business foundations and rules below are agreed. The [concept table](#concepts-and-where-they-live) shows where each concept lives in the code.
 
-<ModelDiagram id="business-overview-diagram" title="How the business connects" description="A simplified view of the proposed relationships. Read the complete model below for attributes and cardinalities. Scroll horizontally on smaller screens.">
+<ModelDiagram id="business-overview-diagram" title="How the business connects" description="A simplified view of the main relationships. Read the complete model below for attributes and cardinalities. Scroll horizontally on smaller screens.">
 
 ```mermaid
 flowchart TB
   accTitle: MTOGO business relationships
-  accDescr: A customer places an order with a restaurant. The order connects payment, delivery by a delivery agent, commission reported in a Restaurant statement, and customer feedback. This is a proposed model for team review.
+  accDescr: A customer places an order with a restaurant. The order connects payment, delivery by a delivery agent, commission reported in a Restaurant statement, and customer feedback. The delivery agent earns bonus awards.
   customer["Customer"] -->|places| order["Order"]
   restaurant["Restaurant"] -->|receives| order
   restaurant -->|offers| menu["Menu"]
@@ -62,9 +62,10 @@ flowchart TB
   order --> commission["Commission"]
   commission -->|reported in| settlement["Restaurant statement"]
   order --> feedback["Feedback"]
+  driver -->|earns| bonus["Bonus award"]
   class customer,restaurant,menu,driver service
   class order entry
-  class payment,delivery,commission,settlement,feedback queue
+  class payment,delivery,commission,settlement,feedback,bonus queue
 ```
 
 </ModelDiagram>
@@ -79,9 +80,9 @@ flowchart TB
 <summary>Complete model and attributes</summary>
 <div>
 
-The diagram incorporates agreed terminology, Restaurant participation and the three Feedback subjects. Order prices and destination are historical facts; payment attempts, full refunds and financial adjustments retain their history. The diagram shows business relationships rather than persistence choices, which remain for Feature grills. Start at Order and follow its connections.
+The diagram incorporates agreed terminology, Restaurant participation and the three Feedback subjects. Order prices and destination are historical facts; payment attempts, full refunds and financial adjustments retain their history. The diagram shows business relationships rather than database tables. Start at Order and follow its connections.
 
-<ModelDiagram id="complete-domain-diagram" title="Complete domain model" description="1 means exactly one; * means many; 0..1 means optional; 1..* means at least one. Dashed links describe future complaints. Scroll in either direction to explore." detailed>
+<ModelDiagram id="complete-domain-diagram" title="Complete domain model" description="1 means exactly one; * means many; 0..1 means optional; 1..* means at least one. Scroll in either direction to explore." detailed>
 
 ```mermaid
 classDiagram
@@ -123,8 +124,8 @@ classDiagram
     orderNumber
     totalIncludingVAT
     totalExcludingVAT
-    channel (web in MVP)
-    createdAt
+    requestedDeliveryTime (Scheduled Orders)
+    placedAt
   }
   class OrderLine {
     quantity
@@ -136,14 +137,15 @@ classDiagram
     externalReference
   }
   class Delivery {
-    status
-    estimatedArrivalTime (future option)
+    releaseTime
+    claimDeadline
     pickedUpAt
     deliveredAt
   }
   class DeliveryAgent {
     name
-    phone
+    email
+    operatingArea
   }
   class Commission {
     basisExcludingVAT
@@ -165,20 +167,23 @@ classDiagram
     submittedAt
   }
   class BonusAward {
-    period
+    month
+    points
     amount
-    reason
   }
-  class Notification {
-    channel (website)
-    type
-    sentAt
+  class OpeningHours {
+    weekday
+    opens
+    closes
   }
-  class Complaint {
-    <<later>>
-    sender (customer/restaurant)
-    description
+  class Refund {
+    amount
+    percentage (Partial refund)
     status
+  }
+  class ProblemReport {
+    category
+    note
   }
   Customer "1" --> "*" Address
   Customer "1" --> "*" Order : places
@@ -196,9 +201,9 @@ classDiagram
   RestaurantStatement "1" --> "*" Commission : reports
   Order "1" --> "0..1" Feedback
   DeliveryAgent "1" --> "*" BonusAward
-  Order "1" --> "*" Notification
-  Complaint ..> Order : may concern
-  Complaint ..> Restaurant : may come from
+  Restaurant "1" --> "*" OpeningHours
+  Order "1" --> "0..1" Refund : owed on cancellation
+  Delivery "1" --> "*" ProblemReport : reported by the agent
 ```
 
 </ModelDiagram>
@@ -206,33 +211,36 @@ classDiagram
 </div>
 </details>
 
-## Concepts and proposed implementation
+## Concepts and where they live
 
-<div class="review-table" role="region" aria-label="Proposed concept mappings" tabindex="0">
+<div class="review-table" role="region" aria-label="Concept mappings" tabindex="0">
 
-| Concept              | Meaning                                                      | In Medusa (proposed)         | Custom module (proposed)                                    |
-| -------------------- | ------------------------------------------------------------ | ---------------------------- | ----------------------------------------------------------- |
-| Customer             | The consumer ordering food                                   | Built-in Customer            | None                                                        |
-| Address              | Delivery address                                             | Built-in customer address    | None                                                        |
-| Restaurant           | The supplier preparing food and paying commission            | None                         | `restaurant`                                                |
-| RestaurantStaff      | Restaurant users with their own login                        | None                         | `restaurant` (called RestaurantAdmin in the planning guide) |
-| MenuCategory         | Menu grouping, such as Pizza or Drinks                       | Built-in product category    | Link to restaurant                                          |
-| MenuItem             | A dish with a price                                          | Built-in product and variant | Link to restaurant                                          |
-| Order and OrderLine  | The order and its lines                                      | Built-in order and line item | Links to restaurant and delivery                            |
-| Payment              | Payment through the external provider                        | Built-in payment             | Mock payment provider                                       |
-| Delivery             | The delivery and its status                                  | None                         | `delivery`                                                  |
-| Delivery agent       | An MTOGO employee collecting and delivering food             | None                         | `delivery`                                                  |
-| Commission           | MTOGO's revenue from one order                               | None                         | `commission`                                                |
-| Restaurant statement | Monthly commercial account excluding VAT                     | None                         | `commission`                                                |
-| Feedback             | The customer's three ratings after delivery                  | None                         | `feedback`                                                  |
-| BonusAward           | A delivery agent's bonus for a period                        | None                         | `bonus`                                                     |
-| Notification         | Customer website update about Order status                   | Built-in notification        | Browser SSE under Feature #50                               |
-| Complaint            | A complaint from a customer or restaurant, planned for later | None                         | Future `complaint` module                                   |
-| MTOGO operator       | An internal employee operating the platform                  | Built-in admin user          | None                                                        |
+| Concept              | Meaning                                             | From Medusa         | MTOGO module                                     |
+| -------------------- | --------------------------------------------------- | ------------------- | ------------------------------------------------ |
+| Customer             | The consumer ordering food                          | Customer            | `customer-emailpass` for sign-in                 |
+| Address              | Delivery address                                    | Customer address    | None                                             |
+| Restaurant           | The supplier preparing food and paying commission   | None                | `restaurant`                                     |
+| RestaurantStaff      | Restaurant users with their own login               | None                | `restaurant`                                     |
+| OpeningHours         | When a Restaurant opens and closes each weekday     | None                | `restaurant`                                     |
+| MenuCategory         | Menu grouping, such as Pizza or Drinks              | None                | `restaurant`                                     |
+| MenuItem             | A dish with a price                                 | Product and variant | `restaurant`, with allergens in `food-catalogue` |
+| Order and OrderLine  | The Order and its lines                             | Order and line item | `order-operation` for acceptance and preparation |
+| Payment              | Payment through the mocked provider                 | Payment             | None                                             |
+| Refund               | What a cancelled Order owes the Customer            | Refund              | `order-operation`                                |
+| Delivery             | The delivery and its milestones                     | None                | `delivery`, with routes from `routing`           |
+| Delivery agent       | An MTOGO employee collecting and delivering food    | None                | `delivery`                                       |
+| ProblemReport        | An agent's notice that a delivery needs an operator | None                | `delivery`                                       |
+| Commission           | MTOGO's revenue from one Order                      | None                | `restaurant-finance`                             |
+| Restaurant statement | Monthly commercial account excluding VAT            | None                | `restaurant-finance`                             |
+| Feedback             | The Customer's three ratings after delivery         | None                | `feedback`                                       |
+| BonusAward           | A delivery agent's bonus for a month                | None                | `agent-bonus`                                    |
+| MTOGO operator       | An internal employee operating the platform         | Admin user          | None                                             |
+
+Order progress reaches Customers through live browser updates rather than stored notifications. Account emails are sent through `resend`. Complaints are outside the project.
 
 </div>
 
-The [shared glossary](/MTGO/architecture/glossary/) holds agreed product and workflow language. The Medusa mappings are provisional; code-level names from the recipe do not define the business vocabulary.
+The [shared glossary](/MTGO/architecture/glossary/) holds agreed product and workflow language. Each module's README is under [Modules](/MTGO/architecture/).
 
 ## Delivery lifecycle
 
@@ -243,17 +251,19 @@ The agreed core separates Order acceptance, Restaurant preparation, agent assign
 ```mermaid
 flowchart TB
   accTitle: Agreed core of the Order and delivery lifecycle
-  accDescr: Successful payment places an Order awaiting acceptance. Rejection or five minutes without acceptance cancels it with a full refund owed. Accepted Orders have independent food preparation and agent assignment, both required before pickup, then delivery and optional Feedback. Unclaimed work and handover failure are separate cancellation and exception paths.
+  accDescr: Successful payment places an Order awaiting acceptance. Rejection or five minutes without acceptance cancels it with a full refund owed. Accepted Orders have independent food preparation and agent assignment, both required before pickup, then delivery and optional Feedback. A Scheduled Order's delivery becomes available 45 minutes before its requested time. Thirty minutes unassigned cancels the Order. An operator may cancel an accepted Order with a full refund, or a partial refund once preparation has started.
   payment["Payment succeeds"] --> placed["Order placed: awaiting acceptance"]
   placed -->|Restaurant accepts within five minutes| accepted["Restaurant accepted"]
   placed -->|Rejection or acceptance timeout| cancelled["Cancelled: full refund owed"]
   cancelled --> refund["Refund unresolved until successful"]
   accepted --> preparing["Restaurant prepares food"]
-  accepted --> available["Delivery available to agents in area"]
+  accepted --> available["Delivery available to agents in area<br/>Scheduled Order: 45 minutes before the requested time"]
   preparing --> ready["Food ready"]
   available --> assigned["One responsible agent claims delivery"]
   available -->|Ten minutes unassigned| attention["Alert MTOGO operator"]
-  attention -->|Twenty minutes from acceptance and still unassigned| cancelled
+  attention -->|Thirty minutes unassigned| cancelled
+  accepted -->|Operator cancels before handover| operator["Cancelled: full refund owed,<br/>or 25, 50 or 75% once preparation has started"]
+  operator --> refund
   placed -->|Customer cancels before acceptance| cancelled
   ready --> pickup["Pickup requires ready food AND assigned agent"]
   assigned --> pickup
@@ -282,7 +292,7 @@ The [agreed Feature backlog](/MTGO/product/feature-backlog-proposal/) records Mo
 
 ## Cancellation, handover and recovery
 
-- Alert an operator after ten minutes without assignment; cancel after thirty minutes if still unassigned. Both periods start at Restaurant acceptance. Refund the Customer in full; MTOGO carries the loss of food already prepared. Credit the Restaurant the full food value excluding VAT with no commission, as a loss funded by MTOGO.
+- Alert an operator after ten minutes without assignment; cancel after thirty minutes if still unassigned. Both periods start at Restaurant acceptance, or for a Scheduled Order at its Release time if that is later. Refund the Customer in full; MTOGO carries the loss of food already prepared. Credit the Restaurant the full food value excluding VAT with no commission, as a loss funded by MTOGO.
 - Customers may cancel themselves before acceptance with a full refund. After acceptance an operator must handle cancellation: before preparation starts a full refund is available; after preparation starts a change of mind has no automatic refund, but an operator can grant a reasoned exception. Restaurant inability to fulfil requires a full refund.
 - Confirm delivery only after handover to the Customer or a designated recipient. An unreachable Customer triggers contact attempts and operator escalation after ten minutes at the destination, never a false delivered status. Customer-caused failed handover has no automatic refund; MTOGO-caused failure requires a full refund.
 - Operators may correct mistakes with a reason, retaining original events and the identity of the person making the correction. Agent release and reassignment are outside the MVP; corrections do not add that excluded workflow.
@@ -415,7 +425,7 @@ Checked entries record agreements from the business grill. Unchecked entries are
 - [x] **Reassignment:** Agent release and reassignment are outside the MVP, before and after pickup.
 - [x] **Stalled assigned work:** Attention after thirty minutes from acceptance without pickup or thirty minutes from pickup without delivery; operator records continuation or failure. Uncertain payments need attention after five minutes without duplicate charging.
 - [x] **Phone orders:** Outside the MVP; account creation for this future channel is not specified.
-- [x] **Scheduled orders:** Outside the MVP; the first journey is for immediate delivery.
+- [x] **Scheduled orders:** Outside the MVP; the first journey is for immediate delivery. Added later by Feature #189 ([ADR-0024](/MTGO/architecture/decisions/0024-scheduled-orders-accepted-at-placement-and-released-before-the-requested-time/)).
 - [x] **Customer accounts and access:** Free browsing, sign-in before submission and own-Order access; Restaurant staff operate their own Restaurant, operators create Restaurants and agent access, and agents receive contact details only after assignment.
 - [x] **Access administration:** Operators manage staff/agent access, areas, activation and terms; staff manage their own menus, opening and preparation; agents report assigned deliveries. Own statements and bonus information stay private from other Restaurants/agents.
 - [x] **Corrections:** Operator changes require a reason, retain original events and identify the person making the correction.
@@ -443,8 +453,7 @@ Checked entries record agreements from the business grill. Unchecked entries are
 ## Parked questions and refinement boundary
 
 - **Actual profitability:** Salary and operating-cost figures are not provided by the case. The bonus budget is bounded after refunds and MTOGO food losses, but overall profitability cannot be proven without those inputs.
-- \*\*Optional opening schedules ([#55](https://github.com/DannyShayH/MTGO/issues/55)): Manual overrides, overnight hours and exceptional closures are parked because this Could have capability is outside the required MVP. Settle them if the team pulls that Feature.
-- \*\*Optional arrival estimates ([#56](https://github.com/DannyShayH/MTGO/issues/56)): Estimation inputs, update rules and delivery promises are parked because this Could have capability is outside the required MVP. The agreed timeline reports actual events without promising an arrival time.
+- **Settled since:** opening schedules ([#55](https://github.com/DannyShayH/MTGO/issues/55)) in the [opening hours specification](/MTGO/product/restaurant-opening-hours-spec/), and arrival estimates ([#56](https://github.com/DannyShayH/MTGO/issues/56)) in the [Arrival estimates specification](/MTGO/product/arrival-estimates-spec/).
 - **Feature refinement:** Discovery #102 records the agreed menu interactions and concurrent-edit behavior. ADR-0006 now specifies financial ties away from zero at the final rounding point. Concrete Medusa mappings and test setup belong to the later specification, preserving the agreed rules. A changed business rule needs explicit agreement and updated documentation.
 
 ## Related workflows

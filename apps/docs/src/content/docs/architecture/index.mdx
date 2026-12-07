@@ -11,73 +11,114 @@ import SectionLinks from "../../../components/section-links.astro"
 
 <div class="docs-architecture">
 
-MTOGO brings together a Next.js storefront, a Medusa backend and this documentation site. They share a Turborepo repository with npm workspaces, while each application lives in its own folder under `apps/`.
+MTOGO brings together a Next.js storefront, a Next.js partner app, a Medusa backend and this documentation site. They share a Turborepo repository with npm workspaces, while each application lives in its own folder under `apps/`.
 
 ## How the applications connect
 
-The storefront calls the backend over HTTP using the Medusa JS SDK. The backend owns the commerce data in PostgreSQL. The docs site builds separately and publishes to GitHub Pages.
+The storefront and the partner app call the backend over HTTP using the Medusa JS SDK. The backend owns the business data in PostgreSQL and calls the external services: Tigris for photos, openrouteservice for routes and Resend for email. The [technology stack](/MTGO/architecture/technology-stack/) follows an Order through all of them. The docs site builds separately and publishes to GitHub Pages.
 
-<figure class="docs-diagram not-content">
+<figure class="docs-diagram docs-diagram-fit not-content">
   <figcaption id="applications-title">Application structure</figcaption>
   <div class="docs-diagram-scroll" role="region" aria-labelledby="applications-title" tabindex="0">
 
 ```mermaid
 flowchart LR
     accTitle: MTOGO application structure
-    accDescr: The Next.js storefront calls the Medusa backend over HTTP. Medusa uses PostgreSQL. Astro Starlight publishes the documentation to GitHub Pages separately.
+    accDescr: The Next.js storefront and partner app call the Medusa backend over HTTP. Medusa uses PostgreSQL, Redis and the external services Tigris, openrouteservice and Resend. Astro Starlight publishes the documentation to GitHub Pages separately.
     storefront["Storefront<br/>Next.js"] -->|HTTP API| backend["Backend<br/>Medusa 2"]
-    backend --> database["Commerce data<br/>PostgreSQL"]
+    partner["Partner app<br/>Next.js"] -->|HTTP API| backend
+    backend --> database["Business data<br/>PostgreSQL"]
+    backend --> redis["Events and workflows<br/>Redis"]
+    backend --> services["External services<br/>Tigris, Resend,<br/>openrouteservice"]
     docs["Documentation<br/>Astro Starlight"] --> pages["Published docs<br/>GitHub Pages"]
-    class storefront,backend,docs service
-    class database,pages entry
+    class storefront,partner,backend,docs service
+    class redis queue
+    class database,services,pages entry
 ```
 
   </div>
-  <p class="docs-workflow-hint">Storefront: apps/storefront. Backend: apps/backend. Documentation: apps/docs. On smaller screens, scroll the diagram horizontally.</p>
+  <p class="docs-workflow-hint">Storefront: apps/storefront. Partner app: apps/partner. Backend: apps/backend. Documentation: apps/docs. On smaller screens, scroll the diagram horizontally.</p>
 </figure>
 
-The architecture checks enforce these boundaries: no imports between the storefront and backend, no direct imports between custom backend modules, and no circular dependencies. Within the backend, API routes call workflows, and workflows coordinate modules.
+The architecture checks enforce these boundaries: no imports between the apps, no direct imports between custom backend modules, and no circular dependencies. Within the backend, API routes call workflows, and workflows coordinate modules.
 
 ## Application hosting
 
-One DigitalOcean Droplet hosts the staging environment. The application services and Redis run as Docker containers from `deploy/staging/compose.yaml`, behind the Caddy that already runs on the Droplet, and use their own database in the PostgreSQL container that already runs there. The documentation has its own GitHub Pages deployment. The [staging deployment](/MTGO/quality/staging-deployment/) page holds the runbook; there is no production environment.
+One DigitalOcean Droplet hosts the staging environment; there is no production environment. The applications and Redis run as Docker containers from `deploy/staging/compose.yaml`. They reuse the Caddy and the PostgreSQL container that already run on the Droplet, with a database of their own. Monitoring is a separate, optional Compose project, so deploys and rollbacks never change it. The documentation has its own GitHub Pages deployment.
 
-<figure class="docs-diagram not-content">
-  <figcaption id="hosting-title">Staging deployment on DigitalOcean</figcaption>
+The [staging deployment](/MTGO/quality/staging-deployment/) page holds the runbook, and [staging request monitoring](/MTGO/quality/staging-request-monitoring/) the one for Grafana.
+
+### What runs on staging
+
+<figure class="docs-diagram docs-diagram-fit not-content">
+  <figcaption id="hosting-title">Staging environment on DigitalOcean</figcaption>
   <div class="docs-diagram-scroll" role="region" aria-labelledby="hosting-title" tabindex="0">
 
 ```mermaid
 flowchart LR
-    accTitle: Application hosting on DigitalOcean
-    accDescr: A visitor connects over HTTPS to the existing Caddy on the DigitalOcean Droplet. Caddy forwards requests to the storefront, the partner app and the Medusa backend running in the staging Docker Compose project. The backend uses Redis on a private network and its own database in the existing PostgreSQL container.
-    visitor["Visitor<br/>Browser"] -->|HTTPS| caddy
+    accTitle: Staging environment on DigitalOcean
+    accDescr: A browser connects over HTTPS to the existing Caddy on the DigitalOcean Droplet. Caddy forwards requests to the storefront, the partner app, the Medusa backend and, when monitoring is on, Grafana. The storefront and partner app call the backend. The backend uses Redis, its own database in the existing PostgreSQL container, and the external services Tigris, openrouteservice and Resend. Grafana reads its metrics from Prometheus.
+    browser["Browser"] -->|HTTPS| caddy
     subgraph droplet["DigitalOcean Droplet"]
-        caddy["Caddy<br/>Existing reverse proxy"]
-        subgraph docker["Docker Compose: mtogo-staging"]
-            web["Storefront<br/>Next.js"]
-            partner["Partner app<br/>Next.js"]
-            api["Backend and admin<br/>Medusa 2, shared worker mode"]
-            redis["Redis<br/>Events, workflows, sessions"]
-        end
-        database["PostgreSQL 16 'db'<br/>Existing container, mtogo_staging database"]
-        caddy --> web
-        caddy --> partner
+        caddy["Caddy"]
+        web["Storefront"]
+        partner["Partner app"]
+        api["Backend<br/>and Admin"]
+        redis["Redis"]
+        database["PostgreSQL"]
+        grafana["Grafana<br/>(optional)"]
+        prometheus["Prometheus<br/>(optional)"]
+        caddy --> web --> api
+        caddy --> partner --> api
         caddy --> api
-        web -->|HTTPS API| caddy
-        partner -->|HTTP API| api
+        caddy --> grafana --> prometheus
         api --> redis
-        api -->|existing Docker network| database
+        api --> database
     end
-    class visitor,web,partner,api,database service
+    api -->|HTTPS| services["Tigris<br/>Resend<br/>openroute-<br/>service"]
+    class browser,web,partner,api,database,grafana,prometheus,services service
     class redis queue
     class caddy entry
 ```
 
   </div>
-  <p class="docs-workflow-hint">Request routing of the staging stack. Only the three application ports are published, on the loopback address, for Caddy. Redis sits on an internal network without published ports; the database is reached only over its existing Docker network.</p>
+  <p class="docs-workflow-hint">Prometheus collects metrics from the backend, the storefront and the Droplet itself. On smaller screens, scroll the diagram horizontally.</p>
 </figure>
 
-[Caddy's reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) routes incoming requests to the application services and terminates HTTPS. The storefront's server side calls the backend through its public URL, which the browser also uses; the partner app calls the backend on the private network.
+| Part              | On staging                                                                                                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Caddy             | Terminates HTTPS and [forwards each hostname](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) to its container. Container ports are published only on the loopback address                                                             |
+| Storefront        | Its server side calls the backend through the public URL, as the browser does                                                                                                                                                                           |
+| Partner app       | Its server calls the backend on the private network                                                                                                                                                                                                     |
+| Backend and Admin | One process in Medusa's shared worker mode, also running scheduled jobs. `STAGING_SPLIT_WORKER=true` moves those to a `worker` container                                                                                                                |
+| Redis             | Events, workflows, locks and sessions, on an internal network                                                                                                                                                                                           |
+| PostgreSQL        | The `mtogo_staging` database, reached only over the existing Docker network                                                                                                                                                                             |
+| External services | Tigris stores photos, openrouteservice gives route distances and durations, Resend sends email. Their keys are in the Droplet's `.env`                                                                                                                  |
+| Monitoring        | Prometheus, Grafana and Node Exporter. Grafana is the only one Caddy exposes, behind its own login, and it mails alerts through Resend. Loki and Alloy add [application events](/MTGO/quality/approved-application-events/#staging-opt-in) when enabled |
+
+### How a delivery reaches staging
+
+<figure class="docs-diagram docs-diagram-fit not-content">
+  <figcaption id="release-title">From main to the Droplet</figcaption>
+  <div class="docs-diagram-scroll" role="region" aria-labelledby="release-title" tabindex="0">
+
+```mermaid
+flowchart LR
+    accTitle: From main to the Droplet
+    accDescr: A delivery to main starts the Deploy workflow in GitHub Actions. It pushes the release images to the GitHub Container Registry and starts the deploy script on the Droplet over SSH. The Droplet pulls the images from the registry.
+    main["Delivery<br/>to main"] --> actions["GitHub Actions<br/>Deploy workflow"]
+    actions -->|images| ghcr["GitHub Container<br/>Registry"]
+    actions -->|SSH| droplet["Droplet<br/>Deploy script"]
+    ghcr -->|pull| droplet
+    class main entry
+    class actions,droplet,ghcr service
+```
+
+  </div>
+  <p class="docs-workflow-hint">Images are built in GitHub Actions because the 2 GB Droplet has too little memory. The deploy script backs up the database and runs the migrations before it starts the new release.</p>
+</figure>
+
+The [release flow](/MTGO/quality/staging-deployment/#release-flow) lists every step, and how to retry or roll back.
 
 ## Find the right reference
 

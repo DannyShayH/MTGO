@@ -176,20 +176,6 @@ export const sidebar = [
       "architecture/glossary",
       "architecture/dependency-graph",
       {
-        label: "Medusa recipe",
-        collapsed: true,
-        items: [
-          {
-            slug: "architecture/restaurant-recipe-review",
-            label: "Recipe review",
-          },
-          {
-            slug: "architecture/restaurant-recipe-gap-audit",
-            label: "Gap audit",
-          },
-        ],
-      },
-      {
         label: "Decisions",
         collapsed: true,
         items: [{ autogenerate: { directory: "architecture/decisions" } }],

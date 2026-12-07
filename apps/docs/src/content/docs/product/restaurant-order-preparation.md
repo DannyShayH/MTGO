@@ -133,5 +133,5 @@ Feature #47 remains open until its business outcome is accepted and all required
 
 - [Agreed domain model](/MTGO/product/domain-model/)
 - [Customer ordering](/MTGO/product/customer-ordering/)
-- [Restaurant recipe compatibility review](/MTGO/architecture/restaurant-recipe-review/)
+- [Restaurant recipe compatibility review](https://github.com/DannyShayH/MTGO/blob/1e6bb32fc756a980ec9c8a1d7ef2d78703d4380b/apps/docs/src/content/docs/architecture/restaurant-recipe-review.md)
 - [Product acceptance and FURPS](/MTGO/quality/product-acceptance/)

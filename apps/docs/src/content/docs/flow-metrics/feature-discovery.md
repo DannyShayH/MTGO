@@ -19,7 +19,7 @@ Discovery for [Feature #42](https://github.com/DannyShayH/MTGO/issues/42), carri
 - [ADR-0002](/MTGO/architecture/decisions/0002-status-history-from-issue-timeline/) deliberately uses GitHub timeline history instead of saving daily board snapshots. Q13 reconciles Q8 with that policy: reconstruct from retained source evidence, and report unavailable timing when it cannot be recovered.
 - GitHub's live schema gives the project item query a default `archivedStates` value of `[NOT_ARCHIVED]`. The later specification must explicitly include archived Feature evidence instead of assuming the current query returns it.
 
-The agreed [domain model](/MTGO/product/domain-model/) and [ADR-0007](/MTGO/architecture/decisions/0007-features-and-work-item-flow-measures/) remain authoritative. The [restaurant recipe review](/MTGO/architecture/restaurant-recipe-review/) was read; Feature #42 concerns the GitHub/docs metrics pipeline and does not require Medusa implementation changes.
+The agreed [domain model](/MTGO/product/domain-model/) and [ADR-0007](/MTGO/architecture/decisions/0007-features-and-work-item-flow-measures/) remain authoritative. The [restaurant recipe review](https://github.com/DannyShayH/MTGO/blob/1e6bb32fc756a980ec9c8a1d7ef2d78703d4380b/apps/docs/src/content/docs/architecture/restaurant-recipe-review.md) was read; Feature #42 concerns the GitHub/docs metrics pipeline and does not require Medusa implementation changes.
 
 ## Agreed decisions
 

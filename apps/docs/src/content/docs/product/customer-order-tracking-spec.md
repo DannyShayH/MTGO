@@ -293,7 +293,7 @@ and the seven-day window.
 ## Further Notes
 
 ADR-0004/0005/0008/0009/0010/0011/0013/0014/0021 and the shared glossary remain
-authoritative. The [recipe compatibility review](/MTGO/architecture/restaurant-recipe-review/)
+authoritative. The [recipe compatibility review](https://github.com/DannyShayH/MTGO/blob/1e6bb32fc756a980ec9c8a1d7ef2d78703d4380b/apps/docs/src/content/docs/architecture/restaurant-recipe-review.md)
 requires paid placement before assignment and independent preparation; the pinned
 Medusa Eats status component supplies visual inspiration rather than GPS or
 sequencing rules. Installed Framework, Medusa, JS SDK and test-utils package

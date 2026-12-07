@@ -17,7 +17,12 @@ import {
   settledNowTimeline,
   type DemoWorldOrder,
 } from "../plan"
-import { DEMO_WORLD_RESTAURANTS, PAUSED_RESTAURANT_KEY } from "../restaurants"
+import {
+  DEMO_WORLD_RESTAURANTS,
+  ESTABLISHED_RESTAURANTS,
+  NEWCOMER_RESTAURANT_KEY,
+  PAUSED_RESTAURANT_KEY,
+} from "../restaurants"
 
 /** The common terms' commission tiers, as the finance rules take them. */
 const COMMISSION_TIERS = COMMON_MVP_TERMS_V1.commission_tiers.map((tier) => ({
@@ -46,8 +51,9 @@ describe("demo world plan (#258)", () => {
     ).toBe(true)
   })
 
-  it("plans three prime and sixteen general Restaurants, all in Copenhagen", () => {
+  it("plans three prime, sixteen general Restaurants and a newcomer, all in Copenhagen", () => {
     expect(DEMO_WORLD_RESTAURANTS.filter(({ prime }) => prime)).toHaveLength(3)
+    expect(DEMO_WORLD_RESTAURANTS).toHaveLength(20)
     expect(DEMO_WORLD_RESTAURANTS[0].key).toBe("scarpetta")
     for (const restaurant of DEMO_WORLD_RESTAURANTS) {
       for (const code of restaurant.delivery_area)
@@ -76,7 +82,7 @@ describe("demo world plan (#258)", () => {
   it("sizes volume by profile: Scarpetta about 10 a day, general ones about 1", () => {
     expect(perDay("scarpetta")).toBeGreaterThan(8.5)
     expect(perDay("scarpetta")).toBeLessThan(12.5)
-    for (const restaurant of DEMO_WORLD_RESTAURANTS.filter(
+    for (const restaurant of ESTABLISHED_RESTAURANTS.filter(
       ({ prime }) => !prime,
     ))
       expect(perDay(restaurant.key)).toBeGreaterThan(0.3)
@@ -352,6 +358,74 @@ describe("demo world plan (#258)", () => {
       if (order.rating) expect(again!.rating).toEqual(order.rating)
     }
     expect(later.orders.length).toBeGreaterThan(plan.orders.length)
+  })
+})
+
+describe("demo world Arrival estimates (#310)", () => {
+  const DAY = 24 * 60 * MINUTE
+
+  /**
+   * Orders that count in the Restaurant's history at the plan's `now` and
+   * in every phase of it: delivered in the 30 days before, with every phase
+   * time recorded.
+   */
+  const qualifying = (world: typeof plan, key: string) =>
+    world.orders.filter(
+      ({ restaurant, outcome, legacy, missing_pickup, timeline }) =>
+        restaurant === key &&
+        outcome === "delivered" &&
+        !legacy &&
+        !missing_pickup &&
+        timeline.accepted_at &&
+        timeline.preparation_started_at &&
+        timeline.ready_at &&
+        timeline.picked_up_at &&
+        timeline.handed_over_at!.getTime() >= world.now.getTime() - 30 * DAY &&
+        timeline.handed_over_at! < world.now,
+    )
+
+  // A history-based estimate needs five such Orders (#308).
+  it.each([
+    { at: "2026-11-28T15:00:00Z", reason: "EP: the first run" },
+    { at: "2026-11-29T15:00:00Z", reason: "EP: a rerun the day after" },
+    {
+      at: "2026-12-07T23:00:00Z",
+      reason: "BVA: a rerun on the 8th at 00:00, when November falls due",
+    },
+    {
+      at: "2027-01-12T15:00:00Z",
+      reason: "EP: a rerun after the first run's history aged out",
+    },
+  ])(
+    "gives Scarpetta enough history and the newcomer none ($reason)",
+    ({ at }) => {
+      const world = planDemoWorld({
+        now: new Date(at),
+        email_domain: DOMAIN,
+      })
+      expect(qualifying(world, "scarpetta").length).toBeGreaterThanOrEqual(5)
+      expect(
+        [...world.orders, ...world.now_orders].filter(
+          ({ restaurant }) => restaurant === NEWCOMER_RESTAURANT_KEY,
+        ),
+      ).toEqual([])
+    },
+  )
+
+  it("lets a Customer in Scarpetta's own postal code order from both", () => {
+    const areaOf = (key: string) =>
+      DEMO_WORLD_RESTAURANTS.find((r) => r.key === key)!.delivery_area
+    const [own] = areaOf("scarpetta")
+    expect(areaOf(NEWCOMER_RESTAURANT_KEY)).toContain(own)
+    expect(plan.customers.some(({ postal_code }) => postal_code === own)).toBe(
+      true,
+    )
+  })
+
+  it("leaves the newcomer's joining date to the day it was seeded", () => {
+    const keys = plan.restaurants.map(({ key }) => key)
+    expect(keys).not.toContain(NEWCOMER_RESTAURANT_KEY)
+    expect(keys).toHaveLength(DEMO_WORLD_RESTAURANTS.length - 1)
   })
 })
 

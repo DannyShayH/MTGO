@@ -195,12 +195,11 @@ Order templates, `apps/storefront/src/lib/data/orders.ts`, backend
 `read-order-progress.ts`, `delivery/location-rules.ts`, Order-operation
 `outcomes.ts`, and the partner delivery stream route.
 
-The [recipe compatibility review](/MTGO/architecture/restaurant-recipe-review/)
+The [recipe compatibility review](https://github.com/DannyShayH/MTGO/blob/1e6bb32fc756a980ec9c8a1d7ef2d78703d4380b/apps/docs/src/content/docs/architecture/restaurant-recipe-review.md)
 requires paid Orders before assignment and independent preparation, adapting the
 example's sequence. The pinned Medusa Eats status component from #136 supplies
 visual inspiration, not GPS, arrival estimates or required decorative animation.
-Older SMS/GPS exclusions in the #136 handoff and recipe gap audit are superseded
-by discovery #152 and revised ADR-0013.
+Older SMS/GPS exclusions are superseded by discovery #152 and revised ADR-0013.
 
 ## Delivery map (#214)
 

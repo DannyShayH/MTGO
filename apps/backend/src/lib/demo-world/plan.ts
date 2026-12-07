@@ -28,6 +28,7 @@ import {
 } from "./people"
 import {
   DEMO_WORLD_RESTAURANTS,
+  ESTABLISHED_RESTAURANTS,
   PAUSED_RESTAURANT_KEY,
   type DemoDishRole,
   type DemoWorldRestaurant,
@@ -135,6 +136,7 @@ export type DemoWorldPlan = {
    * or four from the 1st to the 7th (`demoWorldWindow`).
    */
   months: string[]
+  /** The Restaurants' planned participation; the newcomer has none. */
   restaurants: {
     key: string
     created_at: Date
@@ -270,7 +272,8 @@ function planPeople(email_domain: string) {
     quality: agent.quality,
   }))
   // Customers live where the Restaurants deliver, more where more deliver.
-  const codes = DEMO_WORLD_RESTAURANTS.flatMap(
+  // The newcomer does not count, so adding it moved no Customer (#310).
+  const codes = ESTABLISHED_RESTAURANTS.flatMap(
     ({ delivery_area }) => delivery_area,
   )
   const names = new Set([
@@ -526,9 +529,12 @@ function agentsOnShift(agents: DemoWorldAgent[], date: string, lunch: boolean) {
   return on.length ? on : agents.map((agent, index) => ({ agent, index }))
 }
 
-/** Created before the window and active from then; one Restaurant pauses. */
+/**
+ * Created before the window and active from then; one Restaurant pauses. The
+ * newcomer has no planned participation: it joins the day it is seeded.
+ */
 function planParticipation(from: Date, pause: ReturnType<typeof pauseOf>) {
-  return DEMO_WORLD_RESTAURANTS.map((restaurant) => {
+  return ESTABLISHED_RESTAURANTS.map((restaurant) => {
     const created_at = new Date(from.getTime() - 3 * 24 * HOUR + 9 * HOUR)
     const activated = new Date(created_at.getTime() + HOUR)
     const isPaused = restaurant.key === PAUSED_RESTAURANT_KEY
@@ -840,7 +846,7 @@ export function planDemoWorld(input: {
     date <= today;
     date = addCopenhagenDays(date, 1)
   )
-    for (const [index, restaurant] of DEMO_WORLD_RESTAURANTS.entries())
+    for (const [index, restaurant] of ESTABLISHED_RESTAURANTS.entries())
       if (!restaurants[index].paused_dates.includes(date))
         orders.push(...planDay(restaurant, date, scale, context))
   stormOrdersInPlace(orders, context.storm_dates)

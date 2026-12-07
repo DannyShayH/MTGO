@@ -10,15 +10,14 @@ import "../../../styles/review-documents.css"
 <div class="review-document">
 
 <aside class="review-intro not-content" aria-label="Document status">
-  <strong>Feature #46 discovery confirmed; specification follows</strong>
+  <strong>Feature #46 delivered</strong>
   <p>
     Based on the supplied MTOGO case and agreed domain model. Discovery #130
-    records the paid-ordering interactions and acceptance examples. The later
-    specification and implementation remain.
+    records the paid-ordering interactions and acceptance examples.
   </p>
 </aside>
 
-A customer chooses food, pays with the order, follows its progress and rates the experience after delivery. The agreed MVP uses website ordering with mocked payment and browser SSE updates, in Danish and English. Native apps, telephone ordering and scheduled orders are outside the MVP; see the [MVP boundary](/MTGO/product/mvp-and-roadmap/). The [Customer Order tracking discovery](/MTGO/product/customer-order-tracking/) records Feature #50's timeline, delivery map and recovery decisions.
+A customer chooses food, pays with the order, follows its progress and rates the experience after delivery. The agreed MVP uses website ordering with mocked payment and browser SSE updates, in Danish and English. Native apps, telephone ordering and scheduled orders are outside the MVP ([Scheduled Orders](/MTGO/product/scheduled-orders-spec/) were added later); see the [MVP boundary](/MTGO/product/mvp-and-roadmap/). The [Customer Order tracking discovery](/MTGO/product/customer-order-tracking/) records Feature #50's timeline, delivery map and recovery decisions.
 
 <nav class="review-jump not-content" aria-label="Customer ordering sections">
   <a href="#case-requirements">Case requirements</a>
@@ -171,7 +170,7 @@ The confirmed [Restaurant Order acceptance and preparation discovery](/MTGO/prod
 - [x] **Order scope:** One Restaurant location per Order, one Customer, one destination and one intended delivery. Ordered names, quantities, prices and the destination remain historical facts after later changes.
 - [x] **Availability:** New Orders require an active, manually open Restaurant serving the postal-code destination and offering the selected items. Changes before payment require Customer review of the updated basket.
 - [x] **Payment and acceptance:** Charge at submission and place the Order on success; Restaurant rejection or five-minute acceptance timeout cancels it with a full refund owed. Failed refunds stay visibly unresolved.
-- [x] **Scheduling:** Immediate delivery in the MVP; scheduled orders are outside it.
+- [x] **Scheduling:** Immediate delivery in the MVP; scheduled orders are outside it and were added later by Feature #189.
 - [x] **Feedback:** One voluntary, uneditable submission by the ordering Customer within seven days of delivery, with separate 1–5 food, experience and agent ratings.
 - [x] **Updates:** The website timeline and mocked SMS cover placement, acceptance, preparation, readiness, pickup, delivery, cancellation and the Feedback invitation, in the Order language. Failed SMS does not block fulfilment and stays visible for operator attention.
 

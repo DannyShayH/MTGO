@@ -27,12 +27,13 @@ and there is no production environment.
 `STAGING_DEPLOY_ENABLED=true`. Every delivery to `main` is deployed to the
 Droplet.
 
-**Public URLs:** not yet filled in by the repository admin. The hostnames
-below are the placeholders from `deploy/staging/.env.template`.
+**Public URLs:** the public site is [mtogo.corral.dk](https://mtogo.corral.dk).
+The other two hostnames are still the placeholders from
+`deploy/staging/.env.template`.
 
 | Service               | URL                                   | Notes                                                            |
 | --------------------- | ------------------------------------- | ---------------------------------------------------------------- |
-| Storefront            | `https://staging.example.org`         | Customer ordering with synthetic Restaurants and menus           |
+| Storefront            | <https://mtogo.corral.dk>             | Customer ordering with synthetic Restaurants and menus           |
 | Backend API and Admin | `https://api.staging.example.org`     | Admin dashboard at `/app`, only for authenticated administrators |
 | Partner app           | `https://partner.staging.example.org` | Restaurant staff sign-in                                         |
 
@@ -265,7 +266,7 @@ Customers receive their verification email; without it the backend only logs
 the email. `RESEND_FROM_EMAIL` is optional and defaults to
 `MTogo <noreply@corral.dk>`. `ORS_API_KEY`, an openrouteservice free Standard
 key, is optional too: without it the Delivery agent workspace shows "Distance
-unavailable":
+unavailable" and new Orders get no Arrival estimate:
 
 ```bash
 sudo install -o root -g root -m 600 /dev/null /srv/mtogo-staging/.env
@@ -468,7 +469,7 @@ and that the storefront renders `/dk/store`. By hand:
 key=$(sudo mtogo-deploy.sh psql -tA -c \
   "select token from api_key where type='publishable' and revoked_at is null limit 1" < /dev/null)
 curl -sS -H "x-publishable-api-key: $key" https://api.staging.example.org/store/regions | head -c 300
-curl -sS https://staging.example.org/dk/store | grep -c MTOGO
+curl -sS https://mtogo.corral.dk/dk/store | grep -c MTOGO
 ```
 
 The first `curl` must return JSON with a region; the second a count above
@@ -679,7 +680,8 @@ sudo mtogo-deploy.sh compose run --rm migrate npm exec --no -- medusa exec ./src
 
 The demo world (#258; [operations monitoring](/MTGO/product/operations-monitoring/),
 Q26–Q35) fills staging with three Copenhagen months of activity: Restaurant
-Scarpetta and two more prime Restaurants, sixteen general Restaurants, about
+Scarpetta and two more prime Restaurants, sixteen general Restaurants, a
+newcomer without history (Dosa Darbar), about
 400 Customers, 25 Delivery agents and about 3,800 Orders through the real
 workflows, with Feedback, statements and a fresh "now". The plan and its
 rules are in `apps/backend/src/lib/demo-world/`; the seed is
@@ -718,6 +720,16 @@ demonstration. A rerun first delivers the earlier "now" deliveries an agent
 still holds, so every agent is free again. The last log lines name the logins (operator, the three prime
 Restaurants' staff, agents) without the password or any Customer's email.
 
+**Arrival estimates (#56).** A new as soon as possible Order shows its
+estimate once the Restaurant accepts it. From Restaurant Scarpetta it is
+history-based (`basis: restaurant_history`); from Dosa Darbar, which has no
+seeded Orders, it is default-based (`basis: platform_defaults`). Set
+`MTOGO_FF_ARRIVAL_ESTIMATE=true` and `ORS_API_KEY` in the Droplet `.env`
+first. Without the key, both show "No arrival estimate available right now".
+Both Restaurants deliver to 2200, 2100 and 2400, so one Customer can order
+from both. Deliver fewer than five Orders from Dosa Darbar in any 30 days,
+since the fifth makes its estimates history-based too.
+
 On staging the seed finds Scarpetta by its id and adds only its missing dishes
 and drinks, one staff member and demo Orders; its existing dishes, photos,
 settings and staff stay as they are. It moves Scarpetta's creation and first
@@ -744,7 +756,7 @@ through the partner app's photo workflow, acting as each Restaurant's
 authorized staff. Both keep a photo that is already there, so a rerun adds
 nothing; the demo world seed runs both the same way.
 
-- `seed-demo-covers` gives every staging Restaurant a cover
+- `seed-demo-covers` gives every staging Restaurant except Dosa Darbar a cover
   (`src/lib/demo-world/covers/`). `DEMO_COVERS_REPLACE=1` replaces existing
   covers.
 - `seed-demo-dish-photos` gives every dish and drink of Restaurant Scarpetta,

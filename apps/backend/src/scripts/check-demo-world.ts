@@ -16,6 +16,8 @@
  * daily job finalized before its storm was seeded only warns, since a
  * long-lived database cannot show it; Orders in a
  * finalized month are not compared with the plan, since a rerun keeps them.
+ * Scarpetta has the history for a history-based Arrival estimate and the
+ * newcomer too little (#310); a newcomer with hand-made deliveries only warns.
  * It prints what it found and fails on the first kind of mismatch. Neither
  * passwords nor Customer emails are printed.
  */
@@ -36,10 +38,15 @@ import {
 import { AGENT_BONUS_MODULE } from "../modules/agent-bonus"
 import type AgentBonusModuleService from "../modules/agent-bonus/service"
 import { latestMonthDueForFinalization } from "../workflows/agent-bonus/calculation"
-import { DEMO_WORLD_RESTAURANTS } from "../lib/demo-world/restaurants"
+import {
+  DEMO_WORLD_RESTAURANTS,
+  NEWCOMER_RESTAURANT_KEY,
+} from "../lib/demo-world/restaurants"
 import { syntheticSeedAllowed } from "../lib/synthetic-seed-allowed"
 import { FEEDBACK_MODULE } from "../modules/feedback"
 import type FeedbackModuleService from "../modules/feedback/service"
+import { ORDER_OPERATION_MODULE } from "../modules/order-operation"
+import type OrderOperationModuleService from "../modules/order-operation/service"
 import { RESTAURANT_MODULE } from "../modules/restaurant"
 import type RestaurantModuleService from "../modules/restaurant/service"
 import { RESTAURANT_FINANCE_MODULE } from "../modules/restaurant-finance"
@@ -47,6 +54,7 @@ import type RestaurantFinanceModuleService from "../modules/restaurant-finance/s
 import { DELIVERY_MODULE } from "../modules/delivery"
 import type DeliveryModuleService from "../modules/delivery/service"
 import { readRestaurantWithMenu } from "../workflows/menu/steps/read-menu"
+import { estimateBasisOf } from "../workflows/order-operations/arrival-estimate"
 import { statementMonths } from "../workflows/restaurant-finance/statement-rules"
 import { copenhagenMonthPeriod } from "../workflows/shared/copenhagen-time"
 import {
@@ -325,6 +333,33 @@ async function checkMonths(
   return { ended, closed: closures.length, expected }
 }
 
+/**
+ * The basis a new Order's Arrival estimate would have now (#308, #310):
+ * Scarpetta's own history, the platform defaults at the newcomer.
+ */
+async function checkArrivalEstimates(
+  { container, now, fail, warn }: Check,
+  idOf: Map<string, string>,
+) {
+  const operations = container.resolve<OrderOperationModuleService>(
+    ORDER_OPERATION_MODULE,
+  )
+  const found: string[] = []
+  for (const [key, expected, report] of [
+    ["scarpetta", "restaurant_history", fail],
+    [NEWCOMER_RESTAURANT_KEY, "platform_defaults", warn],
+  ] as const) {
+    const id = idOf.get(key)
+    if (!id) continue
+    const statistics = await operations.restaurantPhaseStatistics(id, now)
+    const { name } = estimateBasisOf(statistics)
+    found.push(`${key} ${name} (${statistics.qualifying_orders} Orders)`)
+    if (name !== expected)
+      report(`A new Order at ${key} shows ${name} instead of ${expected}`)
+  }
+  return found
+}
+
 export default async function checkDemoWorld({ container }: ExecArgs) {
   const config = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
   if (
@@ -358,10 +393,16 @@ export default async function checkDemoWorld({ container }: ExecArgs) {
     fail: (message) => failures.push(message),
     warn: (message) => warnings.push(message),
   }
-  const ids = [...(await checkRestaurants(check)).values()]
+  const idOf = await checkRestaurants(check)
+  const ids = [...idOf.values()]
   await checkLogins(check)
   const history = await checkHistory(check, ids)
-  const months = await checkMonths(check, ids)
+  // The newcomer's months start when it was seeded, not with the window.
+  const months = await checkMonths(
+    check,
+    check.plan.restaurants.flatMap(({ key }) => idOf.get(key) ?? []),
+  )
+  const bases = await checkArrivalEstimates(check, idOf)
   const bonus = await checkBonusMonths(check)
   const { seeded } = history
   const unfulfilled = seeded.filter(({ outcome }) => outcome !== "delivered")
@@ -374,6 +415,7 @@ export default async function checkDemoWorld({ container }: ExecArgs) {
         `  ${seeded.length} history Orders on plan (${share.toFixed(1)}% unfulfilled), ${history.rated} rated; ${history.later} planned since the last run.`,
         `  Closed months: ${months.closed} of ${months.expected} (${months.ended.join(", ") || "none ended"}).`,
         `  Finalized Bonus months: ${bonus.join(", ") || "none"}.`,
+        `  Arrival estimates: ${bases.join(", ")}.`,
         ...warnings.map((warning) => `WARNING: ${warning}`),
         failures.length
           ? `FAILED:\n  ${failures.join("\n  ")}`

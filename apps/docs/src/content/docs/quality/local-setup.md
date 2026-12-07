@@ -42,7 +42,7 @@ Development happens inside the devcontainer, so everyone has the same Node, tool
    npm run dev
    ```
 
-The admin dashboard runs on `http://localhost:9000/app` and the storefront on `http://localhost:8000`. To run the database integration suites from inside the devcontainer, use `cd apps/backend && npm run test:integration:modules` (it succeeds when there are no custom module tests yet) and `npm run test:integration:http`. The devcontainer sets `DB_HOST=localhost`, `DB_PORT`, `DB_USERNAME` and `DB_PASSWORD` itself, because Jest loads `.env.test` rather than `.env`, and Medusa's test runner forces SSL for any database host other than `localhost`. After pulling a change to `.devcontainer/`, run **Dev Containers: Rebuild and Reopen in Container**.
+The admin dashboard runs on `http://localhost:9000/app`, the storefront on `http://localhost:8000` and the partner app on `http://localhost:8100`. To run the database integration suites from inside the devcontainer, use `cd apps/backend && npm run test:integration:modules` (it succeeds when there are no custom module tests yet) and `npm run test:integration:http`. The devcontainer sets `DB_HOST=localhost`, `DB_PORT`, `DB_USERNAME` and `DB_PASSWORD` itself, because Jest loads `.env.test` rather than `.env`, and Medusa's test runner forces SSL for any database host other than `localhost`. After pulling a change to `.devcontainer/`, run **Dev Containers: Rebuild and Reopen in Container**.
 
 The devcontainer also installs an independent Docker engine and Compose through
 the Docker-in-Docker feature. Rebuild and reopen the container after adding this

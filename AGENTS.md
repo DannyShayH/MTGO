@@ -331,7 +331,7 @@ Issues live in GitHub Issues on `DannyShayH/MTGO`. Status lives on the Project b
 
 ### Domain docs
 
-Before grilling, specifying, breaking down or implementing an MTOGO Feature, read [docs/agents/domain.md](docs/agents/domain.md). It requires the agreed domain model, relevant ADRs and the Medusa Restaurant-Delivery Marketplace recipe compatibility review.
+Before grilling, specifying, breaking down or implementing an MTOGO Feature, read [docs/agents/domain.md](docs/agents/domain.md). It requires the agreed domain model and relevant ADRs.
 
 ## Git & commits
 

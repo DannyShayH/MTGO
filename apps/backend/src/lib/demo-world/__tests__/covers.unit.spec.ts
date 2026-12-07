@@ -7,15 +7,16 @@ import {
   demoStaffLoginFromEnv,
   describeDemoCovers,
 } from "../covers"
-import { DEMO_WORLD_RESTAURANTS } from "../restaurants"
+import { ESTABLISHED_RESTAURANTS } from "../restaurants"
 import { POPULATION_RESTAURANTS } from "../../statement-population-plan"
 
 const dir = join(__dirname, "../covers")
 
 describe("demo covers", () => {
-  it("gives every demo world Restaurant a cover", () => {
+  // The newcomer (#310) has none yet, as a Restaurant that just joined.
+  it("gives every demo world Restaurant with history a cover", () => {
     const covered = new Set(DEMO_COVERS.map(({ restaurant }) => restaurant))
-    const uncovered = DEMO_WORLD_RESTAURANTS.map(({ name }) => name).filter(
+    const uncovered = ESTABLISHED_RESTAURANTS.map(({ name }) => name).filter(
       (name) => !covered.has(name),
     )
     expect(uncovered).toEqual([])

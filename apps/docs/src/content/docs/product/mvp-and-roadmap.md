@@ -22,6 +22,14 @@ The [agreed Feature backlog](/MTGO/product/feature-backlog-proposal/) links fift
 
 These boundaries are recorded in [ADR-0004](/MTGO/architecture/decisions/0004-website-mvp-with-mocked-external-services/) and [ADR-0005](/MTGO/architecture/decisions/0005-single-restaurant-orders-and-historical-facts/). Inclusion of a journey does not commit every proposed detail to Must have scope.
 
+## Added after the MVP boundary
+
+| Addition                                                       | Record                                                                                                                                                                                                   |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live delivery map; the website timeline replaces mocked SMS    | [Customer Order tracking](/MTGO/product/customer-order-tracking/), Feature #50                                                                                                                           |
+| Cancel with partial refund, for operators                      | [ADR-0025](/MTGO/architecture/decisions/0025-operator-cancellation-with-a-partial-refund/)                                                                                                               |
+| Scheduled Orders for later the same day, behind a Feature flag | [Scheduled Orders](/MTGO/product/scheduled-orders-spec/), Feature #189, and [ADR-0024](/MTGO/architecture/decisions/0024-scheduled-orders-accepted-at-placement-and-released-before-the-requested-time/) |
+
 ## Provisional demo goals
 
 Five developers will pull Features in priority order and adjust the backlog as they learn. These are overall demo goals, not deadlines, time estimates or promises to finish a fixed amount of work each week. Business rules and dependencies will determine the final Feature ordering.

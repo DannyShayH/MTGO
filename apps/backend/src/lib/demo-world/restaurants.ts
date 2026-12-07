@@ -1,7 +1,7 @@
 /**
  * The demo world's Restaurants (#258): three prime Restaurants the team signs
- * in to and demonstrates, and general Restaurants that supply platform
- * activity. Every name, address and dish reads like a real Copenhagen
+ * in to and demonstrates, general Restaurants that supply platform activity,
+ * and a newcomer without history (#310). Every name, address and dish reads like a real Copenhagen
  * business; nothing visible says demo or synthetic.
  *
  * A dish's `allergens` lists what it contains, as `code` or
@@ -2138,6 +2138,111 @@ export const DEMO_WORLD_RESTAURANTS: DemoWorldRestaurant[] = [
       ]),
     ],
   }),
+  // The newcomer (NEWCOMER_RESTAURANT_KEY): no history.
+  general("dosa-darbar", "Dosa Darbar", "indian", {
+    street: "Guldbergsgade 24",
+    postal_code: "2200",
+    city: "København N",
+    phone: "+45 35 37 62 90",
+    contact: "namaste.dosadarbar",
+    staff: { first_name: "Kavita", last_name: "Iyer" },
+    delivery_area: ["2200", "2100", "2400"],
+    orders_per_day: 0,
+    food_quality: 4.3,
+    opens: 11 * HOUR,
+    closes: 22 * HOUR,
+    menu: [
+      category("dosa", "Dosa", "Dosa", [
+        dish(
+          "masala-dosa",
+          "main",
+          "Masala dosa",
+          "Masala dosa",
+          119,
+          ["mustard"],
+          {
+            description: [
+              "Sprød ris- og linsepandekage med krydrede kartofler, sambar og kokoschutney.",
+              "Crisp rice and lentil crepe with spiced potatoes, sambar and coconut chutney.",
+            ],
+            labels: ["chili"],
+          },
+        ),
+        dish(
+          "paneer-dosa",
+          "main",
+          "Paneer dosa",
+          "Paneer dosa",
+          129,
+          ["milk", "mustard"],
+          { labels: ["chili", "garlic"] },
+        ),
+        dish(
+          "chicken-dosa",
+          "main",
+          "Dosa med kylling Chettinad",
+          "Chicken Chettinad dosa",
+          135,
+          ["mustard"],
+          { labels: ["chili", "garlic"] },
+        ),
+      ]),
+      category("curry", "Karry", "Curry", [
+        dish(
+          "chana-masala",
+          "main",
+          "Chana masala med ris",
+          "Chana masala with rice",
+          115,
+          [],
+          { labels: ["chili", "garlic"] },
+        ),
+        dish(
+          "butter-chicken",
+          "main",
+          "Butter chicken med ris",
+          "Butter chicken with rice",
+          139,
+          ["milk"],
+          { labels: ["garlic"] },
+        ),
+        dish(
+          "palak-paneer",
+          "main",
+          "Palak paneer med ris",
+          "Palak paneer with rice",
+          125,
+          ["milk"],
+          { labels: ["garlic"] },
+        ),
+      ]),
+      category("sides", "Tilbehør", "Sides", [
+        dish(
+          "samosa",
+          "side",
+          "Samosa (2 stk.)",
+          "Samosa (2 pcs)",
+          49,
+          [GLUTEN],
+          { labels: ["chili"] },
+        ),
+        dish(
+          "naan",
+          "side",
+          "Hvidløgsnaan",
+          "Garlic naan",
+          35,
+          [GLUTEN, "milk"],
+          { labels: ["garlic"] },
+        ),
+        dish("raita", "side", "Raita", "Raita", 29, ["milk"]),
+      ]),
+      category("drinks", "Drikkevarer", "Drinks", [
+        dish("mango-lassi", "drink", "Mangolassi", "Mango lassi", 45, ["milk"]),
+        soda("cola", "Coca-Cola", "Coca-Cola"),
+      ]),
+    ],
+  }),
 ]
 
 /** A general Restaurant: it supplies activity more than it is demonstrated. */
@@ -2149,6 +2254,19 @@ function general(
 ): DemoWorldRestaurant {
   return { key, name, cuisine, prime: false, ...rest }
 }
+
+/**
+ * The Restaurant that has just joined: the seed creates it but plans it no
+ * history, so a new Order there shows a default-based Arrival estimate
+ * (#310). Its participation starts the day it is seeded. It delivers to
+ * Scarpetta's own postal code, so one Customer can order from both.
+ */
+export const NEWCOMER_RESTAURANT_KEY = "dosa-darbar"
+
+/** The Restaurants with planned history: all but the newcomer. */
+export const ESTABLISHED_RESTAURANTS = DEMO_WORLD_RESTAURANTS.filter(
+  ({ key }) => key !== NEWCOMER_RESTAURANT_KEY,
+)
 
 /** The general Restaurant paused for part of the current month. */
 export const PAUSED_RESTAURANT_KEY = "taperia-valby"

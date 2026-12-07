@@ -5,47 +5,91 @@ description: Technologies in use, their responsibilities, recorded rationale and
 
 import StackOverview from "../../../components/stack-overview.astro"
 
-MTOGO's stack, organised by responsibility. The inventory below describes the current implementation; planned infrastructure and unresolved decisions are listed separately.
+MTOGO's stack in the order an Order meets it: the apps people use, the backend and its data, the external services, and then how we build, test and run it. The page describes what is in use today; open questions are listed [at the end](#unresolved-decisions).
 
 <StackOverview />
 
-For the component diagram, service boundaries and deployment proposal, start with the [architecture overview](/MTGO/architecture/). The [dependency graph](/MTGO/architecture/dependency-graph/) shows the backend's actual imports.
+<figure class="docs-diagram docs-diagram-fit not-content">
+  <figcaption id="stack-flow-title">How the technologies connect</figcaption>
+  <div class="docs-diagram-scroll" role="region" aria-labelledby="stack-flow-title" tabindex="0">
+
+```mermaid
+flowchart TB
+    accTitle: MTOGO technology flow
+    accDescr: Customers use the storefront, Restaurant staff and Delivery agents the partner app, and MTOGO operators Medusa Admin. All three call the Medusa backend. The backend keeps data in PostgreSQL and Redis, photos in Tigris, gets routes from openrouteservice and sends email through Resend.
+    storefront["Storefront<br/>Customers"] -->|HTTP API| backend["Backend<br/>Medusa 2"]
+    partner["Partner app<br/>Restaurant staff,<br/>Delivery agents"] -->|HTTP API| backend
+    admin["Medusa Admin<br/>MTOGO operators"] -->|HTTP API| backend
+    backend --> data["Data<br/>PostgreSQL, Redis"]
+    backend -->|photos| tigris["Tigris"]
+    backend -->|routes| ors["openroute-<br/>service"]
+    backend -->|email| resend["Resend"]
+    class storefront,partner,admin,backend service
+    class data queue
+    class tigris,ors,resend entry
+```
+
+  </div>
+  <p class="docs-workflow-hint">On smaller screens, scroll the diagram horizontally.</p>
+</figure>
+
+The [architecture overview](/MTGO/architecture/) shows where this runs. The [dependency graph](/MTGO/architecture/dependency-graph/) shows the backend's actual imports.
+
+## Follow an Order through the stack
+
+| Step                                   | What happens                                                                           | Technology                                                                                                    |
+| -------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1. The Customer signs up               | The password is checked against known breaches and a verification email is sent        | Medusa auth, **Pwned Passwords**, **Resend**                                                                  |
+| 2. The Customer finds a Restaurant     | The storefront shows Restaurants, menus and food photos                                | **Next.js**, **Medusa**, photos from **Tigris** through the backend's `/photos` route                         |
+| 3. The Customer orders and pays        | Checkout validates the Order, takes a mocked payment and records it                    | Medusa workflows, its system payment provider, **PostgreSQL**                                                 |
+| 4. The Restaurant accepts and prepares | The Order appears in the queue without a reload; after acceptance the trip is measured | **Partner app**, Server-Sent Events, **Redis** event bus, **openrouteservice**                                |
+| 5. A Delivery agent delivers           | The agent sees distances, opens the route in a maps app and shares their location      | **Partner app**, **openrouteservice**, Google or Apple Maps links, the browser's Geolocation API              |
+| 6. The Customer follows the Order      | The timeline, the agent's position and the Arrival estimate update live                | Server-Sent Events, **Leaflet** with **OpenStreetMap** tiles; the estimate uses the openrouteservice duration |
+| 7. MTOGO settles and follows up        | Feedback, statements, bonuses and operations figures build on the recorded facts       | Medusa scheduled jobs, **PostgreSQL**, **Recharts** in Admin and the partner app                              |
 
 ## Frontend
 
-| Technology in use                                    | Responsibility                                                                                              |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Next.js 16 and React 19                              | Storefront routes, server-side data loading and interactive customer flows in `apps/storefront`.            |
-| Medusa JS SDK                                        | Calls the backend's HTTP API from the storefront, keeping commerce operations in Medusa.                    |
-| Tailwind CSS 3 and Medusa UI preset                  | Storefront styling and shared design tokens. Local UI components also use Headless UI and Radix primitives. |
-| React InstantSearch and Medusa InstantSearch adapter | Navbar search, product results, sorting and refinements through Medusa's search endpoint.                   |
-| Next.js 16 and Medusa UI                             | The partner app for Restaurant staff in `apps/partner` (ADR-0017), calling `/partner/*` from its server.    |
-| `packages/i18n` and `packages/ui`                    | Danish and English text keyed by API codes, and MTOGO design tokens on Medusa UI's Tailwind preset.         |
+| Technology in use                           | Responsibility                                                                                                                                                                                                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Next.js 16 and React 19                     | The Customers' storefront in `apps/storefront`, and the partner app for Restaurant staff and Delivery agents in `apps/partner` ([ADR-0017](/MTGO/architecture/decisions/0017-partner-app-for-restaurant-staff-and-delivery-agents/)). Both load data on the server. |
+| Medusa Admin with React 18                  | The operators' dashboard, served by the backend and extended in `apps/backend/src/admin`. English only ([ADR-0018](/MTGO/architecture/decisions/0018-english-only-medusa-admin-for-operators/)).                                                                    |
+| Medusa JS SDK                               | Calls the backend's HTTP API from the apps, keeping business operations in Medusa.                                                                                                                                                                                  |
+| Tailwind CSS 3, Medusa UI and `packages/ui` | Styling on MTOGO's design tokens. The storefront also uses Headless UI and Radix primitives.                                                                                                                                                                        |
+| `packages/i18n`                             | Danish and English text keyed by API codes.                                                                                                                                                                                                                         |
+| Leaflet                                     | The Customer's delivery map, drawn on OpenStreetMap tiles.                                                                                                                                                                                                          |
+| Recharts and `packages/charts`              | The operations charts shared by Admin and the partner app.                                                                                                                                                                                                          |
+| Server-Sent Events                          | Live Order queues, Delivery lists and Order tracking without a reload.                                                                                                                                                                                              |
+| `packages/next-react`                       | Keeps each Next.js app on its own React 19 copy, apart from Admin's React 18.                                                                                                                                                                                       |
 
-The storefront builds on the Medusa Next.js starter. Its practical benefit is an existing commerce UI and SDK integration to extend for MTOGO. The original selection rationale is [not yet recorded](#unresolved-decisions).
-
-### What search connects to
-
-`apps/storefront/src/lib/search-client.ts` creates the InstantSearch adapter with the Medusa SDK and the path `/store/search`. Both the navbar search and store listing mount it. Backend middleware exposes the `product` index, defined in `apps/backend/src/search/product.ts`, with product fields, facets and prices. The installed Medusa default configuration selects its PostgreSQL search provider, and `medusa-config.ts` does not override it.
-
-This is an implemented search path, rather than an installed but unused dependency. It does not establish a final team decision on a search engine. No external Algolia service is configured by this path. The team still needs to evaluate the current implementation and record its choice.
+The storefront builds on the Medusa Next.js starter, which gave us a commerce UI and SDK integration to extend. The starter's InstantSearch product page at `/store` still exists, but MTOGO's Restaurant browsing does not use it.
 
 ## Backend and database
 
-| Technology in use              | Responsibility                                                                                                                               |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Medusa 2.22.3                  | Commerce API and admin dashboard. Custom business logic follows the API route → workflow → module layering.                                  |
-| React 18 and Medusa UI         | Admin interface, separate from the React 19 storefront.                                                                                      |
-| PostgreSQL 16                  | Local commerce database in Docker Compose and disposable database for CI integration tests. Medusa reads its connection from `DATABASE_URL`. |
-| Redis 7                        | Event bus, workflow engine and locking for Medusa in the devcontainer. Medusa reads its connection from `REDIS_URL`.                         |
-| Medusa migrations              | Database schema changes and initial data setup, run with the Medusa CLI.                                                                     |
-| Medusa system payment provider | Mock checkout using `pp_system_default`, enabled by the initial data seed.                                                                   |
+| Technology in use              | Responsibility                                                                                                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Medusa 2.22                    | The API, Admin and scheduled jobs as a modular monolith. Custom logic follows the API route → workflow → module layering. MTOGO's own modules are in `apps/backend/src/modules`.                 |
+| PostgreSQL 16                  | All business data, in development, CI and staging. Medusa reads its connection from `DATABASE_URL`.                                                                                              |
+| Redis 7                        | Event bus, workflow engine, locking and sessions, in the devcontainer and on staging. Medusa reads its connection from `REDIS_URL`.                                                              |
+| Medusa migrations              | Database schema changes and initial data setup, run with the Medusa CLI.                                                                                                                         |
+| sharp                          | Turns uploaded Restaurant and dish photos into small WebP files.                                                                                                                                 |
+| Winston and `packages/logging` | Safe, structured application logs that carry a request ID across the apps ([ADR-0019](/MTGO/architecture/decisions/0019-safe-application-logging-and-request-correlation/)).                     |
+| Feature flags                  | Default-off `MTOGO_FF_*` variables release a Feature separately from its deployment ([ADR-0022](/MTGO/architecture/decisions/0022-default-off-feature-flags-separate-release-from-deployment/)). |
 
-Medusa supplies the commerce modules and workflow model that the project extends as a modular monolith. PostgreSQL provides persistent commerce storage; the same major version in development and integration CI reduces environment differences. Redis replaces Medusa's local event bus, in-memory workflow engine and in-memory locking, which Medusa does not recommend for production, so event, workflow and locking problems show up in development. Without `REDIS_URL`, as in CI and the browser verification harness, Medusa keeps those local fallbacks. These are practical benefits of the implementation; the original selection rationale is [not yet recorded](#unresolved-decisions).
+Redis replaces Medusa's local event bus, in-memory workflow engine and in-memory locking, which Medusa does not recommend for production. Without `REDIS_URL`, as in CI and the browser verification harness, Medusa keeps those local fallbacks.
 
-**Payment is a mock solution.** The storefront contains Stripe and Adyen integration code and dependencies inherited from the starter, but the backend configuration registers no real payment provider. They are not confirmed live payment technologies. No real payment provider needs to be selected for the current scope.
+See the [backend documentation](/MTGO/architecture/modules/backend/) for code locations and commands.
 
-See [backend documentation](/MTGO/architecture/modules/backend/) for code locations and commands rather than duplicating that reference here.
+## External services
+
+| Service                                                 | What we use it for                                                                                            | Without it                                                                               |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [Tigris](https://www.tigrisdata.com)                    | Private S3-compatible storage for Restaurant and dish photos on staging (`PHOTO_S3_*`)                        | Development stores photos in `apps/backend/static`; staging requires the key             |
+| [openrouteservice](https://openrouteservice.org)        | Geocoding and cycling distances and durations, for Delivery agents and the Arrival estimate (`ORS_API_KEY`)   | Distances show as unavailable, and new Orders get no Arrival estimate                    |
+| [Resend](https://resend.com)                            | Account emails (`RESEND_API_KEY`), and Grafana's alert emails with a key of its own                           | The backend captures emails in a private mailbox, so nobody receives a verification link |
+| [OpenStreetMap](https://www.openstreetmap.org)          | Map tiles in the Customer's browser; no key                                                                   | The map fails, but the Order timeline keeps working                                      |
+| [Pwned Passwords](https://haveibeenpwned.com/Passwords) | Refuses passwords known from breaches. Only the first five characters of the password's hash are sent; no key | `PWNED_PASSWORD_CHECK=false` turns the check off                                         |
+
+**Payment is a mock.** Checkout uses Medusa's system payment provider (`pp_system_default`, [ADR-0004](/MTGO/architecture/decisions/0004-website-mvp-with-mocked-external-services/)). The storefront still contains Stripe and Adyen code from the starter, but the backend registers neither.
 
 ## Shared development environment
 
@@ -122,50 +166,63 @@ Recorded decisions explain the important metrics tradeoffs:
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Jest, SWC and Medusa test utilities          | Backend unit, module integration and HTTP integration suites. Jest fits Medusa's existing test harness; SWC transforms TypeScript for the tests.          |
 | Vitest                                       | Docs tooling and chart calculation tests. It fits the docs app's ESM, Vite and TypeScript setup without the backend's Medusa-specific Jest configuration. |
+| Playwright                                   | Browser journeys through the production builds of the storefront, partner app and Admin, run by the ready flow.                                           |
+| SonarQube Cloud                              | [Static analysis](/MTGO/quality/static-analysis/) and the quality gate on every delivery to `main`.                                                       |
 | ESLint and Medusa ESLint plugin              | Storefront lint and backend framework rules catch invalid patterns as well as style problems.                                                             |
 | dependency-cruiser                           | Enforces architecture boundaries and generates the backend dependency graph, preventing accidental coupling.                                              |
 | Prettier, markdownlint and cspell            | Shared formatting, Markdown and spelling checks through gh-insitu.                                                                                        |
 | Starlight link validator and base-path check | The docs build rejects broken internal links; the follow-up check verifies the `/MTGO/` deployment base.                                                  |
 
-[ADR-0001: Vitest for the docs app](/MTGO/architecture/decisions/0001-vitest-for-the-docs-app/) records the deliberate choice to keep Jest for Medusa and use Vitest for documentation tooling. Playwright is installed, and the devcontainer installs Chromium for browser inspection, but neither app currently defines a Playwright test suite. It is not an automated CI test gate.
+[ADR-0001: Vitest for the docs app](/MTGO/architecture/decisions/0001-vitest-for-the-docs-app/) records the deliberate choice to keep Jest for Medusa and use Vitest for documentation tooling. [Browser verification](/MTGO/quality/browser-verification/) lists what the Playwright journeys cover.
 
 ## CI/CD and hosting
 
-GitHub Actions runs on `ubuntu-latest`. TakT shares its quality commands through `.insitu.yml`:
+| Technology in use         | Responsibility                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| GitHub Actions            | Every check, build and deployment, on `ubuntu-latest`. TakT shares the quality commands through `.insitu.yml`.                |
+| GitHub Container Registry | Stores the backend, partner and storefront images, tagged with the commit SHA.                                                |
+| DigitalOcean Droplet      | Hosts staging, the only application environment. `deploy/staging/` holds the images, the Compose stack and the deploy script. |
+| Docker Compose and Caddy  | Compose runs the apps and Redis. The Caddy and PostgreSQL that already run on the Droplet provide HTTPS and the database.     |
+| GitHub Pages              | Hosts this docs site.                                                                                                         |
 
-1. Issue-branch pushes run the `trunk-worthy` checks: spelling, Markdown, formatting, backend unit tests and architecture rules. The pre-commit hook runs the same checks.
-2. Delivery to a ready branch runs lint, backend coverage and integration tests with PostgreSQL 16, then docs tests, type checking, build and link checks. Only a successful ready flow merges to `main`.
-3. The `main` workflow publishes the tested docs artifact to GitHub Pages. A scheduled workflow also collects fresh board data and rebuilds the docs daily.
-4. The `main` workflow also builds release images for the delivered commit and deploys them to the staging Droplet when the repository admin has activated staging deployment. See [staging deployment](/MTGO/quality/staging-deployment/).
-5. The release workflow verifies that a version tag belongs to `main`, but its production deployment step is still a placeholder.
+From a commit to staging:
 
-These checks automate the team's trunk-based workflow and keep the deployed documentation tied to a validated build. See the [way of working](/MTGO/way-of-working/) for team policies.
+1. **Issue branch.** `gh wrapup` and each push run the `trunk-worthy` checks, such as spelling, formatting, lint, unit tests and architecture rules.
+2. **Ready flow.** `gh deliver` starts lint, the backend suites with coverage, application builds with Playwright journeys, and the docs build. Only a successful run merges to `main`.
+3. **Main.** The delivered commit is analysed by SonarQube Cloud, the docs are published, and the images are built and [deployed to staging](/MTGO/quality/staging-deployment/) while staging deployment is enabled.
+4. **Release.** A developer [tags a version](/MTGO/way-of-working/releasing/) on a commit already on staging. The release workflow verifies the tag and deploys nothing.
 
-### Decided and planned
+A scheduled workflow also collects fresh board data and rebuilds the docs daily. See the [way of working](/MTGO/way-of-working/) for team policies.
 
-| Technology or decision    | Status                                                                                                                                                                                                      |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| DigitalOcean Droplet      | Application host for staging. `deploy/staging/` holds the release images, the Compose stack and the deploy script; the [architecture overview](/MTGO/architecture/#application-hosting) shows the topology. |
-| Caddy and Docker services | The Caddy already running on the Droplet terminates HTTPS for the staging stack. There is no production environment.                                                                                        |
+## Monitoring
+
+| Technology in use            | Responsibility                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| Prometheus and Node Exporter | Collect the backend's request metrics and the Droplet's CPU, memory and disk. |
+| Grafana                      | Login-protected dashboards, and alert emails through Resend.                  |
+| Loki and Alloy               | Approved application events in Grafana; optional (`STAGING_LOGS_ENABLED`).    |
+
+The stack runs beside staging as a separate Compose project; see [staging request monitoring](/MTGO/quality/staging-request-monitoring/).
 
 ## Unresolved decisions
 
-- **Search:** evaluate the current PostgreSQL-backed Medusa search implementation and decide whether to keep it or use another engine. InstantSearch is the UI integration already in code, not evidence of a final engine decision.
-- **Selection rationale:** record the team's reasons and considered alternatives for TypeScript, Medusa, Next.js, PostgreSQL, Redis, npm/Turborepo, Astro/Starlight, ECharts and the DigitalOcean Droplet. Their responsibilities and practical benefits are described above; those are not substitutes for a confirmed historical rationale. The old docs site brief is superseded draft input, not an approved decision record.
-- **Application operations:** staging uses its own database in the Droplet's existing PostgreSQL container, keeps uploads in a Docker volume and takes a dump before every migration ([staging deployment](/MTGO/quality/staging-deployment/)). Off-Droplet backups, monitoring and a production environment are undecided.
+- **Search:** decide whether to keep or remove the starter's product search, which Restaurant browsing does not use.
+- **Selection rationale:** record the team's reasons and considered alternatives for TypeScript, Medusa, Next.js, PostgreSQL, Redis, npm/Turborepo, Astro/Starlight, ECharts, Tigris, openrouteservice, Resend and the DigitalOcean Droplet. The responsibilities above are not substitutes for a confirmed historical rationale.
+- **Application operations:** staging is dumped before every migration, but off-Droplet backups and a production environment are undecided. Tigris photos are not part of the database dump.
 
 ## Sources and maintenance
 
 Use the source configuration for exact versions; this page records major versions where they help distinguish environments. An installed dependency alone does not establish that a service is in use.
 
-| Area                        | Source of truth                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Runtime and workspace       | [Root package.json](https://github.com/DannyShayH/MTGO/blob/main/package.json) and [Turbo tasks](https://github.com/DannyShayH/MTGO/blob/main/turbo.json)                                                                                                                                                                                                                                                                                                                                                         |
-| Storefront                  | [Packages](https://github.com/DannyShayH/MTGO/blob/main/apps/storefront/package.json), [search client](https://github.com/DannyShayH/MTGO/blob/main/apps/storefront/src/lib/search-client.ts) and [store template](https://github.com/DannyShayH/MTGO/blob/main/apps/storefront/src/modules/store/templates/index.tsx)                                                                                                                                                                                            |
-| Backend, search and payment | [Packages](https://github.com/DannyShayH/MTGO/blob/main/apps/backend/package.json), [configuration](https://github.com/DannyShayH/MTGO/blob/main/apps/backend/medusa-config.ts), [search middleware](https://github.com/DannyShayH/MTGO/blob/main/apps/backend/src/api/middlewares.ts), [product index](https://github.com/DannyShayH/MTGO/blob/main/apps/backend/src/search/product.ts) and [initial seed](https://github.com/DannyShayH/MTGO/blob/main/apps/backend/src/migration-scripts/initial-data-seed.ts) |
-| Development environment     | [Compose services](https://github.com/DannyShayH/MTGO/blob/main/.devcontainer/compose.yaml) and [devcontainer](https://github.com/DannyShayH/MTGO/blob/main/.devcontainer/devcontainer.json)                                                                                                                                                                                                                                                                                                                      |
-| Documentation               | [Packages](https://github.com/DannyShayH/MTGO/blob/main/apps/docs/package.json), [site configuration](https://github.com/DannyShayH/MTGO/blob/main/apps/docs/astro.config.mjs) and [chart implementation](https://github.com/DannyShayH/MTGO/blob/main/apps/docs/src/charts/draw-chart.ts)                                                                                                                                                                                                                        |
-| Quality and delivery        | [Shared checks](https://github.com/DannyShayH/MTGO/blob/main/.insitu.yml) and [GitHub workflows](https://github.com/DannyShayH/MTGO/tree/main/.github/workflows)                                                                                                                                                                                                                                                                                                                                                  |
-| Explicit team decisions     | [Issue #23](https://github.com/DannyShayH/MTGO/issues/23), [Redis issue #21](https://github.com/DannyShayH/MTGO/issues/21) and the ADRs linked above                                                                                                                                                                                                                                                                                                                                                              |
+| Area                       | Source of truth                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime and workspace      | [Root package.json](https://github.com/DannyShayH/MTGO/blob/main/package.json) and [Turbo tasks](https://github.com/DannyShayH/MTGO/blob/main/turbo.json)                                                                                                                                                                                                                       |
+| Storefront and partner app | [Storefront packages](https://github.com/DannyShayH/MTGO/blob/main/apps/storefront/package.json), [partner packages](https://github.com/DannyShayH/MTGO/blob/main/apps/partner/package.json) and [map provider](https://github.com/DannyShayH/MTGO/blob/main/apps/storefront/src/modules/order/components/delivery-map/provider.ts)                                             |
+| Backend and services       | [Packages](https://github.com/DannyShayH/MTGO/blob/main/apps/backend/package.json), [configuration](https://github.com/DannyShayH/MTGO/blob/main/apps/backend/medusa-config.ts), [routing module](/MTGO/architecture/modules/backend-modules-routing/) and [initial seed](https://github.com/DannyShayH/MTGO/blob/main/apps/backend/src/migration-scripts/initial-data-seed.ts) |
+| Hosting and monitoring     | [Staging stack](https://github.com/DannyShayH/MTGO/tree/main/deploy/staging) and [monitoring stack](https://github.com/DannyShayH/MTGO/tree/main/deploy/monitoring)                                                                                                                                                                                                             |
+| Development environment    | [Compose services](https://github.com/DannyShayH/MTGO/blob/main/.devcontainer/compose.yaml) and [devcontainer](https://github.com/DannyShayH/MTGO/blob/main/.devcontainer/devcontainer.json)                                                                                                                                                                                    |
+| Documentation              | [Packages](https://github.com/DannyShayH/MTGO/blob/main/apps/docs/package.json), [site configuration](https://github.com/DannyShayH/MTGO/blob/main/apps/docs/astro.config.mjs) and [chart implementation](https://github.com/DannyShayH/MTGO/blob/main/apps/docs/src/charts/draw-chart.ts)                                                                                      |
+| Quality and delivery       | [Shared checks](https://github.com/DannyShayH/MTGO/blob/main/.insitu.yml) and [GitHub workflows](https://github.com/DannyShayH/MTGO/tree/main/.github/workflows)                                                                                                                                                                                                                |
+| Explicit team decisions    | [Issue #23](https://github.com/DannyShayH/MTGO/issues/23), [Redis issue #21](https://github.com/DannyShayH/MTGO/issues/21) and the ADRs linked above                                                                                                                                                                                                                            |
 
 Update this page in the same issue that changes a technology, integration or deployment status. Keep the summary and detailed inventory aligned. For a significant decision, record the context, alternatives and consequences in `docs/adr/` and link it here. Use the page's edit link and last-updated date to trace changes.

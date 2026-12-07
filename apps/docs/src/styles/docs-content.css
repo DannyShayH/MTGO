@@ -485,6 +485,11 @@ main footer .meta a {
   min-width: 76rem;
 }
 
+/* A small diagram that fits the text column instead of scrolling on a desktop */
+.sl-markdown-content figure.docs-diagram.docs-diagram-fit pre.mermaid {
+  min-width: 40rem;
+}
+
 /* Releases timeline */
 .release-timeline {
   --release-rail: var(--sl-color-hairline);

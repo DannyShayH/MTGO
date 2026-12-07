@@ -137,7 +137,7 @@ registered-photo presentation. The new table and detail panel share one photo
 component and the existing attachment registry. They do not copy expiring URLs
 into native Product or historical Order fields, or add a second upload flow.
 The remaining native thumbnail integration is recorded in the
-[recipe gap audit](https://github.com/DannyShayH/MTGO/blob/main/apps/docs/src/content/docs/architecture/restaurant-recipe-gap-audit.md).
+[recipe gap audit](https://github.com/DannyShayH/MTGO/blob/1e6bb32fc756a980ec9c8a1d7ef2d78703d4380b/apps/docs/src/content/docs/architecture/restaurant-recipe-gap-audit.md).
 
 Follow-up inspection (17 November 2026): the Restaurant table was rendered from
 its actual component with 23 fixture dishes in Chromium at 320px and 1280px.

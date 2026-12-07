@@ -21,13 +21,13 @@ Admin on GitHub (secrets, branch protection): Danny.
 
 ## 2. The board
 
-[GitHub Project](https://github.com/users/DannyShayH/projects/2) with five columns:
+[GitHub Project](https://github.com/users/DannyShayH/projects/2) with five columns for work items, and a Features column for Feature parents:
 
 | Column             | Policy to enter                                                                      | WIP limit |
 | ------------------ | ------------------------------------------------------------------------------------ | --------- |
 | Backlog            | Anyone (or an agent) can add an issue. Use the MoM template                          | none      |
-| Ready              | A person checks: clear problem, acceptance criteria, size M or smaller, priority set | 5         |
-| In Progress        | Started with `gh workon`, only when the WIP limit allows                             | 3         |
+| Ready              | A person checks: clear problem, acceptance criteria, size M or smaller, priority set | 10        |
+| In Progress        | Started with `gh workon`, only when the WIP limit allows                             | 5         |
 | Delivery Initiated | Delivered with `gh deliver`, waiting for the ready flow                              | 2         |
 | Done               | Set automatically when the ready flow closes the issue                               | none      |
 

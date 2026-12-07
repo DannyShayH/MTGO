@@ -49,6 +49,10 @@ export const DEMO_DESCRIPTIONS: Record<string, { da: string; en: string }> = {
     da: "Nordindiske karryretter fra tandoorovnen, med naan og basmatiris lavet hver dag.",
     en: "North Indian curries from the tandoor, with naan and basmati rice made every day.",
   },
+  "Dosa Darbar": {
+    da: "Sydindiske dosaer, karryretter og hjemmelavede chutneyer på Nørrebro.",
+    en: "South Indian dosas, curries and homemade chutneys in Nørrebro.",
+  },
   "Fjordens Fiskebar": {
     da: "Fisk og skaldyr fra de danske farvande: fiskefrikadeller, rejer og dagens fangst.",
     en: "Fish and seafood from Danish waters: fish cakes, prawns and the catch of the day.",

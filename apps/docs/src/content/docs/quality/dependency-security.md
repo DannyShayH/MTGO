@@ -22,7 +22,7 @@ install's audit summary can show only a subset of these findings.
 | `zod`   | Upgrade the backend's direct dependency from 4.2.0 to 4.6.7 within major version 4.                                                 | [Oversized collection memory exhaustion](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)                                                                                                                                                                            |
 | `ajv`   | Override only the dependency of `@rushstack/node-core-library` to `^8.18.0`. Keep the existing ESLint overrides on major version 6. | [ReDoS with the data option](https://github.com/advisories/GHSA-2g4f-4pwh-qvx6)                                                                                                                                                                                        |
 
-Medusa remains on 2.22.3. These fixes do not require upgrading Medusa or forcing
+Medusa stayed on 2.22.3 in this review (it is 2.22.4 since [the Dependabot review](#dependency-verification-batch-on-9-november-2026)). These fixes do not require upgrading Medusa or forcing
 new major versions into its dependency tree. Do not run `npm audit fix --force`:
 its proposed changes include incompatible downgrades of Jest and Next's lint
 configuration.
@@ -66,7 +66,7 @@ The root `allowScripts` field contains version-pinned approvals generated with
 | --------------------- | ---------------- | ------------------------------------------------------------------------------- |
 | `@swc/core`           | 1.16.21          | Native compiler setup for Medusa and Jest.                                      |
 | `esbuild`             | 0.28.2           | Platform binary setup for the build tools.                                      |
-| `@medusajs/telemetry` | 2.22.3           | Medusa's post-install setup. Approval does not configure telemetry preferences. |
+| `@medusajs/telemetry` | 2.22.4           | Medusa's post-install setup. Approval does not configure telemetry preferences. |
 | `msgpackr-extract`    | 3.0.6            | Optional native MessagePack acceleration.                                       |
 | `protobufjs`          | 7.6.6            | Dependency version compatibility check.                                         |
 

@@ -43,7 +43,8 @@ x-backend-environment: &backend-environment
   # Customer verification emails. Without a key the backend only logs them.
   RESEND_API_KEY: ${RESEND_API_KEY:-}
   RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
-  # Delivery distances (openrouteservice). Without a key they show as unavailable.
+  # Delivery distances and Arrival estimates (openrouteservice). Without a key
+  # both show as unavailable.
   ORS_API_KEY: ${ORS_API_KEY:-}
   # Feature flags (ADR-0022): off unless the Droplet .env switches them on;
   # set one to false and restart the backend to withhold it again.

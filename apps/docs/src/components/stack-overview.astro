@@ -1,7 +1,9 @@
 ---
 const layers = [
-  { name: "Storefront", stack: "Next.js 16 + React 19", detail: "Customer experience", href: "#frontend" },
-  { name: "Backend & data", stack: "Medusa 2 + PostgreSQL 16", detail: "Commerce API and admin", href: "#backend-and-database" },
+  { name: "Apps", stack: "Next.js 16 + Medusa Admin", detail: "Storefront, partner app and operator dashboard", href: "#frontend" },
+  { name: "Backend & data", stack: "Medusa 2 + PostgreSQL 16 + Redis 7", detail: "API, business rules and data", href: "#backend-and-database" },
+  { name: "External services", stack: "Tigris + openrouteservice + Resend", detail: "Photos, routes and email", href: "#external-services" },
+  { name: "Hosting & monitoring", stack: "DigitalOcean + Docker + Grafana", detail: "Staging, deployed from GitHub Actions", href: "#cicd-and-hosting" },
   { name: "Documentation", stack: "Astro + Starlight", detail: "Team reference and flow metrics", href: "#documentation-and-metrics" },
 ]
 ---
@@ -15,7 +17,7 @@ const layers = [
     ))}
   </dl>
   <p class="stack-foundation">TypeScript across the apps. npm workspaces and Turborepo in one repository.</p>
-  <p class="stack-status"><strong>Implementation status</strong> Mock payments in use. Redis in development. DigitalOcean hosting decided; deployment pending. <a href="#decided-and-planned">View status details</a></p>
+  <p class="stack-status"><strong>Implementation status</strong> Staging is live and is the only application environment. Payment is mocked. <a href="#unresolved-decisions">View open decisions</a></p>
 </div>
 
 <style>

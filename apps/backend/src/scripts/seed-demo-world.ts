@@ -44,6 +44,13 @@
  * month never changes, so a rerun keeps its Orders as they are and adds
  * none there.
  *
+ * For Arrival estimates (#310), a new Order from Restaurant Scarpetta shows
+ * a history-based estimate (`basis: restaurant_history`) and one from Dosa
+ * Darbar, the newcomer the seed gives no history, a default-based one
+ * (`basis: platform_defaults`). Both need MTOGO_FF_ARRIVAL_ESTIMATE=true and
+ * ORS_API_KEY in the backend, or the Order shows no estimate. Deliver fewer
+ * than five Orders from Dosa Darbar in 30 days, since five are a history.
+ *
  * DEMO_WORLD_SCALE (default 1) multiplies every Restaurant's daily volume,
  * and DEMO_WORLD_MAX_ORDERS stops after that many new history Orders, for a
  * timed trial run. The seed sends no email and prints neither the password
@@ -75,6 +82,7 @@ import {
 } from "../lib/demo-world/plan"
 import {
   DEMO_WORLD_RESTAURANTS,
+  NEWCOMER_RESTAURANT_KEY,
   type DemoWorldDish,
   type DemoWorldRestaurant,
 } from "../lib/demo-world/restaurants"
@@ -1082,11 +1090,13 @@ async function seedNowOrder(context: Context, planned: DemoWorldNowOrder) {
  * Once the history is complete: participation and the ended months. A
  * Restaurant is created a few days before the window, so its statements
  * start the month before; that month's fee accrues too, or every later
- * month waits for it.
+ * month waits for it. The newcomer keeps the day it was created, and the
+ * backend's jobs close its months (#310).
  */
 async function finalizeRestaurants(context: Context) {
   const { container, plan } = context
   for (const restaurant of context.restaurants.values()) {
+    if (restaurant.plan.key === NEWCOMER_RESTAURANT_KEY) continue
     const planned = plan.restaurants.find(
       ({ key }) => key === restaurant.plan.key,
     )!
@@ -1489,6 +1499,7 @@ export default async function seedDemoWorld({ container }: ExecArgs) {
       "  Customers: any seeded Customer; find one under Customers in the Admin.",
       `Now at ${scarpetta.plan.name}: ${order("awaiting_acceptance")} awaits acceptance, ${order("ready_unassigned_waiting")} is ready with no agent for over ten minutes, ${order("pending_refund")} has a pending Full refund.`,
       `Failed Full refund: ${order("failed_refund")}. Reported delivery problem: ${order("reported_problem")}.`,
+      `Arrival estimates, with MTOGO_FF_ARRIVAL_ESTIMATE=true and ORS_API_KEY set: a new Order from ${scarpetta.plan.name} is history-based, one from ${restaurants.get(NEWCOMER_RESTAURANT_KEY)!.plan.name} default-based.`,
       ...bonus,
       describeDemoCovers(covers),
       describeDemoCuisines(cuisines),

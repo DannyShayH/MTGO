@@ -10,7 +10,7 @@ import "../../../styles/review-documents.css"
 <div class="review-document">
 
 <aside class="review-intro not-content" aria-label="Document status">
-  <strong>Discovery confirmed; implementation is in progress</strong>
+  <strong>Feature #48 delivered</strong>
   <p>
     The team confirmed shared understanding on 18 November 2026 in discovery
     #152 for Feature #48, including the phone workspace and revised GPS/SSE
@@ -162,7 +162,7 @@ The team skipped Q22 at its request: an in-app Report a problem action and its c
 
 The inspected repository has paid-order visibility and Restaurant staff invitations, authorization and partner-app menu screens. It does not yet provide a Delivery agent actor/module, assignment/pickup/handover endpoints, or delivery deadline jobs. Restaurant delivery-area postal codes govern Restaurant serviceability; agent operating areas are a separate permission. Feature #47's confirmed preparation specification and open implementation slices are integration inputs, not delivered preparation behavior.
 
-The [recipe compatibility review](/MTGO/architecture/restaurant-recipe-review/) records why paid Order placement and preparation must not wait for an agent claim, why commerce changes use core workflows, and why the example is not proof of atomic claiming. Installed Medusa and core-flows package guidance supports thin authenticated routes, workflow orchestration and core commerce workflows; specific API signatures, persistence choices, GPS update cadence and map-provider selection belong to the later specification. The pinned Medusa Eats status animation is not a GPS implementation.
+The [recipe compatibility review](https://github.com/DannyShayH/MTGO/blob/1e6bb32fc756a980ec9c8a1d7ef2d78703d4380b/apps/docs/src/content/docs/architecture/restaurant-recipe-review.md) records why paid Order placement and preparation must not wait for an agent claim, why commerce changes use core workflows, and why the example is not proof of atomic claiming. Installed Medusa and core-flows package guidance supports thin authenticated routes, workflow orchestration and core commerce workflows; specific API signatures, persistence choices, GPS update cadence and map-provider selection belong to the later specification. The pinned Medusa Eats status animation is not a GPS implementation.
 
 ### Validation evidence required by later implementation
 
@@ -212,7 +212,7 @@ Use focused unit and HTTP/module integration evidence for eligibility, ownership
         "See that the delivery is complete and return to the next available or assigned delivery. Completion feeds the customer feedback request and the agreed bonus calculation.",
     },
   ]}
-  note="Proposed happy path. A delivery agent action must be distinguished from restaurant preparation and system notifications. Claiming, independent preparation, handover, cancellation and bonus points are agreed. Release and reassignment are outside the MVP. Discovery #152 confirms the requirements above; specification and implementation follow separately."
+  note="The normal path. A delivery agent action must be distinguished from restaurant preparation and system notifications. Claiming, independent preparation, handover, cancellation and bonus points are agreed. Release and reassignment are outside the MVP. Discovery #152 confirms the requirements above."
 />
 
 ## Connection to delivery states

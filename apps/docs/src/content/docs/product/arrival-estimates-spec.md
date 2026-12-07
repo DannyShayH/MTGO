@@ -116,7 +116,7 @@ A pure module next to the tracking read, `apps/backend/src/workflows/order-opera
 
 ### 7. Demo world
 
-- One demo Restaurant is planned without enough history in the last 30 days, so its new Orders show a default-based estimate, while the prime Restaurant shows a history-based one (#310). Staging needs `ORS_API_KEY` for any new Order to get a route duration.
+- One demo Restaurant, the newcomer Dosa Darbar, is planned without any history, so its new Orders show a default-based estimate, while the prime Restaurant Scarpetta shows a history-based one (#310). A separate newcomer, instead of cutting an existing Restaurant's last 30 days, keeps the other Restaurants' figures as they were: reruns keep Orders in finalized Bonus months, so a cut would not hold. Staging needs `ORS_API_KEY` for any new Order to get a route duration.
 
 ### 8. Feature flag
 

@@ -64,7 +64,7 @@ Discovery [#223](https://github.com/DannyShayH/MTGO/issues/223) refines [Feature
 
 ## Source evidence
 
-- The agreed domain model, glossary, case, relevant ADRs and [recipe compatibility review](/MTGO/architecture/restaurant-recipe-review/) were read. The recipe does not establish MTOGO's commercial policy.
+- The agreed domain model, glossary, case, relevant ADRs and [recipe compatibility review](https://github.com/DannyShayH/MTGO/blob/1e6bb32fc756a980ec9c8a1d7ef2d78703d4380b/apps/docs/src/content/docs/architecture/restaurant-recipe-review.md) were read. The recipe does not establish MTOGO's commercial policy.
 - Existing Restaurant participation history records activation and deactivation, separately from opening. Its introduction did not reconstruct earlier participation. Current active status alone cannot establish every historical billable day.
 - Existing prepared-food credit records cover MTOGO-funded unassigned-cancellation compensation, with zero commission. They do not record every delivered Restaurant entitlement. Successful handover has a durable outcome and time, but delivered food credit and commission posting still belong to Feature #52.
 - Restaurant agreements retain the common terms version, but an Order does not yet snapshot that agreement or commission policy. Purchased prices and quantities belong to native Order lines.
