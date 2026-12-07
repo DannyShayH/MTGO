@@ -122,6 +122,8 @@ export type OrderProgress = {
       state: "not_started" | "unavailable" | "fresh" | "stale" | "ended"
       latitude: number | null
       longitude: number | null
+      /** Approximate straight-line distance; absent with older servers. */
+      distance_m?: number | null
       accuracy_m: number | null
       observed_at: string | null
       received_at: string | null

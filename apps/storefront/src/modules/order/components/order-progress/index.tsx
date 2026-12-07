@@ -833,35 +833,92 @@ function LocationStatus({
   const map = deliveryMapView(location ?? null, ended, age)
   return (
     <section
-      className="mt-5 rounded-lg bg-mtogo-surface-page p-4 text-sm leading-6 [overflow-wrap:anywhere]"
+      className="mt-5 rounded-card border border-mtogo-border-subtle bg-mtogo-surface-page p-4 text-sm leading-6 [overflow-wrap:anywhere]"
       aria-label={text.location_heading}
     >
       <h3 className="font-semibold">{text.location_heading}</h3>
+      {(state === "fresh" || state === "stale") && (
+        <div className="my-3 rounded-card bg-mtogo-surface-card p-4">
+          <p className="text-xl font-semibold tabular-nums text-mtogo-text-primary">
+            {location?.distance_m != null
+              ? formatText(text.location_distance, {
+                  distance: (location.distance_m / 1000).toLocaleString(
+                    locale,
+                    { minimumFractionDigits: 1, maximumFractionDigits: 1 },
+                  ),
+                })
+              : text.location_distance_unavailable}
+          </p>
+          {location?.distance_m != null && (
+            <p className="mt-1 text-sm text-mtogo-text-secondary">
+              {text.location_distance_method}
+            </p>
+          )}
+        </div>
+      )}
       <p>{text[`location_${state}`]}</p>
       {map.kind === "position" && <DeliveryMap view={map} locale={locale} />}
       {age !== null && (state === "fresh" || state === "stale") && (
-        <>
-          <p>
-            {formatText(text.location_age, {
-              seconds: Math.floor(age / 1000).toString(),
-            })}
-          </p>
-          {location?.latitude != null && location.longitude != null && (
-            <p>
-              {formatText(text.location_coordinates, {
-                latitude: Math.round(location.latitude).toString(),
-                longitude: Math.round(location.longitude).toString(),
-              })}
-            </p>
-          )}
-          <p>
-            {location?.accuracy_m == null
-              ? text.location_accuracy_unknown
-              : formatText(text.location_accuracy, {
-                  meters: Math.round(location.accuracy_m).toString(),
+        <div className="mt-3 space-y-3">
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-card bg-mtogo-surface-card p-4">
+              <dt className="text-sm text-mtogo-text-secondary">
+                {text.location_updated_heading}
+              </dt>
+              <dd className="mt-1 text-base font-semibold tabular-nums text-mtogo-text-primary">
+                {formatText(text.location_age, {
+                  seconds: Math.floor(age / 1000).toLocaleString(locale),
                 })}
-          </p>
-        </>
+              </dd>
+              <dd className="mt-2 text-sm text-mtogo-text-secondary">
+                {text.location_updated_hint}
+              </dd>
+            </div>
+            <div className="rounded-card bg-mtogo-surface-card p-4">
+              <dt className="text-sm text-mtogo-text-secondary">
+                {text.location_accuracy_heading}
+              </dt>
+              <dd className="mt-1 text-base font-semibold tabular-nums text-mtogo-text-primary">
+                {location?.accuracy_m == null
+                  ? text.location_accuracy_unknown
+                  : formatText(text.location_accuracy, {
+                      meters: Math.round(location.accuracy_m).toLocaleString(
+                        locale,
+                      ),
+                    })}
+              </dd>
+              <dd className="mt-2 text-sm text-mtogo-text-secondary">
+                {text.location_accuracy_hint}
+              </dd>
+            </div>
+          </dl>
+          <details className="rounded-card bg-mtogo-surface-card p-4 text-mtogo-text-secondary">
+            <summary className="min-h-11 cursor-pointer rounded py-2.5 font-medium text-mtogo-text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mtogo-focus-ring focus-visible:ring-offset-2">
+              {text.location_details}
+            </summary>
+            <div className="mt-2 tabular-nums">
+              {location?.latitude != null && location.longitude != null && (
+                <p>
+                  {formatText(
+                    map.kind === "position" && map.precision === "approximate"
+                      ? text.location_coordinates_approximate
+                      : text.location_coordinates,
+                    {
+                      latitude: location.latitude.toLocaleString(locale, {
+                        minimumFractionDigits: 4,
+                        maximumFractionDigits: 4,
+                      }),
+                      longitude: location.longitude.toLocaleString(locale, {
+                        minimumFractionDigits: 4,
+                        maximumFractionDigits: 4,
+                      }),
+                    },
+                  )}
+                </p>
+              )}
+            </div>
+          </details>
+        </div>
       )}
     </section>
   )

@@ -163,10 +163,18 @@ export default function DeliveryMap({
       <figcaption
         id={captionId}
         aria-live="polite"
-        className="mt-2 text-mtogo-text-secondary"
+        className="mt-3 rounded-card bg-mtogo-surface-card p-4 text-sm text-mtogo-text-secondary"
       >
-        {view.precision === "precise" ? text.map_precise : text.map_approximate}
-        {view.freshness === "stale" && <> {text.map_stale}</>}
+        <p>
+          {view.precision === "precise"
+            ? text.map_precise
+            : text.map_approximate}
+        </p>
+        {view.freshness === "stale" && (
+          <p className="mt-2 font-medium text-mtogo-status-warning-text">
+            {text.map_stale}
+          </p>
+        )}
       </figcaption>
     </figure>
   )

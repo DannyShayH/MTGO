@@ -234,6 +234,40 @@ medusaIntegrationTestRunner({
         expect(output).not.toMatch(TRACE)
       })
 
+      it("tracks straight-line distance from the permitted sample to the recorded destination", async () => {
+        const { order, agent } = await collectedOrder()
+        const [record] = await delivery().listIntendedDeliveries({
+          order_id: order.id,
+        })
+        await delivery().updateIntendedDeliveries({
+          id: record.id,
+          destination_latitude: POSITION.latitude,
+          destination_longitude: POSITION.longitude,
+        })
+        expect(
+          (await trackingView(order.id)).data.progress.delivery.location
+            .distance_m,
+        ).toBeNull()
+        await share(agent.headers, order.id, {
+          ...POSITION,
+          observed_at: ago(1000),
+        })
+        expect(
+          (await trackingView(order.id)).data.progress.delivery.location
+            .distance_m,
+        ).toBe(0)
+        await ageRetained(order.id)
+        await share(agent.headers, order.id, {
+          ...POSITION,
+          latitude: POSITION.latitude + 1,
+          observed_at: ago(500),
+        })
+        expect(
+          (await trackingView(order.id)).data.progress.delivery.location
+            .distance_m,
+        ).toBe(111200)
+      })
+
       it("labels a delayed upload of an old observation stale, whatever its receipt time", async () => {
         const { order, agent } = await collectedOrder()
         const observed_at = ago(61_000)

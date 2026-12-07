@@ -713,3 +713,9 @@ Food value, points and amounts are exact decimal strings in DKK. `picked_up_at` 
 | `401`  | Signed out or an actor that cannot access the route. |
 | `403`  | Delivery agent access has been revoked.              |
 | `404`  | The feature flag is off.                             |
+
+The Customer tracking read (#335) derives `location.distance_m` from the permitted
+Agent location and the delivery's recorded destination coordinates. This is a
+straight-line distance rounded to 100 metres, not a road route or arrival estimate.
+It is null when the location is withheld or the destination was not geocoded.
+No external routing calls are made while reading tracking.

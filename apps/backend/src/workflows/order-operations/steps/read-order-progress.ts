@@ -35,6 +35,7 @@ import {
   PLATFORM_DEFAULTS,
   type ArrivalEstimateFacts,
 } from "../arrival-estimate"
+import { calculateCustomerDistance } from "../../delivery/customer-distance"
 import { restaurantPace } from "../restaurant-pace"
 
 /**
@@ -245,6 +246,8 @@ export const readOrderTrackingStep = createStep(
               "restaurant_id",
               "arrived_at",
               "trip_duration_s",
+              "destination_latitude",
+              "destination_longitude",
             ],
             take: 1,
           },
@@ -256,7 +259,10 @@ export const readOrderTrackingStep = createStep(
         const location = customerLocation(record ?? null, sample ?? null, now)
         const delivery = progress.progress.delivery && {
           ...progress.progress.delivery,
-          location,
+          location: {
+            ...location,
+            distance_m: calculateCustomerDistance(location, record ?? null),
+          },
         }
         const { refund } = progress.progress
         const customerRefund = refund && {

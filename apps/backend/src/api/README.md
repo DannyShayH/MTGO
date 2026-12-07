@@ -3987,3 +3987,9 @@ For example, a successful response is:
   "times": [{ "at": "2026-12-01T10:00:00.000Z", "label": "11:00" }]
 }
 ```
+
+Customer tracking (#335) adds `progress.delivery.location.distance_m`: approximate
+straight-line metres from the permitted Agent sample to the recorded delivery
+destination, rounded to 100 m. It is null when either coordinate pair is unavailable,
+including before pickup and after tracking ends. Stale samples retain their distance
+and stale status. This read makes no external routing calls.
