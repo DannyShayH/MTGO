@@ -98,7 +98,7 @@ export type ArrivalEstimateFacts = {
  */
 export type ArrivalEstimate =
   | {
-      status: "estimated"
+      status: "estimated" | "late"
       earliest: string
       latest: string
       basis: EstimateBasis["name"]
@@ -197,14 +197,13 @@ export function estimateAnchor(facts: ArrivalEstimateFacts) {
  *
  * The window depends only on recorded milestones and the basis, which the
  * caller takes as of the anchor (#308), so it moves only when one
- * is recorded. `now`, the time of the read, does not move it: it is there
- * for the rules that compare a window with the clock (#309).
+ * is recorded. `now` changes its status to late after the upper bound.
  *
  * No estimate (`null`) when `estimateAnchor` finds none.
  */
 export function arrivalEstimate(
   facts: ArrivalEstimateFacts,
-  _now: Date,
+  now: Date,
   basis: EstimateBasis,
 ): ArrivalEstimate {
   const anchor = estimateAnchor(facts)
@@ -231,7 +230,7 @@ export function arrivalEstimate(
     Math.ceil(upper / ROUNDING_MS) * ROUNDING_MS,
   )
   return {
-    status: "estimated",
+    status: now.getTime() > latest ? "late" : "estimated",
     earliest: new Date(earliest).toISOString(),
     latest: new Date(latest).toISOString(),
     basis: basis.name,

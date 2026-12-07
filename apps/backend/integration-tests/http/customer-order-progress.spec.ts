@@ -236,7 +236,26 @@ medusaIntegrationTestRunner({
         getContainer()
           .resolve<FlagRouter>(ContainerRegistrationKeys.FEATURE_FLAG_ROUTER)
           .setFlag(ArrivalEstimateFeatureFlag.key, on)
-      afterEach(() => setArrivalEstimate(false))
+      beforeEach(() =>
+        jest.useFakeTimers({
+          now: new Date("2026-12-05T16:00:00.000Z"),
+          doNotFake: [
+            "nextTick",
+            "setImmediate",
+            "clearImmediate",
+            "setInterval",
+            "clearInterval",
+            "setTimeout",
+            "clearTimeout",
+            "performance",
+            "queueMicrotask",
+          ],
+        }),
+      )
+      afterEach(() => {
+        setArrivalEstimate(false)
+        jest.useRealTimers()
+      })
 
       const tracking = async (orderId: string, headers = customer) =>
         api.get(`/store/orders/${orderId}/tracking`, {
@@ -333,6 +352,22 @@ medusaIntegrationTestRunner({
         const arrived = (await tracking(order.id)).data
         expect(arrived.progress.arrival_estimate).toBeNull()
         expect(JSON.stringify(arrived)).not.toContain("18:01:00")
+      })
+
+      it("returns a late estimate and changes the token after the window", async () => {
+        setArrivalEstimate(true)
+        const order = await acceptedAt("2026-12-05T17:00:00.000Z")
+        await recordDelivery(order.id, { trip_duration_s: 600 })
+        jest.setSystemTime(new Date("2026-12-05T17:45:00.000Z"))
+        const atLatest = (await tracking(order.id)).data
+        jest.setSystemTime(new Date("2026-12-05T17:45:00.001Z"))
+        const late = (await tracking(order.id)).data
+        expect(atLatest.progress.arrival_estimate.status).toBe("estimated")
+        expect(late.progress.arrival_estimate).toEqual({
+          ...atLatest.progress.arrival_estimate,
+          status: "late",
+        })
+        expect(late.change_token).not.toBe(atLatest.change_token)
       })
 
       it("is unavailable without a route duration, and the timeline keeps working", async () => {

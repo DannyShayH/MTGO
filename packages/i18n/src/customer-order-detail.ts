@@ -108,6 +108,7 @@ export const CUSTOMER_ORDER_DETAIL_TEXT = {
     state_picked_up: "Afhentet",
     arrival_estimate: "Forventet ankomst",
     arrival_estimate_unavailable: "Intet ankomstestimat lige nu",
+    arrival_estimate_late: "Det tager længere end forventet",
     progress_updated: "Opdateret {time}",
     progress_updating: "Opdaterer …",
     progress_refresh: "Opdater",
@@ -229,6 +230,7 @@ export const CUSTOMER_ORDER_DETAIL_TEXT = {
     state_picked_up: "Picked up",
     arrival_estimate: "Estimated arrival",
     arrival_estimate_unavailable: "No arrival estimate available right now",
+    arrival_estimate_late: "Taking longer than estimated",
     progress_updated: "Updated {time}",
     progress_updating: "Updating …",
     progress_refresh: "Refresh",
@@ -251,7 +253,7 @@ export const CUSTOMER_ORDER_DETAIL_TEXT = {
 /** The Arrival estimate in the Customer's tracking read (#307). */
 export type ArrivalEstimate =
   | {
-      status: "estimated"
+      status: "estimated" | "late"
       earliest: string
       latest: string
       basis: string
@@ -277,6 +279,8 @@ export function arrivalEstimateText(
 ): { label: string; window: string | null } | null {
   if (!estimate) return null
   const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
+  if (estimate.status === "late")
+    return { label: text.arrival_estimate_late, window: null }
   if (estimate.status === "unavailable")
     return { label: text.arrival_estimate_unavailable, window: null }
   const earliest = formatOrderTime(estimate.earliest, locale)

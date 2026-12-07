@@ -54,3 +54,15 @@ test("EP: no estimate, or a read from before the flag, shows no line", () => {
   assert.equal(arrivalEstimateText(null, "da"), null)
   assert.equal(arrivalEstimateText(undefined, "en"), null)
 })
+
+test("shows the late line without a time in both languages", () => {
+  const late = { ...estimated, status: "late" as const }
+  assert.deepEqual(arrivalEstimateText(late, "da"), {
+    label: "Det tager længere end forventet",
+    window: null,
+  })
+  assert.deepEqual(arrivalEstimateText(late, "en"), {
+    label: "Taking longer than estimated",
+    window: null,
+  })
+})

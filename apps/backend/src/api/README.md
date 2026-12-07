@@ -653,16 +653,16 @@ With the `arrival_estimate` Feature flag on (#307,
 `progress.arrival_estimate` is the Customer's Arrival estimate, calculated
 for this read and never stored:
 
-| Field      | Meaning                                                                                                                   |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `status`   | `estimated`, or `unavailable` when the trip has no route duration                                                         |
-| `earliest` | Start of the window, rounded down to five minutes; null when `unavailable`                                                |
-| `latest`   | End of the window, rounded up, at least ten minutes after `earliest` in elapsed time and on the Copenhagen clock; or null |
-| `basis`    | Where the phase times come from: `restaurant_history` or `platform_defaults` (3, 12 and 10 minutes), see below            |
+| Field      | Meaning                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `status`   | `estimated`, `late` after the end of the window without recorded arrival, or `unavailable` when the trip has no route duration |
+| `earliest` | Start of the window, rounded down to five minutes; null when `unavailable`                                                     |
+| `latest`   | End of the window, rounded up, at least ten minutes after `earliest` in elapsed time and on the Copenhagen clock; or null      |
+| `basis`    | Where the phase times come from: `restaurant_history` or `platform_defaults` (3, 12 and 10 minutes), see below                 |
 
 The window is the latest recorded of acceptance, preparation start, readiness
 and pickup, plus the phases still to come and the trip's `trip_duration_s`.
-It moves only when a milestone is recorded, and then changes `change_token`.
+It moves only when a milestone is recorded. A moved window or a change to `late` changes `change_token`.
 
 `basis` is `restaurant_history` (#308) when at least five of the Restaurant's
 as soon as possible Orders were delivered in the 30 days before that

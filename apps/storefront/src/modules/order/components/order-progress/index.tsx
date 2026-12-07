@@ -33,6 +33,7 @@ import {
   type TrackingConnectionStatus,
 } from "./connection"
 import { locationAge, shownLocationState } from "./location-age"
+import { elapsedSinceRead, shownEstimateIsLate } from "./arrival-estimate"
 import DeliveryMap from "@modules/order/components/delivery-map"
 import { deliveryMapView } from "@modules/order/components/delivery-map/map-view"
 
@@ -120,8 +121,9 @@ export default function OrderProgressPanel({
     )
     if (readGeneration !== generation.current) return false
     if (result.state === "success") {
-      const accepted = acceptProgress(confirmedRef.current, result)
-      if (accepted !== result) {
+      const received = { ...result, receivedAt: performance.now() }
+      const accepted = acceptProgress(confirmedRef.current, received)
+      if (accepted !== received) {
         setFailures((count) => count + 1)
         dispatchRef.current({ type: "read_failed", read: readNumber })
         return true
@@ -512,10 +514,48 @@ function Timeline({
   )
   const asOf = confirmed ? formatOrderTime(confirmed.server_time, locale) : ""
   const progress = confirmed?.progress
+  const rawEstimate = progress?.arrival_estimate
+  const serverTime = confirmed?.server_time
+  const receivedAt = confirmed?.receivedAt
+  const [elapsed, setElapsed] = useState(0)
+  const [readAt, setReadAt] = useState(serverTime)
+  if (readAt !== serverTime) {
+    setReadAt(serverTime)
+    setElapsed(0)
+  }
+  const latest = rawEstimate?.status === "estimated" ? rawEstimate.latest : null
+  useEffect(() => {
+    if (!serverTime || !latest) return
+    const started = receivedAt ?? performance.now()
+    const update = () =>
+      setElapsed(elapsedSinceRead(started, performance.now()))
+    update()
+    const remaining =
+      Date.parse(latest) -
+      Date.parse(serverTime) +
+      1 -
+      elapsedSinceRead(started, performance.now())
+    const timer = window.setTimeout(
+      update,
+      Math.max(0, Math.min(remaining, 2_147_483_647)),
+    )
+    const interval = window.setInterval(update, 1000)
+    document.addEventListener("visibilitychange", update)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearInterval(interval)
+      document.removeEventListener("visibilitychange", update)
+    }
+  }, [serverTime, latest, receivedAt])
+  const shownEstimate =
+    rawEstimate &&
+    serverTime &&
+    shownEstimateIsLate(rawEstimate, serverTime, elapsed) &&
+    rawEstimate.status !== "unavailable"
+      ? { ...rawEstimate, status: "late" as const }
+      : rawEstimate
   const estimate =
-    freshness === "refused"
-      ? null
-      : arrivalEstimateText(progress?.arrival_estimate, locale)
+    freshness === "refused" ? null : arrivalEstimateText(shownEstimate, locale)
   const state =
     progress?.state === "cancelled" ||
     progress?.delivery?.outcome === "cancelled"

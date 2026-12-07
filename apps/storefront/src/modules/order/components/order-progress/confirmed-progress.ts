@@ -1,6 +1,10 @@
 import type { OrderProgress } from "@lib/data/orders"
 
-export type ConfirmedProgress = { progress: OrderProgress; server_time: string }
+export type ConfirmedProgress = {
+  progress: OrderProgress
+  server_time: string
+  receivedAt?: number
+}
 
 /** Recorded facts cannot disappear or acquire a different time on reread. */
 const preserves = (

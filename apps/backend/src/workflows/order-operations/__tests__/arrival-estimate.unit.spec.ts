@@ -118,12 +118,61 @@ describe("The Arrival estimate", () => {
         "BVA 28 March 2027: accepted 01:33 CET, 03:08:30 CEST rounds to 03:05-03:15 CEST after clocks go forward",
     },
   ])("$reason", ({ facts, basis = PLATFORM_DEFAULTS, earliest, latest }) => {
-    expect(arrivalEstimate({ ...accepted, ...facts }, now, basis)).toEqual({
+    expect(
+      arrivalEstimate({ ...accepted, ...facts }, new Date(earliest), basis),
+    ).toEqual({
       status: "estimated",
       earliest,
       latest,
       basis: "platform_defaults",
     })
+  })
+
+  it.each([
+    {
+      facts: {},
+      time: "2026-12-05T17:44:59.999Z",
+      status: "estimated",
+      reason: "BVA one millisecond before latest is estimated",
+    },
+    {
+      facts: {},
+      time: "2026-12-05T17:45:00.000Z",
+      status: "estimated",
+      reason: "BVA exactly latest is still estimated",
+    },
+    {
+      facts: {},
+      time: "2026-12-05T17:45:00.001Z",
+      status: "late",
+      reason: "BVA one millisecond after latest is late",
+    },
+    {
+      facts: { picked_up_at: at("17:46:00") },
+      time: at("17:46:00"),
+      status: "estimated",
+      reason: "EP pickup moves the window after it goes late",
+    },
+    {
+      facts: { arrived_at: at("17:46:00") },
+      time: at("17:46:00"),
+      status: null,
+      reason: "EP recorded arrival removes a late estimate",
+    },
+  ])("$reason", ({ facts, time, status }) => {
+    const result = arrivalEstimate(
+      { ...accepted, ...facts },
+      new Date(time),
+      PLATFORM_DEFAULTS,
+    )
+    expect(result?.status ?? null).toBe(status)
+    if (status === "late")
+      expect(result).toEqual({
+        status: "late",
+        earliest: at("17:35:00"),
+        latest: at("17:45:00"),
+        basis: "platform_defaults",
+      })
   })
 
   it("EP: the window depends only on recorded milestones, never on the time of the read", () => {

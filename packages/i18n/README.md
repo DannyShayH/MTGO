@@ -50,7 +50,8 @@ its `effective_at`.
 beside that timeline, never as a step of it (#307): "Forventet ankomst
 18:35–18:50" / "Estimated arrival 18:35–18:50", written by `formatOrderTime`
 like the timeline's times, or "Intet ankomstestimat lige nu" / "No arrival
-estimate available right now". It returns `null`, so no line, when the read
+estimate available right now". After the window, it shows "Det tager længere
+end forventet" / "Taking longer than estimated" without times (#309). It returns `null`, so no line, when the read
 has no estimate or none applies.
 
 `DELIVERY_AGENT_TEXT[locale]` supplies the Delivery agent's phone screens:
