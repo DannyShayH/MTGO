@@ -85,7 +85,8 @@ inventory:
           ../../scripts/run-coverage-shard.test.mjs \
           ../../scripts/latency-report.test.mjs \
           ../../scripts/delete-delivered-branch.test.mjs \
-          ../../scripts/coverage-shards.test.mjs
+          ../../scripts/coverage-shards.test.mjs \
+          ../../scripts/frontend-coverage.test.mjs
 
   - id: package-tests
     name: Run the shared package tests (fast, no database)
@@ -98,6 +99,10 @@ inventory:
   - id: partner-tests
     name: Run the partner app unit tests (fast, no database)
     command: cd apps/partner && npm test
+
+  - id: frontend-coverage
+    name: Run the storefront, partner app and shared package tests with coverage (lcov in each workspace's coverage/)
+    command: bash scripts/frontend-coverage.sh
 
   - id: react-copies
     name: Check that each Next.js app renders with its own React copy (#82)
@@ -258,6 +263,11 @@ waves:
     checks:
       - coverage-gate
 
+  - id: ready-frontend-coverage
+    name: Storefront, partner app and shared package coverage before merge to trunk
+    checks:
+      - frontend-coverage
+
   - id: ready-applications
     name: Application builds and browser tests before merge to trunk
     parallel: false
@@ -279,6 +289,7 @@ waves:
     checks:
       - lint
       - coverage
+      - frontend-coverage
       - integration-modules
       - application-builds
       - docs-tests

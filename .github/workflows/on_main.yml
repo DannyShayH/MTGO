@@ -60,6 +60,31 @@ jobs:
           # Jest uses backend-relative paths; the scanner runs at the repository root.
           sed -i 's|^SF:src/|SF:apps/backend/src/|' apps/backend/coverage/lcov.info
 
+      # The reports keep their paths (apps/partner/coverage/lcov.info, ...),
+      # and scripts/frontend-coverage.sh already made them root-relative.
+      - name: Download frontend and package coverage for the delivered commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          artifact_name="frontend-coverage-${GITHUB_SHA}"
+          run_id=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/artifacts" \
+            -f name="$artifact_name" \
+            --jq '.artifacts[] | select(.expired == false and .workflow_run.head_sha == env.GITHUB_SHA) | .workflow_run.id' | head -n 1)
+          if [ -z "$run_id" ]; then
+            echo "::error::Missing or expired ${artifact_name}. Rerun Ready for this commit to produce coverage."
+            exit 1
+          fi
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+            --name "$artifact_name" --dir .
+          # Every report that sonar-project.properties lists must now be here.
+          reports=$(sed -n 's/^sonar.javascript.lcov.reportPaths=//p' sonar-project.properties | tr ',' ' ')
+          for report in $reports; do
+            if [ ! -s "$report" ]; then
+              echo "::error::$report is missing or empty; ${artifact_name} or the backend coverage should hold it."
+              exit 1
+            fi
+          done
+
       - name: Analyze main and wait for the quality gate
         uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
         env:

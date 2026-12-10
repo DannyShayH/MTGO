@@ -18,7 +18,8 @@
     }
   },
   "scripts": {
-    "test": "node --test src/__tests__/*.test.cjs"
+    "test": "node --test src/__tests__/*.test.cjs",
+    "test:coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=\"**/__tests__/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info src/__tests__/*.test.cjs"
   },
   "dependencies": {
     "winston": "3.19.0"

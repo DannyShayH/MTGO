@@ -75,6 +75,41 @@ jobs:
       statuses: write
     uses: ./.github/workflows/backend-coverage.yml
 
+  # Node's built-in coverage of the storefront, partner app and shared package
+  # tests, for SonarQube only: no threshold here (#336).
+  frontend-coverage:
+    name: Frontend and package coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      statuses: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up runner environment
+        uses: ./.github/actions/prep-runner
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Storefront, partner app and package tests with coverage
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh insitu run ready-frontend-coverage --verbose
+
+      # on_main.yml imports these reports into SonarQube with the backend's.
+      - name: Upload frontend coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-coverage-${{ github.sha }}
+          path: |
+            apps/*/coverage/lcov.info
+            packages/*/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 3
+
   applications:
     name: Application builds and browser tests
     runs-on: ubuntu-latest
@@ -204,7 +239,7 @@ jobs:
   merge-to-trunk:
     name: Merge to trunk
     runs-on: ubuntu-latest
-    needs: [backend, backend-coverage, applications, docs]
+    needs: [backend, backend-coverage, frontend-coverage, applications, docs]
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     permissions:

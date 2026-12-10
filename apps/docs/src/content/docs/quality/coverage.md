@@ -1,6 +1,6 @@
 ---
 title: Coverage threshold
-description: Backend unit and HTTP integration coverage required before delivery.
+description: Backend unit and HTTP integration coverage required before delivery, and the frontend and package coverage SonarQube imports.
 ---
 
 The ready flow requires at least
@@ -20,7 +20,10 @@ Coverage includes TypeScript under `apps/backend/src/`, including custom modules
 workflows, API routes, shared helpers and search code. Unimported source files are
 included, so adding untested code can lower coverage. Tests, migrations, admin UI,
 one-off scripts and migration scripts are excluded by the existing configuration.
-The threshold does not measure Medusa dependencies, the storefront or the docs app.
+The threshold does not measure Medusa dependencies, the storefront, the partner
+app, the shared packages or the docs app. SonarQube measures the storefront,
+partner app and packages instead, except their React components (see
+[frontend and package coverage](#frontend-and-package-coverage-for-sonarqube)).
 
 Unit and HTTP integration tests contribute to one coverage report. This follows
 the agreed seams: pure business rules are unit tested, while routes and workflows
@@ -120,6 +123,50 @@ throwaway PostgreSQL service, because every spec migrates a fresh database. HTTP
 run again as a separate ready check. The ready flow's coverage gate job uploads the LCOV report as
 `backend-coverage-<commit SHA>` for the post-delivery
 [Sonar analysis](/MTGO/quality/static-analysis/).
+
+## Frontend and package coverage for SonarQube
+
+The storefront, the partner app and the shared packages have no coverage
+threshold. Their tests have to pass, and the gate that judges their coverage
+is SonarQube's
+[coverage on new code](/MTGO/quality/static-analysis/#quality-gate-conditions),
+together with the backend. The ready flow's **Frontend and package coverage** job
+(`frontend-coverage` check, #336) produces the reports that gate reads:
+
+- `scripts/frontend-coverage.sh` runs `npm run test:coverage` in
+  `apps/storefront`, `apps/partner`, `packages/i18n`, `packages/logging`,
+  `packages/next-react` and `packages/ui`. That script runs the workspace's
+  `npm test` files with Node's built-in coverage
+  (`--experimental-test-coverage`) and writes `coverage/lcov.info` in the
+  workspace. Only the workspace's own source counts: `--test-coverage-include`
+  keeps out the packages it imports, and the tests themselves are excluded.
+- It makes each report's paths relative to the repository root and fails if a
+  workspace wrote no report or a report names a file outside its workspace.
+  `scripts/frontend-coverage.test.mjs` pins this, in the trunk-worthy
+  `unit-tests` check.
+- The job uploads the six reports as `frontend-coverage-<commit SHA>`, which
+  the Sonar job imports next to `backend-coverage-<commit SHA>`. The Sonar job
+  fails if any report listed in `sonar.javascript.lcov.reportPaths` is missing.
+
+This check is also the first place CI runs the storefront unit tests;
+`trunk-worthy` runs only the partner app and package tests. Dependency
+verification runs the same check, without uploading the reports, so a
+dependency change cannot break these tests unnoticed. Run all of it locally
+from the root:
+
+```bash
+bash scripts/frontend-coverage.sh
+```
+
+Each workspace prints Node's coverage table after its tests. That table lists
+only the files the tests load; SonarQube also counts source files no test
+loads, with zero coverage, so its figure is lower. The React components
+(`.tsx`) are outside SonarQube's coverage: no unit test loads them as source
+files, the browser journeys that test them write no LCOV, and counting them
+would put coverage on new code at about 62–72%, below the gate. See
+[coverage and scope](/MTGO/quality/static-analysis/#coverage-and-scope).
+A new `.ts` file under `src/` therefore needs a unit test, or it lowers the
+gate's coverage on new code.
 
 ## Test database and fast checks
 

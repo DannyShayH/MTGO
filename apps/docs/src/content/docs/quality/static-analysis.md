@@ -1,6 +1,6 @@
 ---
 title: Static analysis
-description: SonarQube Cloud analysis, backend coverage and the main-branch quality gate.
+description: What SonarQube Cloud analyzes in every app, which coverage it imports, and the conditions of the main-branch quality gate.
 ---
 
 [![SonarQube Cloud quality gate](https://sonarcloud.io/api/project_badges/measure?project=DannyShayH_MTGO&metric=alert_status)](https://sonarcloud.io/project/overview?id=DannyShayH_MTGO)
@@ -11,16 +11,63 @@ The badge shows the latest completed analysis, which can lag behind a delivery
 while the workflow runs. Review security hotspots in Sonar; a hotspot needs human
 review and does not necessarily represent a vulnerability.
 
+## What SonarQube checks
+
+SonarQube Cloud reads the source of every app and shared package (see
+[coverage and scope](#coverage-and-scope)) and reports six kinds of findings:
+
+| Check                 | What it finds                                                                                                        | Where it comes from                                                                       |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| **Bugs**              | Code that is probably wrong at run time, such as a comparison that is always false. They set the reliability rating. | Rules in the quality profile                                                              |
+| **Vulnerabilities**   | Code an attacker can exploit, including injection found by following user input to a dangerous call (taint analysis) | Rules and the JavaScript security engine                                                  |
+| **Security hotspots** | Security-sensitive code that a person must review, for example a hard-coded credential or a weak random number       | Rules; a hotspot is closed only by a review in SonarQube Cloud                            |
+| **Code smells**       | Maintainability problems such as high cognitive complexity. Their estimated fix time is the technical debt.          | Rules in the quality profile                                                              |
+| **Duplication**       | Copied blocks of code across all analyzed files                                                                      | Copy-paste detection, no rules involved                                                   |
+| **Coverage**          | Which lines the tests executed                                                                                       | Imported from our LCOV reports; Sonar does not run tests ([details](#coverage-and-scope)) |
+
+The rules come from the organization's quality profiles, **Sonar way core**
+for every language. The ones this repository uses are TypeScript (256 rules),
+JavaScript (257), CSS (30), JSON (2), shell (11) and secrets detection (357),
+counted on 10 December 2026. The local [SonarJS ESLint rules](#before-committing)
+are a subset of the TypeScript and JavaScript rules.
+
+## Quality gate conditions
+
+The project uses Sonar's default gate, **Sonar way**. Every condition applies
+to **new code** only, and the gate fails if any one of them fails:
+
+| Condition                          | Passes when                                                                                | On `main`, 10 December 2026 |
+| ---------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------- |
+| Reliability rating on new code     | A: no bugs                                                                                 | A                           |
+| Security rating on new code        | A: no vulnerabilities                                                                      | A                           |
+| Maintainability rating on new code | A: technical debt at most 5% of the estimated time to write the code (30 minutes per line) | A                           |
+| Coverage on new code               | At least 80% of the lines to cover                                                         | 94.0% (backend only)        |
+| Duplicated lines on new code       | At most 3%                                                                                 | 0.9%                        |
+| Security hotspots reviewed         | 100% of the hotspots in new code                                                           | 100% (none)                 |
+
+**New code** is set to _previous version_. `sonar-project.properties` sets no
+`sonar.projectVersion`, so the version has never changed and new code is every
+line changed since the first analysis on 11 November 2026. In practice that is
+almost the whole repository (163,089 new lines on 10 December 2026). The gate
+therefore holds all of our code to these conditions, not only the latest
+delivery.
+
+The project is public, so anyone can check the conditions and current values
+without signing in: open the dashboard's **Quality Gate** panel, or call
+the [public quality gate status API](https://sonarcloud.io/api/qualitygates/project_status?projectKey=DannyShayH_MTGO).
+Update the table above when the organization changes the gate.
+
 ## Every delivery
 
 The `sonar` job in `.github/workflows/on_main.yml` runs on each push to `main`.
 It can also be rerun with the Deploy workflow's manual trigger on `main`.
 It checks out the full Git history, downloads `backend-coverage-<commit SHA>`
-from the Ready run for the delivered commit and submits the analysis with the
-official SonarQube scan action. Node setup and dependency installation remain
-so analysis can resolve imported types and extended TypeScript configurations.
-It does not start PostgreSQL or rerun tests. The Ready backend job produces the
-report from unit and HTTP integration tests in one coverage run.
+and `frontend-coverage-<commit SHA>` from the Ready run for the delivered
+commit and submits the analysis with the official SonarQube scan action. Node
+setup and dependency installation remain so analysis can resolve imported types
+and extended TypeScript configurations. It does not start PostgreSQL or rerun
+tests: the Ready flow produced both reports from the same commit (see
+[coverage and scope](#coverage-and-scope)).
 `sonar-project.properties` holds the public project keys and analysis scope.
 
 The scanner waits for the quality gate and fails the job if the gate fails or
@@ -84,13 +131,16 @@ to fix in #80, including unused seed code and nested conditionals.
 
 The findings open on 4 December 2026 were fixed in #325, except these. Each one
 is marked in SonarQube Cloud with the reason below after the delivery is
-scanned. Re-check them when the code around them changes.
+scanned. Re-check them when the code around them changes. A hotspot that waits
+for review fails the gate's "security hotspots reviewed" condition, so review
+new ones on the day they appear.
 
 | Rule  | Where                                                                                               | Why the code stays                                                                                                                                                                    |
 | ----- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | S7767 | `seeded-random.ts`, `demo-world/plan.ts`, `statement-population-plan.ts`, `demo-statements-plan.ts` | `\| 0` wraps to a 32-bit integer in the mulberry32 generator and the string hashes. `Math.trunc` does not wrap, so every seeded plan would change.                                    |
 | S6845 | Admin statement page (days and entries tables), Restaurant menu section                             | `tabIndex={0}` on a labelled `role="region"` lets keyboard users scroll a table wider than the screen (WCAG 2.1.1). Removing it makes the hidden columns unreachable without a mouse. |
 | S9379 | Storefront location search                                                                          | Focus moves only after the Customer chooses to change location, into the search field that action opens. It never moves on page load.                                                 |
+| S2068 | `@dtc/i18n`: `customer-auth.ts`, `delivery-agent.ts`, `messages.ts` (hotspots, #336)                | `password: "Adgangskode"` is the label of a password field in the Danish text, not a credential. Mark each hotspot **Safe** after the first scan that includes the packages.          |
 
 ## SonarQube for IDE
 
@@ -147,26 +197,76 @@ Connected mode improves editor feedback but does not replace the Cloud scan.
 
 ## Coverage and scope
 
-Static analysis includes backend, storefront and docs source, along with repository
-scripts. Tests are classified separately, and generated docs and build output are
-excluded. Coverage uses only `apps/backend/coverage/lcov.info`, with exclusions
-matching the [backend coverage threshold](/MTGO/quality/coverage/).
-The storefront and docs are analyzed but excluded from coverage calculations.
-The workflow makes Jest's backend-relative LCOV paths relative to the repository
-root so the scanner can resolve them without confusing them with other apps.
+Since #336 the analysis covers every app and shared package. The ready flow
+measures coverage in two jobs, and the Sonar job on `main` imports both reports
+for the same commit:
+
+```mermaid
+flowchart LR
+  subgraph ready["Ready flow, on the ready/* commit"]
+    jest["Backend coverage<br/>Jest unit + HTTP tests<br/>3 shards, 80% threshold"]
+    node["Frontend and package coverage<br/>node --test with coverage<br/>no threshold"]
+    jest --> blcov[("backend-coverage-SHA<br/>apps/backend/coverage/lcov.info")]
+    node --> flcov[("frontend-coverage-SHA<br/>coverage/lcov.info in storefront,<br/>partner, i18n, logging,<br/>next-react and ui")]
+  end
+
+  subgraph main["Sonar job, after the merge to main"]
+    src["Source of every app,<br/>package and script"] --> scan["SonarQube scan"]
+    blcov --> scan
+    flcov --> scan
+    scan --> gate{{"Quality gate<br/>Sonar way, new code"}}
+  end
+```
+
+| Area                                                | Analyzed (rules, duplication) | Coverage comes from                    | Left out of coverage, and why                                                                                                        |
+| --------------------------------------------------- | ----------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/backend/src`                                  | Yes                           | Jest unit and HTTP integration tests   | Admin UI, migrations, `scripts/` and `migration-scripts/`, as in Jest's `collectCoverageFrom` ([threshold](/MTGO/quality/coverage/)) |
+| `apps/storefront/src`                               | Yes                           | `node --test` unit specs               | React components and pages (`.tsx`): the [browser journeys](/MTGO/quality/browser-verification/) prove them, and they write no LCOV  |
+| `apps/partner/src`                                  | Yes, since #336               | `node --test` unit and component specs | React components and pages (`.tsx`), for the same reason                                                                             |
+| `packages/i18n`, `logging`, `next-react`, `ui`      | Yes, since #336               | `node --test` unit specs               | Nothing                                                                                                                              |
+| `packages/charts/src`                               | Yes, since #336               | None: the package has no tests yet     | Its chart components (`.tsx`). Its two `.ts` files count as uncovered                                                                |
+| `apps/docs/src`, `apps/docs/scripts`, `scripts`     | Yes                           | None                                   | All of it. The docs Vitest suite and the script tests are not imported                                                               |
+| Tests: `__tests__/`, `*.spec.*`, `*.test.*`, `e2e/` | As test code                  | Not applicable                         | Not applicable                                                                                                                       |
+
+Tests are classified separately, and generated docs, build output and image
+assets are excluded. Source in scope that no test loads still counts: SonarQube
+gives a file that is missing from every LCOV report zero coverage, so untested
+server actions in `lib/data/` lower the figure. The partner component specs
+bundle a component with esbuild before rendering it, so Node attributes those
+runs to no `.tsx` file. That is one more reason the `.tsx` files stay out of
+coverage, as the backend's Admin UI does.
+
+Both reports must be relative to the repository root, where the scanner runs,
+so a path cannot be confused with another app's. The Sonar job rewrites Jest's
+`src/` paths to `apps/backend/src/`, and `scripts/frontend-coverage.sh` adds the
+workspace to Node's paths (`src/lib/x.ts` becomes `apps/partner/src/lib/x.ts`).
 
 Ready uploads `backend-coverage-<commit SHA>` only after the merged coverage of
-its three shards passes the thresholds.
-The artifact is retained for three days, like the docs site artifact. The merge
-fast-forwards `main`, so the delivered SHA matches the report's Ready SHA. Sonar
-selects an unexpired artifact with both the exact name and matching source SHA;
+its three shards passes the thresholds, and `frontend-coverage-<commit SHA>`
+after every storefront, partner and package test passes.
+The artifacts are retained for three days, like the docs site artifact. The merge
+fast-forwards `main`, so the delivered SHA matches the reports' Ready SHA. Sonar
+selects unexpired artifacts with both the exact name and matching source SHA;
 it never falls back to another commit. Missing, expired or empty coverage fails
 the job visibly before scanning. To recover, rerun Ready for the same commit to
-produce the artifact, then rerun Deploy on that commit.
+produce the artifacts, then rerun Deploy on that commit.
 
 Unit tests alone cannot meet the four 80% thresholds, because workflows and routes
 are exercised through HTTP. Run `npm run test:coverage` from `apps/backend` with a
-disposable PostgreSQL to reproduce coverage locally.
+disposable PostgreSQL to reproduce coverage locally. For the frontend and
+packages, run `bash scripts/frontend-coverage.sh` from the root; it needs no
+database.
+
+### What the wider scope did to the gate
+
+Measured locally before #336 was delivered, on 10 December 2026: the 823
+storefront, partner and package tests pass, and the files they load have 99%
+line coverage. Counting the files no test loads, the estimate for coverage on
+new code is 82–87%, down from 94% for the backend alone. With the `.tsx` files
+included it would be 62–72%, below the gate's 80%. Duplication stays far below
+3%. Running the profile's active SonarJS rules locally found nothing in the
+partner app and three hotspots in `@dtc/i18n`, which are reviewed as
+[false positives](#findings-reviewed-as-false-positives).
 
 ## Service setup
 

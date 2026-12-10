@@ -85,9 +85,11 @@ jobs:
             -c "ALTER SYSTEM SET synchronous_commit = off" \
             -c "ALTER SYSTEM SET full_page_writes = off" \
             -c "SELECT pg_reload_conf()"
-      - name: Run lint and backend module tests
+      # frontend-coverage runs the storefront, partner app and package tests,
+      # as Ready does; its LCOV is not uploaded from here.
+      - name: Run lint, frontend and package tests, and backend module tests
         run: |
-          for check in lint integration-modules; do
+          for check in lint frontend-coverage integration-modules; do
             GITHUB_ACTIONS=false gh insitu task "$check" --verbose
           done
 

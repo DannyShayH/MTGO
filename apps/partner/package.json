@@ -9,6 +9,7 @@
     "start": "next start -p 8100",
     "lint": "eslint .",
     "test": "node --test \"src/**/__tests__/*.unit.spec.ts\" \"src/**/__tests__/*.component.spec.ts\"",
+    "test:coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=\"**/__tests__/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"src/**/__tests__/*.unit.spec.ts\" \"src/**/__tests__/*.component.spec.ts\"",
     "test:e2e": "playwright test"
   },
   "dependencies": {

@@ -24,23 +24,26 @@ flowchart TD
   hook --> dev{{"wrapup workflow on GitHub<br/>trunk-worthy again"}}
   dev --> deliver["gh deliver<br/>one commit on ready/&lt;nr&gt;"]
 
-  subgraph ready["Ready flow: all four must pass"]
+  subgraph ready["Ready flow: all five must pass"]
     backend["Backend<br/>trunk-worthy · ESLint<br/>module integration tests"]
     shards["Coverage shards 1–3<br/>unit + HTTP integration<br/>latency checks"] --> gate["Coverage threshold 80%"]
     shards -.-> latency["Latency summary<br/>information only"]
+    frontend["Frontend and package coverage<br/>storefront · partner · packages<br/>LCOV for SonarQube"]
     apps["Applications<br/>production builds<br/>affected Playwright journeys"]
     docs["Docs<br/>Vitest · astro check<br/>build · link check"]
   end
 
-  deliver --> backend & shards & apps & docs
-  backend & gate & apps & docs --> merge(["main fast-forwarded<br/>issue closed"])
+  deliver --> backend & shards & frontend & apps & docs
+  backend & gate & frontend & apps & docs --> merge(["main fast-forwarded<br/>issue closed"])
 
   subgraph after["After the merge"]
-    sonar{{"SonarQube Cloud<br/>quality gate<br/>a failure gets a fix issue"}}
+    sonar{{"SonarQube Cloud<br/>every app and package<br/>backend + frontend coverage<br/>a failure gets a fix issue"}}
     staging["Docs site and staging<br/>deployment"]
   end
 
   merge --> sonar & staging
+  gate -. LCOV .-> sonar
+  frontend -. LCOV .-> sonar
 ```
 
 Every box blocks the next step: a failed check stops the change where it is,
@@ -48,25 +51,55 @@ and you fix it on the issue branch (see [when a check fails](#when-a-check-fails
 The latency checks are tests inside the coverage shards, so a missed response
 time blocks the merge like a failing test (see
 [latency checks](#latency-checks-and-their-measurements)). A dashed arrow leads
-to a report that never blocks. The checks after the merge no longer block
+to a report that never blocks, or carries a coverage report to SonarQube. The checks after the merge no longer block
 `main`: a failed SonarQube gate gets a fix issue. Hexagons are the automatic
 checks people meet most often.
 
 ## What runs where
 
-| Stage                       | Trigger                                                                                                   | Checks                                                                                                                                                                                                | Blocks `main`?    |
-| --------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| Local checks                | You, before `gh wrapup`                                                                                   | `npm run lint`, `test:affected -- --coverage` in `apps/backend`, `npm test` in each changed `packages/*`, the manual test from the issue                                                              | By agreement      |
-| `trunk-worthy`              | Every commit (pre-commit hook)                                                                            | Prettier, cspell, markdownlint, ESLint, backend unit tests, coverage-tool tests, shared package and partner app tests, one React copy per Next.js app, architecture rules, ShellCheck                 | Yes, no commit    |
-| `trunk-worthy` again        | Every push to an issue branch (`on_dev`)                                                                  | The same checks on a clean GitHub runner, so nothing depends on your machine                                                                                                                          | Yes, red branch   |
-| Ready: backend              | Push to `ready/*` (`gh deliver`)                                                                          | `trunk-worthy`, ESLint, backend module integration tests against PostgreSQL                                                                                                                           | Yes               |
-| Ready: coverage             | Push to `ready/*`                                                                                         | Backend unit and HTTP integration tests in three Jest shards, including the [latency checks](#latency-checks-and-their-measurements), merged and held to the [80% threshold](/MTGO/quality/coverage/) | Yes               |
-| Ready: applications         | Push to `ready/*`                                                                                         | Browser-test selection tests, production builds of backend, admin, storefront and partner app, affected Playwright journeys ([details](/MTGO/quality/browser-verification/))                          | Yes               |
-| Ready: docs                 | Push to `ready/*`                                                                                         | Live board collection, Vitest, `astro check`, site build with dead-link check, base-path link check, no board token in the output                                                                     | Yes               |
-| Merge to trunk              | All four ready jobs pass                                                                                  | Fast-forwards `main` to the delivered commit and closes the issue                                                                                                                                     | This is the merge |
-| SonarQube Cloud             | Push to `main`                                                                                            | [Static analysis](/MTGO/quality/static-analysis/) with the coverage from the ready flow; the job fails when the quality gate fails                                                                    | No, it runs after |
-| Docs and staging deployment | Push to `main`                                                                                            | Publishes the docs site built by the ready flow; once `STAGING_DEPLOY_ENABLED` is set, builds images and deploys to [staging](/MTGO/quality/staging-deployment/) with a smoke check                   | No, it runs after |
-| Dependency verification     | A change to `package.json`, the lockfile, CI files, `scripts/verify-*` or the storefront Playwright setup | [Dependency checks](/MTGO/quality/dependency-security/) on the issue branch, including application builds and browser journeys                                                                        | Red branch        |
+| Stage                       | Trigger                                                                                                   | Checks                                                                                                                                                                                                                                     | Blocks `main`?       |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
+| Local checks                | You, before `gh wrapup`                                                                                   | `npm run lint`, `test:affected -- --coverage` in `apps/backend`, `npm test` in each changed `packages/*`, the manual test from the issue                                                                                                   | By agreement         |
+| `trunk-worthy`              | Every commit (pre-commit hook)                                                                            | Prettier, cspell, markdownlint, ESLint, backend unit tests, coverage-tool tests, shared package and partner app tests, one React copy per Next.js app, architecture rules, ShellCheck                                                      | Yes, no commit       |
+| `trunk-worthy` again        | Every push to an issue branch (`on_dev`)                                                                  | The same checks on a clean GitHub runner, so nothing depends on your machine                                                                                                                                                               | Yes, red branch      |
+| Ready: backend              | Push to `ready/*` (`gh deliver`)                                                                          | `trunk-worthy`, ESLint, backend module integration tests against PostgreSQL                                                                                                                                                                | Yes                  |
+| Ready: coverage             | Push to `ready/*`                                                                                         | Backend unit and HTTP integration tests in three Jest shards, including the [latency checks](#latency-checks-and-their-measurements), merged and held to the [80% threshold](/MTGO/quality/coverage/)                                      | Yes                  |
+| Ready: frontend coverage    | Push to `ready/*`                                                                                         | Storefront, partner app and shared package tests with Node's coverage; uploads their LCOV for SonarQube ([details](/MTGO/quality/coverage/#frontend-and-package-coverage-for-sonarqube)); no threshold                                     | Yes, if a test fails |
+| Ready: applications         | Push to `ready/*`                                                                                         | Browser-test selection tests, production builds of backend, admin, storefront and partner app, affected Playwright journeys ([details](/MTGO/quality/browser-verification/))                                                               | Yes                  |
+| Ready: docs                 | Push to `ready/*`                                                                                         | Live board collection, Vitest, `astro check`, site build with dead-link check, base-path link check, no board token in the output                                                                                                          | Yes                  |
+| Merge to trunk              | All five ready jobs pass                                                                                  | Fast-forwards `main` to the delivered commit and closes the issue                                                                                                                                                                          | This is the merge    |
+| SonarQube Cloud             | Push to `main`                                                                                            | [Static analysis](/MTGO/quality/static-analysis/) of every app and package with the backend and frontend coverage from the ready flow; the job fails when the [quality gate](/MTGO/quality/static-analysis/#quality-gate-conditions) fails | No, it runs after    |
+| Docs and staging deployment | Push to `main`                                                                                            | Publishes the docs site built by the ready flow; once `STAGING_DEPLOY_ENABLED` is set, builds images and deploys to [staging](/MTGO/quality/staging-deployment/) with a smoke check                                                        | No, it runs after    |
+| Dependency verification     | A change to `package.json`, the lockfile, CI files, `scripts/verify-*` or the storefront Playwright setup | [Dependency checks](/MTGO/quality/dependency-security/) on the issue branch, including application builds and browser journeys                                                                                                             | Red branch           |
+
+## The classic CI gates, checked against MTOGO
+
+A typical CI flow names a handful of gates: the project builds, unit and
+integration tests pass, unit-test coverage reaches a minimum (often 60%),
+static analysis finds no new or severe problems, complexity stays low, a
+reviewer approves, and branch protection makes the checks required. This is
+how MTOGO meets each one, checked against the workflows, `.insitu.yml`, the
+`main` ruleset and SonarQube Cloud on 10 December 2026:
+
+| Gate                      | Our rule                                                                                                                                                                                                                                                                               | Enforced by                                                                                                                              | Blocks `main`?                                                            |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Build                     | Production builds of backend, Admin, storefront and partner app, and the docs site                                                                                                                                                                                                     | Ready: applications (`verify:applications`) and docs                                                                                     | Yes                                                                       |
+| Unit tests pass           | Every backend, storefront, partner app and package unit test                                                                                                                                                                                                                           | `trunk-worthy` on commit and push; Ready: coverage shards and frontend coverage                                                          | Yes                                                                       |
+| Coverage minimum          | Backend: 80% statements, branches, functions and lines over unit and HTTP tests together, stricter than a 60% unit-only floor. Storefront, partner app and packages: 80% coverage on new code in SonarQube, `.tsx` excluded ([why](/MTGO/quality/static-analysis/#coverage-and-scope)) | Jest's thresholds in the Ready coverage gate; the SonarQube gate                                                                         | Backend yes; the rest after the merge                                     |
+| Integration tests pass    | Backend module and HTTP integration tests against PostgreSQL, a GitHub Actions service container rather than Testcontainers, and the affected Playwright journeys                                                                                                                      | Ready: backend, coverage shards and applications                                                                                         | Yes                                                                       |
+| Static analysis           | ESLint with SonarJS rules, the architecture rules and ShellCheck before every commit; the SonarQube Cloud gate on the delivered commit                                                                                                                                                 | `trunk-worthy`; the Sonar job in `on_main.yml`                                                                                           | Local rules yes; SonarQube after the merge (Free plan, #98)               |
+| No new problems           | SonarQube judges only new code, which plays the role of a baseline: findings are measured on code changed since the start of the new-code period                                                                                                                                       | [Gate conditions](/MTGO/quality/static-analysis/#quality-gate-conditions) on new code                                                    | After the merge                                                           |
+| No severe findings        | Reliability and security rating A on new code: not one bug or vulnerability. Every security hotspot reviewed                                                                                                                                                                           | SonarQube gate                                                                                                                           | After the merge                                                           |
+| Complexity                | Cognitive complexity at most 15 per function in backend code and root scripts                                                                                                                                                                                                          | ESLint (`sonarjs/cognitive-complexity`) in `npm run lint`. SonarQube Cloud does not check it: rule S3776 is not active in Sonar way core | Backend and scripts yes; storefront, partner app and packages not checked |
+| Code review               | No pull requests. The developer reads the whole diff, the `/code-review` skill helps, and risky changes get a second person ([review policy](/MTGO/way-of-working/how-we-work/#review))                                                                                                | Team agreement                                                                                                                           | No                                                                        |
+| Required checks on `main` | Only the ready flow fast-forwards `main`, after all five jobs pass. The **Protect Main** ruleset blocks deleting `main` and force-pushing to it                                                                                                                                        | `merge-to-trunk` in `on_ready.yml`; the ruleset. GitHub requires no status checks, so a direct push is stopped only by agreement         | By convention                                                             |
+
+The gates where MTOGO is weaker than the classic flow are deliberate or known:
+SonarQube runs after the merge because of the plan, complexity is checked
+only where ESLint runs the SonarJS rules, review is risk-based rather than
+mandatory, and `main` relies on the team pushing only through the ready flow.
+The [Definition of Done](/MTGO/way-of-working/definition-of-done/) lists the
+same checks as criteria for a done work item.
 
 ## What wrapup checks and what ready adds
 
