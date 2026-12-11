@@ -17,3 +17,28 @@ export function shownEstimateIsLate(
     Date.parse(serverTime) + Math.max(0, elapsed) > Date.parse(estimate.latest)
   )
 }
+
+/** The estimate to show now: as read, or late once its window has passed. */
+export function shownEstimate(
+  estimate: ArrivalEstimate | undefined,
+  serverTime: string,
+  elapsed: number,
+): ArrivalEstimate | undefined {
+  if (!estimate || estimate.status === "unavailable") return estimate
+  return shownEstimateIsLate(estimate, serverTime, elapsed)
+    ? { ...estimate, status: "late" }
+    : estimate
+}
+
+/** The longest delay a browser timer holds; a longer one fires at once. */
+const MAX_TIMER_MS = 2_147_483_647
+
+/** Milliseconds until the estimate turns late, as a delay for `setTimeout`. */
+export function lateCheckDelay(
+  latest: string,
+  serverTime: string,
+  elapsed: number,
+) {
+  const remaining = Date.parse(latest) - Date.parse(serverTime) + 1 - elapsed
+  return Math.max(0, Math.min(remaining, MAX_TIMER_MS))
+}

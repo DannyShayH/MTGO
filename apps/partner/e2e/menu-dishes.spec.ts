@@ -6,6 +6,9 @@ const customerBase = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:8000"
 const password = "ci-only-dish-password"
 
 for (const locale of ["da", "en"] as const) {
+  /** The text in the language of this run. */
+  const say = (da: string, en: string) => (locale === "da" ? da : en)
+
   test(`staff publish their first dish and Customers read it (${locale})`, async ({
     page,
     context,
@@ -79,100 +82,90 @@ for (const locale of ["da", "en"] as const) {
       { name: "mtogo_partner_locale", value: locale, url: baseURL! },
     ])
     await page.goto("/sign-in")
+    await page.getByLabel(say("E-mail", "Email"), { exact: true }).fill(email)
     await page
-      .getByLabel(locale === "da" ? "E-mail" : "Email", { exact: true })
-      .fill(email)
-    await page
-      .getByLabel(locale === "da" ? "Adgangskode" : "Password", { exact: true })
+      .getByLabel(say("Adgangskode", "Password"), { exact: true })
       .fill(password)
     await page
       .getByRole("button", {
-        name: locale === "da" ? "Log ind" : "Sign in",
+        name: say("Log ind", "Sign in"),
         exact: true,
       })
       .click()
     await page
       .getByRole("link", {
-        name: locale === "da" ? "Kategorier" : "Categories",
+        name: say("Kategorier", "Categories"),
         exact: true,
       })
       .click()
     await page
       .getByRole("button", {
-        name: locale === "da" ? "Opret kategori" : "Create category",
+        name: say("Opret kategori", "Create category"),
         exact: true,
       })
       .click()
     await page
-      .getByLabel(locale === "da" ? "Dansk navn" : "Danish name", {
+      .getByLabel(say("Dansk navn", "Danish name"), {
         exact: true,
       })
       .fill("Mad")
     await page
-      .getByLabel(locale === "da" ? "Engelsk navn" : "English name", {
+      .getByLabel(say("Engelsk navn", "English name"), {
         exact: true,
       })
       .fill("Food")
     await page
       .getByRole("button", {
-        name: locale === "da" ? "Gem kategori" : "Save category",
+        name: say("Gem kategori", "Save category"),
         exact: true,
       })
       .click()
     await expect(page.getByRole("status")).toContainText(
-      locale === "da" ? "Kategorien er gemt." : "Category saved.",
+      say("Kategorien er gemt.", "Category saved."),
     )
     await page.getByRole("link", { name: "Menu", exact: true }).click()
     await page
       .getByRole("link", {
-        name: locale === "da" ? "Opret ret" : "Create dish",
+        name: say("Opret ret", "Create dish"),
         exact: true,
       })
       .click()
     await page
-      .getByLabel(
-        locale === "da" ? "Rettens danske navn" : "Dish name in Danish",
-      )
+      .getByLabel(say("Rettens danske navn", "Dish name in Danish"))
       .fill("Dagens ret")
     await page
-      .getByLabel(
-        locale === "da" ? "Rettens engelske navn" : "Dish name in English",
-      )
+      .getByLabel(say("Rettens engelske navn", "Dish name in English"))
       .fill("Dish of the day")
-    await page
-      .getByLabel(locale === "da" ? "Pris i DKK" : "Price in DKK")
-      .fill("95.555")
+    await page.getByLabel(say("Pris i DKK", "Price in DKK")).fill("95.555")
     // The allergen state is required, so the price reaches the server only
     // once a state is chosen; unknown keeps this dish honest for the Customer.
     await page
       .getByRole("radio", {
-        name: locale === "da" ? "Oplysninger ukendte" : "Information unknown",
+        name: say("Oplysninger ukendte", "Information unknown"),
       })
       .check()
     const save = page.getByRole("button", {
-      name: locale === "da" ? "Gem ret" : "Save dish",
+      name: say("Gem ret", "Save dish"),
       exact: true,
     })
     await save.click()
     await expect(page.locator("main").getByRole("alert")).toContainText(
-      locale === "da" ? "to decimaler" : "two decimal places",
+      say("to decimaler", "two decimal places"),
     )
     await expect(
-      page.getByLabel(
-        locale === "da" ? "Rettens engelske navn" : "Dish name in English",
-      ),
+      page.getByLabel(say("Rettens engelske navn", "Dish name in English")),
     ).toHaveValue("Dish of the day")
     page.once("dialog", (dialog) => dialog.dismiss())
     await page
       .getByRole("link", {
-        name: locale === "da" ? "Overblik" : "Overview",
+        name: say("Overblik", "Overview"),
         exact: true,
       })
       .click()
     await expect(page).toHaveURL(/\/menu\/new$/)
     await page
-      .getByLabel(locale === "da" ? "Pris i DKK" : "Price in DKK")
-      .fill(locale === "da" ? "95,50" : "95.50")
+      .getByLabel(say("Pris i DKK", "Price in DKK"))
+      .fill(say("95,50", "95.50"))
     // Publish on the server, then lose the action response; retry must reconcile.
     await page.route("**/menu/new", async (route) => {
       if (
@@ -186,16 +179,16 @@ for (const locale of ["da", "en"] as const) {
     })
     await save.click()
     const retry = page.getByRole("button", {
-      name: locale === "da" ? "Kontrollér og prøv igen" : "Check and retry",
+      name: say("Kontrollér og prøv igen", "Check and retry"),
       exact: true,
     })
     await expect(retry).toBeVisible()
     await expect(
-      page.getByLabel(locale === "da" ? "Pris i DKK" : "Price in DKK"),
+      page.getByLabel(say("Pris i DKK", "Price in DKK")),
     ).toBeDisabled()
     await retry.click()
     await expect(
-      page.getByText(locale === "da" ? "Dagens ret" : "Dish of the day", {
+      page.getByText(say("Dagens ret", "Dish of the day"), {
         exact: true,
       }),
     ).toBeVisible()
@@ -224,67 +217,57 @@ for (const locale of ["da", "en"] as const) {
     ])
     await customer.goto(`${customerBase}/dk/restaurants/${id}`)
     await expect(customer.getByTestId("restaurant-menu")).toContainText(
-      locale === "da" ? "Dagens ret" : "Dish of the day",
+      say("Dagens ret", "Dish of the day"),
     )
     await expect(customer.getByTestId("restaurant-menu")).toContainText(
-      locale === "da" ? "95,50" : "95.50",
+      say("95,50", "95.50"),
     )
     await expect(customer.getByTestId("restaurant-menu")).toContainText(
-      locale === "da" ? "Allergener: ukendt" : "Allergens: unknown",
+      say("Allergener: ukendt", "Allergens: unknown"),
     )
-    await page
-      .getByRole("link", { name: locale === "da" ? "Rediger" : "Edit" })
-      .click()
+    await page.getByRole("link", { name: say("Rediger", "Edit") }).click()
     await page
       .getByLabel(
-        locale === "da"
-          ? "Beskrivelse på dansk (valgfri)"
-          : "Description in Danish (optional)",
+        say(
+          "Beskrivelse på dansk (valgfri)",
+          "Description in Danish (optional)",
+        ),
       )
       .fill("Tomat")
     await page
       .getByLabel(
-        locale === "da"
-          ? "Beskrivelse på engelsk (valgfri)"
-          : "Description in English (optional)",
+        say(
+          "Beskrivelse på engelsk (valgfri)",
+          "Description in English (optional)",
+        ),
       )
       .fill("Tomato")
-    await page
-      .getByLabel(locale === "da" ? "Pris i DKK" : "Price in DKK")
-      .fill("105")
+    await page.getByLabel(say("Pris i DKK", "Price in DKK")).fill("105")
     await page
       .getByRole("button", {
-        name: locale === "da" ? "Gem ændringer" : "Save changes",
+        name: say("Gem ændringer", "Save changes"),
       })
       .click()
     await expect(page).toHaveURL(/\/menu\?saved=1/)
     await customer.reload()
     await expect(customer.getByTestId("restaurant-menu")).toContainText(
-      locale === "da" ? "Tomat" : "Tomato",
+      say("Tomat", "Tomato"),
     )
     await expect(customer.getByTestId("restaurant-menu")).toContainText("105")
+    await page.getByRole("link", { name: say("Rediger", "Edit") }).click()
     await page
-      .getByRole("link", { name: locale === "da" ? "Rediger" : "Edit" })
-      .click()
-    await page
-      .getByLabel(
-        locale === "da" ? "Rettens danske navn" : "Dish name in Danish",
-      )
+      .getByLabel(say("Rettens danske navn", "Dish name in Danish"))
       .fill("Annas ret")
-    await page
-      .getByLabel(locale === "da" ? "Pris i DKK" : "Price in DKK")
-      .fill("110")
+    await page.getByLabel(say("Pris i DKK", "Price in DKK")).fill("110")
     page.once("dialog", (dialog) => dialog.dismiss())
     await page
       .getByRole("link", {
-        name: locale === "da" ? "Overblik" : "Overview",
+        name: say("Overblik", "Overview"),
         exact: true,
       })
       .click()
     await expect(
-      page.getByLabel(
-        locale === "da" ? "Rettens danske navn" : "Dish name in Danish",
-      ),
+      page.getByLabel(say("Rettens danske navn", "Dish name in Danish")),
     ).toHaveValue("Annas ret")
     const partnerToken = (await context.cookies(baseURL)).find(
       ({ name }) => name === "mtogo_partner_token",
@@ -315,33 +298,31 @@ for (const locale of ["da", "en"] as const) {
     expect(colleague.ok()).toBe(true)
     await page
       .getByRole("button", {
-        name: locale === "da" ? "Gem ændringer" : "Save changes",
+        name: say("Gem ændringer", "Save changes"),
       })
       .click()
     await expect(page.locator("main").getByRole("alert")).toContainText(
-      locale === "da" ? "kollega" : "colleague",
+      say("kollega", "colleague"),
     )
     await expect(
-      page.getByLabel(
-        locale === "da" ? "Rettens danske navn" : "Dish name in Danish",
-      ),
+      page.getByLabel(say("Rettens danske navn", "Dish name in Danish")),
     ).toHaveValue("Annas ret")
     await expect(
       page.getByRole("button", {
-        name: locale === "da" ? "Gem ændringer" : "Save changes",
+        name: say("Gem ændringer", "Save changes"),
       }),
     ).toBeDisabled()
     await page
       .getByRole("button", {
-        name:
-          locale === "da"
-            ? "Jeg har gennemgået den nyeste version"
-            : "I have reviewed the latest version",
+        name: say(
+          "Jeg har gennemgået den nyeste version",
+          "I have reviewed the latest version",
+        ),
       })
       .click()
     await page
       .getByRole("button", {
-        name: locale === "da" ? "Gem ændringer" : "Save changes",
+        name: say("Gem ændringer", "Save changes"),
       })
       .click()
     await expect(page).toHaveURL(/\/menu\?saved=1/)

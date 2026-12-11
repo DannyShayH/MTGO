@@ -20,12 +20,8 @@ export default defineConfig([
       ],
     },
   },
-  {
-    // Data functions, route handlers and helpers; not components (.tsx) yet.
-    ...cognitiveComplexity,
-    files: ["src/**/*.ts"],
-    ignores: ["**/__tests__/**"],
-  },
+  // Every linted file, components and tests included (#338).
+  cognitiveComplexity,
   globalIgnores([
     "playwright-report/**",
     "test-results/**",

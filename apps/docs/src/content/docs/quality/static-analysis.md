@@ -114,18 +114,19 @@ A function may have a cognitive complexity of at most 15. `npm run lint`, and so
 `trunk-worthy`, fails on `sonarjs/cognitive-complexity` above it. SonarQube Cloud
 does not check this: its rule S3776 is not active in Sonar way core.
 
-| Code                                                        | Checked by                                                                                        |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Backend, Admin UI included, and root `scripts/`             | SonarJS's recommended rules in `eslint.config.ts`                                                 |
-| `.ts` files in `src/` of the storefront and partner app     | `eslint.complexity.mjs`, imported by each app's `eslint.config.mjs` (#337)                        |
-| `packages/*`                                                | `eslint.complexity.mjs`, imported by `eslint.config.ts` and run by `npm run lint:packages` (#337) |
-| React components (`.tsx`) in the storefront and partner app | Not checked yet: five components are above 15 and follow in a separate issue                      |
+| Code                                                                  | Checked by                                                                                        |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Backend, Admin UI included, and root `scripts/`                       | SonarJS's recommended rules in `eslint.config.ts`                                                 |
+| Storefront and partner app: every file, components and tests included | `eslint.complexity.mjs`, imported by each app's `eslint.config.mjs` (#337, #338)                  |
+| `packages/*`                                                          | `eslint.complexity.mjs`, imported by `eslint.config.ts` and run by `npm run lint:packages` (#337) |
 
-Tests are left out everywhere except `scripts/`. When a function exceeds the
-limit, extract named helpers; do not disable the rule. In a server action or
-route handler, move the decisions into a pure helper under `src/lib/`, where a
-`node --test` spec can load it. A helper that interprets the API's error
-responses stays in `src/lib/data/` ([coding standard](/MTGO/way-of-working/coding-standard/), 7.2).
+The backend and `packages/*` leave their tests out. When a function exceeds the
+limit, extract named helpers; do not disable the rule. In a React component,
+move the decisions into a pure `.ts` file with unit tests first, then split what
+is left into smaller components. In a server action or route handler, move the
+decisions into a pure helper under `src/lib/`, where a `node --test` spec can
+load it. A helper that interprets the API's error responses stays in
+`src/lib/data/` ([coding standard](/MTGO/way-of-working/coding-standard/), 7.2).
 
 The limit is 15, not the cyclomatic complexity of 10 that the course names. It
 is SonarSource's default and what the backend already used. Cyclomatic

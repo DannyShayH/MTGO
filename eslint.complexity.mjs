@@ -1,9 +1,9 @@
 import sonarjs from "eslint-plugin-sonarjs"
 
 /**
- * The cognitive complexity limit for code outside the backend (#337): the
- * storefront's and partner app's `.ts` files and the shared packages. 15 is
- * SonarSource's default, which the backend gets from SonarJS's recommended
+ * The cognitive complexity limit for code outside the backend: the shared
+ * packages (#337) and every file of the storefront and partner app (#338). 15
+ * is SonarSource's default, which the backend gets from SonarJS's recommended
  * rules.
  */
 export const cognitiveComplexity = {

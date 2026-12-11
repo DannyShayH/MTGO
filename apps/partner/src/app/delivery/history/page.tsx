@@ -10,9 +10,11 @@ import {
 } from "@lib/data/delivery-agent"
 import { BrandMark } from "@modules/common/components/brand-mark"
 import { DeliveryHeader } from "@modules/delivery/delivery-header"
-import { CARD, PRESSABLE } from "@modules/delivery/copy"
+import { PRESSABLE } from "@modules/delivery/copy"
 import { CompletedRow } from "@modules/delivery/completed-delivery"
 import { dateTimeFormatter } from "@modules/delivery/format"
+import { Message } from "@modules/delivery/message"
+import { pageNumber } from "@modules/delivery/workspace"
 
 const PAGE_SIZE = 20
 const LINK = `text-mtogo-text-link focus-visible:ring-mtogo-focus-ring flex min-h-11 items-center rounded-md px-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 ${PRESSABLE}`
@@ -32,8 +34,7 @@ export default async function DeliveryHistory({
   const agent = await requireDeliveryAgent()
   const { locale } = await getMessages()
   const copy = DELIVERY_AGENT_TEXT[locale]
-  const rawPage = Number((await searchParams).page ?? "1")
-  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1
+  const page = pageNumber((await searchParams).page)
   const history = await getCompletedDeliveries(
     (page - 1) * PAGE_SIZE,
     PAGE_SIZE,
@@ -42,14 +43,6 @@ export default async function DeliveryHistory({
     return null
   })
   const formatDateTime = dateTimeFormatter(locale)
-  const message = (text: string, alert = false) => (
-    <p
-      role={alert ? "alert" : undefined}
-      className={`${CARD} text-mtogo-text-secondary p-4 text-base`}
-    >
-      {text}
-    </p>
-  )
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-4 px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))]">
       <DeliveryHeader
@@ -74,7 +67,7 @@ export default async function DeliveryHistory({
         {copy.bonus}
       </Link>
       {!history ? (
-        message(copy.historyFailed, true)
+        <Message isAlert>{copy.historyFailed}</Message>
       ) : history.deliveries.length ? (
         <ul className="flex flex-col gap-3">
           {history.deliveries.map((delivery) => (
@@ -88,7 +81,7 @@ export default async function DeliveryHistory({
           ))}
         </ul>
       ) : (
-        message(copy.historyEmpty)
+        <Message>{copy.historyEmpty}</Message>
       )}
       {history && (page > 1 || history.has_more) && (
         <nav className="flex justify-between gap-4" aria-label={copy.history}>

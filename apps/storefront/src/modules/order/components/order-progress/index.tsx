@@ -13,11 +13,7 @@ import {
   type Locale,
 } from "@dtc/i18n"
 import { ArrowPath, CheckCircleSolid, XCircleSolid } from "@medusajs/icons"
-import {
-  readOrderProgress,
-  type OrderProgress,
-  type OrderProgressRead,
-} from "@lib/data/orders"
+import { readOrderProgress, type OrderProgressRead } from "@lib/data/orders"
 import CancelOrder from "@modules/order/components/cancel-order"
 import OrderCancellation from "@modules/order/components/order-cancellation"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
@@ -33,7 +29,20 @@ import {
   type TrackingConnectionStatus,
 } from "./connection"
 import { locationAge, shownLocationState } from "./location-age"
-import { elapsedSinceRead, shownEstimateIsLate } from "./arrival-estimate"
+import {
+  elapsedSinceRead,
+  lateCheckDelay,
+  shownEstimate,
+} from "./arrival-estimate"
+import {
+  canRefreshManually,
+  feedbackClosesIn,
+  progressFreshness,
+  shownOrderState,
+  splitAssignment,
+  type Freshness,
+  type ShownOrderState,
+} from "./shown-progress"
 import DeliveryMap from "@modules/order/components/delivery-map"
 import { deliveryMapView } from "@modules/order/components/delivery-map/map-view"
 
@@ -195,15 +204,12 @@ export default function OrderProgressPanel({
   }, [isRefused, orderId, refresh])
 
   useEffect(() => {
-    const closesAt = confirmed?.progress.feedback_eligibility?.closes_at
-    if (
-      !confirmed?.progress.feedback_eligibility?.can_submit ||
-      !closesAt ||
-      isRefused
+    if (!confirmed || isRefused) return
+    const remaining = feedbackClosesIn(
+      confirmed.progress.feedback_eligibility,
+      confirmed.server_time,
     )
-      return
-    const remaining = Date.parse(closesAt) - Date.parse(confirmed.server_time)
-    if (!Number.isFinite(remaining) || remaining <= 0) return
+    if (remaining === null) return
     const timer = window.setTimeout(() => void refresh(true), remaining + 1000)
     return () => window.clearTimeout(timer)
   }, [confirmed, isRefused, refresh])
@@ -339,11 +345,7 @@ export default function OrderProgressPanel({
     }
   }, [refresh, isRefused])
 
-  const freshness: Freshness = isRefused
-    ? "refused"
-    : failures > 0
-      ? "stale"
-      : "current"
+  const freshness = progressFreshness(isRefused, failures)
 
   return (
     <>
@@ -373,18 +375,13 @@ export default function OrderProgressPanel({
   )
 }
 
-type Freshness = "current" | "stale" | "refused"
-
 const NOTICE =
   "mt-5 max-w-prose rounded-lg p-4 text-sm leading-6 [overflow-wrap:anywhere] motion-safe:animate-swap-in"
 const WARNING = `${NOTICE} bg-mtogo-status-warning-surface text-mtogo-status-warning-text`
 const ERROR = `${NOTICE} bg-mtogo-status-error-surface text-mtogo-status-error-text`
 
 /** The Order's state at a glance, in the pairs the design brief assigns. */
-const STATE_TONE: Record<
-  OrderProgress["state"] | "delivered" | "failed" | "picked_up",
-  string
-> = {
+const STATE_TONE: Record<ShownOrderState, string> = {
   awaiting_acceptance: "bg-mtogo-surface-selected text-mtogo-text-link",
   accepted: "bg-mtogo-surface-selected text-mtogo-text-link",
   preparing: "bg-mtogo-surface-selected text-mtogo-text-link",
@@ -483,6 +480,225 @@ function Wash({ isLive }: { isLive: boolean }) {
   ) : null
 }
 
+/**
+ * The estimate text to show now. It turns late by itself when the window
+ * passes between two reads; each read restarts the clock from its own server
+ * time.
+ */
+function useArrivalEstimateText(
+  confirmed: ConfirmedProgress | null,
+  locale: Locale,
+) {
+  const estimate = confirmed?.progress.arrival_estimate
+  const serverTime = confirmed?.server_time
+  const receivedAt = confirmed?.receivedAt
+  const [elapsed, setElapsed] = useState(0)
+  const [readAt, setReadAt] = useState(serverTime)
+  if (readAt !== serverTime) {
+    setReadAt(serverTime)
+    setElapsed(0)
+  }
+  const latest = estimate?.status === "estimated" ? estimate.latest : null
+  useEffect(() => {
+    if (!serverTime || !latest) return
+    const started = receivedAt ?? performance.now()
+    const update = () =>
+      setElapsed(elapsedSinceRead(started, performance.now()))
+    update()
+    const timer = window.setTimeout(
+      update,
+      lateCheckDelay(
+        latest,
+        serverTime,
+        elapsedSinceRead(started, performance.now()),
+      ),
+    )
+    const interval = window.setInterval(update, 1000)
+    document.addEventListener("visibilitychange", update)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearInterval(interval)
+      document.removeEventListener("visibilitychange", update)
+    }
+  }, [serverTime, latest, receivedAt])
+  if (!serverTime) return null
+  return arrivalEstimateText(
+    shownEstimate(estimate, serverTime, elapsed),
+    locale,
+  )
+}
+
+/** The window while there is one, otherwise what is known in words. */
+function ArrivalEstimateNotice({
+  estimate,
+  isLive,
+  isConnected,
+}: {
+  estimate: NonNullable<ReturnType<typeof arrivalEstimateText>>
+  isLive: boolean
+  isConnected: boolean
+}) {
+  if (estimate.window)
+    return (
+      <ArrivalWindow
+        label={estimate.label}
+        window={estimate.window}
+        isLive={isLive}
+        isConnected={isConnected}
+      />
+    )
+  return (
+    <p
+      className="mt-5 rounded-lg bg-mtogo-surface-page p-4 text-sm leading-6"
+      data-testid="order-progress-arrival-estimate"
+    >
+      {estimate.label}
+    </p>
+  )
+}
+
+function AssignmentNotice({
+  assignment,
+  locale,
+}: {
+  assignment: FoodStep
+  locale: Locale
+}) {
+  return (
+    <p className="mt-5 rounded-lg bg-mtogo-surface-page p-4 text-sm leading-6">
+      {CUSTOMER_ORDER_DETAIL_TEXT[locale][`step_${assignment.key}`]}
+      {assignment.at && (
+        <time
+          dateTime={assignment.at}
+          className="ml-2 tabular-nums text-mtogo-text-secondary"
+        >
+          {formatOrderTime(assignment.at, locale)}
+        </time>
+      )}
+    </p>
+  )
+}
+
+function FeedbackInvitation({
+  orderId,
+  locale,
+}: {
+  orderId: string
+  locale: Locale
+}) {
+  const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
+  const pathname = usePathname()
+  return (
+    <div className="mt-5 break-words text-sm leading-6">
+      <p>{text.invitation}</p>
+      <a
+        href={`/${pathname.split("/")[1]}/account/orders/details/${encodeURIComponent(orderId)}#order-feedback`}
+        className="mt-2 flex min-h-11 items-center text-mtogo-text-link underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-mtogo-focus-ring"
+      >
+        {text.invitation_action}
+      </a>
+    </div>
+  )
+}
+
+/** Why the progress above is old or missing; nothing while it is current. */
+function ReadProblem({
+  asOf,
+  freshness,
+  locale,
+}: {
+  /** When the shown progress was read, or null when there is none. */
+  asOf: string | null
+  freshness: Freshness
+  locale: Locale
+}) {
+  const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
+  const pathname = usePathname()
+  if (freshness === "refused")
+    return (
+      <div className={ERROR}>
+        <p>{text.progress_refused}</p>
+        <LocalizedClientLink
+          href={`/account?next=${encodeURIComponent(pathname)}`}
+          className="mt-2 inline-flex min-h-11 items-center underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mtogo-focus-ring"
+        >
+          {CUSTOMER_AUTH[locale].signIn}
+        </LocalizedClientLink>
+      </div>
+    )
+  if (asOf === null) return <p className={ERROR}>{text.progress_unavailable}</p>
+  if (freshness === "stale")
+    return (
+      <p className={WARNING}>
+        {formatText(text.progress_stale, { time: asOf })}
+      </p>
+    )
+  return null
+}
+
+/** When the progress was read and how the page keeps it current. */
+function UpdateStatus({
+  asOf,
+  freshness,
+  isBusy,
+  isDelivered,
+  connection,
+  locale,
+}: {
+  /** When the shown progress was read, or null when there is none. */
+  asOf: string | null
+  freshness: Freshness
+  isBusy: boolean
+  isDelivered: boolean
+  connection: TrackingConnectionStatus | null
+  locale: Locale
+}) {
+  const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
+  const updated =
+    asOf !== null && freshness !== "stale"
+      ? formatText(text.progress_updated, { time: asOf })
+      : null
+  return (
+    <div className="min-w-0 space-y-1">
+      <p className="text-sm tabular-nums text-mtogo-text-secondary">
+        {isBusy ? text.progress_updating : updated}
+      </p>
+      {/* Always rendered, so a change of connection is announced. */}
+      <div role="status">
+        {freshness !== "refused" && (
+          <ConnectionOutcome
+            isDelivered={isDelivered}
+            connection={connection}
+            locale={locale}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** A delivered Order needs no connection, so it says so instead. */
+function ConnectionOutcome({
+  isDelivered,
+  connection,
+  locale,
+}: {
+  isDelivered: boolean
+  connection: TrackingConnectionStatus | null
+  locale: Locale
+}) {
+  if (isDelivered)
+    return (
+      <p
+        className="text-sm text-mtogo-status-success-text"
+        data-testid="order-progress-connection"
+      >
+        {CUSTOMER_ORDER_DETAIL_TEXT[locale].connection_fulfilled}
+      </p>
+    )
+  return connection && <ConnectionStatus status={connection} locale={locale} />
+}
+
 function Timeline({
   confirmed,
   freshness,
@@ -503,70 +719,15 @@ function Timeline({
   locale: Locale
 }) {
   const text = CUSTOMER_ORDER_DETAIL_TEXT[locale]
-  const pathname = usePathname()
   const headingId = useId()
-  const steps = confirmed ? foodProgressSteps(confirmed.progress) : []
-  const assignment = steps.find(
-    (step) => step.key === "assigned" || step.key === "finding_agent",
-  )
-  const timeline = steps.filter(
-    (step) => step.key !== "assigned" && step.key !== "finding_agent",
-  )
-  const asOf = confirmed ? formatOrderTime(confirmed.server_time, locale) : ""
   const progress = confirmed?.progress
-  const rawEstimate = progress?.arrival_estimate
-  const serverTime = confirmed?.server_time
-  const receivedAt = confirmed?.receivedAt
-  const [elapsed, setElapsed] = useState(0)
-  const [readAt, setReadAt] = useState(serverTime)
-  if (readAt !== serverTime) {
-    setReadAt(serverTime)
-    setElapsed(0)
-  }
-  const latest = rawEstimate?.status === "estimated" ? rawEstimate.latest : null
-  useEffect(() => {
-    if (!serverTime || !latest) return
-    const started = receivedAt ?? performance.now()
-    const update = () =>
-      setElapsed(elapsedSinceRead(started, performance.now()))
-    update()
-    const remaining =
-      Date.parse(latest) -
-      Date.parse(serverTime) +
-      1 -
-      elapsedSinceRead(started, performance.now())
-    const timer = window.setTimeout(
-      update,
-      Math.max(0, Math.min(remaining, 2_147_483_647)),
-    )
-    const interval = window.setInterval(update, 1000)
-    document.addEventListener("visibilitychange", update)
-    return () => {
-      window.clearTimeout(timer)
-      window.clearInterval(interval)
-      document.removeEventListener("visibilitychange", update)
-    }
-  }, [serverTime, latest, receivedAt])
-  const shownEstimate =
-    rawEstimate &&
-    serverTime &&
-    shownEstimateIsLate(rawEstimate, serverTime, elapsed) &&
-    rawEstimate.status !== "unavailable"
-      ? { ...rawEstimate, status: "late" as const }
-      : rawEstimate
-  const estimate =
-    freshness === "refused" ? null : arrivalEstimateText(shownEstimate, locale)
-  const state =
-    progress?.state === "cancelled" ||
-    progress?.delivery?.outcome === "cancelled"
-      ? "cancelled"
-      : progress?.delivery?.outcome === "failed"
-        ? "failed"
-        : progress?.delivery?.outcome === "delivered"
-          ? "delivered"
-          : progress?.delivery?.picked_up_at
-            ? "picked_up"
-            : progress?.state
+  const { assignment, timeline } = splitAssignment(
+    progress ? foodProgressSteps(progress) : [],
+  )
+  const asOf = confirmed ? formatOrderTime(confirmed.server_time, locale) : null
+  const estimate = useArrivalEstimateText(confirmed, locale)
+  const state = progress && shownOrderState(progress)
+  const isRefused = freshness === "refused"
 
   return (
     <section
@@ -606,39 +767,17 @@ function Timeline({
         announced.
       */}
       <div role="status">
-        {estimate?.window ? (
-          <ArrivalWindow
-            label={estimate.label}
-            window={estimate.window}
+        {estimate && !isRefused && (
+          <ArrivalEstimateNotice
+            estimate={estimate}
             isLive={isLive}
             isConnected={connection === "live" && freshness === "current"}
           />
-        ) : estimate ? (
-          <p
-            className="mt-5 rounded-lg bg-mtogo-surface-page p-4 text-sm leading-6"
-            data-testid="order-progress-arrival-estimate"
-          >
-            {estimate.label}
-          </p>
-        ) : null}
+        )}
       </div>
 
       {assignment && (
-        <p className="mt-5 rounded-lg bg-mtogo-surface-page p-4 text-sm leading-6">
-          {
-            text[
-              `step_${assignment.key === "assigned" ? "assigned" : "finding_agent"}`
-            ]
-          }
-          {assignment.at && (
-            <time
-              dateTime={assignment.at}
-              className="ml-2 tabular-nums text-mtogo-text-secondary"
-            >
-              {formatOrderTime(assignment.at, locale)}
-            </time>
-          )}
-        </p>
+        <AssignmentNotice assignment={assignment} locale={locale} />
       )}
       {confirmed && (
         <ol className="mt-5" data-testid="order-progress-steps">
@@ -657,70 +796,31 @@ function Timeline({
 
       <div role="status">
         {progress?.feedback_eligibility?.can_submit && (
-          <div className="mt-5 break-words text-sm leading-6">
-            <p>{text.invitation}</p>
-            <a
-              href={`/${pathname.split("/")[1]}/account/orders/details/${encodeURIComponent(progress.order_id)}#order-feedback`}
-              className="mt-2 flex min-h-11 items-center text-mtogo-text-link underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-mtogo-focus-ring"
-            >
-              {text.invitation_action}
-            </a>
-          </div>
+          <FeedbackInvitation orderId={progress.order_id} locale={locale} />
         )}
       </div>
-      {confirmed && freshness !== "refused" && (
+      {confirmed && !isRefused && (
         <LocationStatus confirmed={confirmed} locale={locale} />
       )}
 
       <div role="status">
-        {!confirmed && freshness !== "refused" && (
-          <p className={ERROR}>{text.progress_unavailable}</p>
-        )}
-        {confirmed && freshness === "stale" && (
-          <p className={WARNING}>
-            {formatText(text.progress_stale, { time: asOf })}
-          </p>
-        )}
-        {freshness === "refused" && (
-          <div className={ERROR}>
-            <p>{text.progress_refused}</p>
-            <LocalizedClientLink
-              href={`/account?next=${encodeURIComponent(pathname)}`}
-              className="mt-2 inline-flex min-h-11 items-center underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mtogo-focus-ring"
-            >
-              {CUSTOMER_AUTH[locale].signIn}
-            </LocalizedClientLink>
-          </div>
-        )}
+        <ReadProblem asOf={asOf} freshness={freshness} locale={locale} />
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-mtogo-border-subtle pt-4">
-        <div className="min-w-0 space-y-1">
-          <p className="text-sm tabular-nums text-mtogo-text-secondary">
-            {isBusy
-              ? text.progress_updating
-              : confirmed &&
-                freshness !== "stale" &&
-                formatText(text.progress_updated, { time: asOf })}
-          </p>
-          {/* Always rendered, so a change of connection is announced. */}
-          <div role="status">
-            {confirmed?.progress.delivery?.outcome === "delivered" &&
-            freshness !== "refused" ? (
-              <p
-                className="text-sm text-mtogo-status-success-text"
-                data-testid="order-progress-connection"
-              >
-                {text.connection_fulfilled}
-              </p>
-            ) : connection && freshness !== "refused" ? (
-              <ConnectionStatus status={connection} locale={locale} />
-            ) : null}
-          </div>
-        </div>
-        {/* While the page updates live, a manual refresh would suggest it
-            does not; it returns once live updates stop or a read failed. */}
-        {(connection !== "live" || freshness !== "current" || !confirmed) && (
+        <UpdateStatus
+          asOf={asOf}
+          freshness={freshness}
+          isBusy={isBusy}
+          isDelivered={progress?.delivery?.outcome === "delivered"}
+          connection={connection}
+          locale={locale}
+        />
+        {canRefreshManually({
+          connection,
+          freshness,
+          hasProgress: confirmed !== null,
+        }) && (
           <button
             type="button"
             onClick={onRefresh}

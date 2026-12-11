@@ -2,11 +2,7 @@ import { randomUUID } from "node:crypto"
 import { cookies, headers } from "next/headers"
 import { unstable_rethrow } from "next/navigation"
 import Link from "next/link"
-import {
-  ArrowPath,
-  CheckCircleSolid,
-  ExclamationCircleSolid,
-} from "@medusajs/icons"
+import { ArrowPath } from "@medusajs/icons"
 import { DELIVERY_AGENT_TEXT, formatText } from "@dtc/i18n"
 import { getMessages } from "@lib/i18n"
 import {
@@ -20,21 +16,23 @@ import {
 } from "@lib/data/delivery-agent"
 import { LanguageSwitch } from "@modules/common/components/language-switch"
 import { AreaFilter } from "@modules/delivery/area-filter"
-import { AvailableCard } from "@modules/delivery/available-card"
-import {
-  CARD,
-  CLAIM_HINT_ID,
-  PRESSABLE,
-  SHARE_CHOICE_COOKIE,
-} from "@modules/delivery/copy"
+import { AvailableDeliveries } from "@modules/delivery/available-deliveries"
+import { PRESSABLE, SHARE_CHOICE_COOKIE } from "@modules/delivery/copy"
 import { CurrentDeliveryCard } from "@modules/delivery/current-delivery"
 import { phoneMapsApp } from "@modules/delivery/route-links"
 import { recentlyCancelled } from "@modules/delivery/cancelled-notice"
 import { BrandMark } from "@modules/common/components/brand-mark"
 import { DeliveryHeader } from "@modules/delivery/delivery-header"
 import { DeliveryFeed } from "@modules/delivery/delivery-feed"
+import { EndedNotice } from "@modules/delivery/ended-notice"
+import { timeFormatter } from "@modules/delivery/format"
+import { Message } from "@modules/delivery/message"
 import {
-  AvailableList,
+  measuredOrderIds,
+  pageNumber,
+  showsDistances,
+} from "@modules/delivery/workspace"
+import {
   LocationSharing,
   LocationSwitch,
   SortControl,
@@ -42,7 +40,6 @@ import {
 
 const SECTION_TITLE =
   "text-mtogo-text-primary text-lg font-semibold tracking-tight"
-const PAGER_LINK = `text-mtogo-text-link focus-visible:ring-mtogo-focus-ring flex min-h-11 items-center rounded-md px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 ${PRESSABLE}`
 
 /**
  * The Delivery agent workspace on a phone (#156, #157): the current
@@ -61,8 +58,7 @@ export default async function DeliveryPage({
   const copy = DELIVERY_AGENT_TEXT[locale]
   const selected = await getDeliveryFilter(agent.agent.id, agent.postal_codes)
   const params = await searchParams
-  const rawPage = Number(params.page ?? "1")
-  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1
+  const page = pageNumber(params.page)
   // The independent reads run side by side, so a render waits for the
   // slowest one instead of their sum (#270).
   const [current, completed, deliveries] = await Promise.all([
@@ -97,33 +93,8 @@ export default async function DeliveryPage({
   const towns = new Map(
     agent.areas.map(({ postal_code, name }) => [postal_code, name]),
   )
-  const formatTime = (value: string) =>
-    new Intl.DateTimeFormat(locale === "da" ? "da-DK" : "en-GB", {
-      timeZone: "Europe/Copenhagen",
-      timeStyle: "short",
-    }).format(new Date(value))
-  // Pickups the agent may measure their distance to (#191): the listed work
-  // and the current delivery until its food is collected.
-  const measured = [
-    ...(current && !current.picked_up_at ? [current.order_id] : []),
-    ...(deliveries?.deliveries.map(({ order_id }) => order_id) ?? []),
-  ]
-  // Credit the provider wherever its distances can show: trip distances,
-  // or pickup distances once the agent shares their location.
-  const hasDistances =
-    measured.length > 0 ||
-    (current?.trip_distance_km ?? null) !== null ||
-    !!deliveries?.deliveries.some(
-      ({ trip_distance_km }) => trip_distance_km !== null,
-    )
-  const message = (text: string, alert = false) => (
-    <p
-      role={alert ? "alert" : undefined}
-      className={`${CARD} text-mtogo-text-secondary p-4 text-base`}
-    >
-      {text}
-    </p>
-  )
+  const formatTime = timeFormatter(locale)
+  const available = deliveries?.deliveries
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-8 px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))]">
       <DeliveryHeader
@@ -137,7 +108,7 @@ export default async function DeliveryPage({
       </h1>
 
       <LocationSharing
-        orderIds={measured}
+        orderIds={measuredOrderIds(current, available)}
         // Collected, active work is shared with its Customer (#166).
         transitOrderId={current?.picked_up_at ? current.order_id : null}
         remembered={(await cookies()).get(SHARE_CHOICE_COOKIE)?.value === "on"}
@@ -153,54 +124,26 @@ export default async function DeliveryPage({
             {copy.current}
           </h2>
           {completed?.outcome === "delivered" && (
-            <div
-              role="status"
-              className="bg-mtogo-status-success-surface text-mtogo-status-success-text flex items-start gap-2 rounded-lg p-4 text-base"
-            >
-              <CheckCircleSolid aria-hidden className="mt-0.5 shrink-0" />
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="font-semibold">{copy.completedTitle}</span>
-                <span className="break-words">
-                  {completed.restaurant_name}{" "}
-                  <span className="tabular-nums">
-                    #{completed.order_reference}
-                  </span>
-                </span>
-                <span className="tabular-nums">
-                  {formatText(copy.completedAt, {
-                    time: formatTime(completed.ended_at),
-                  })}
-                </span>
-                {!current && <span>{copy.completedNext}</span>}
-              </span>
-            </div>
+            <EndedNotice
+              delivery={completed}
+              canClaimNext={!current}
+              copy={copy}
+              formatTime={formatTime}
+            />
           )}
           {cancelledNotice && (
-            <div
-              role="status"
-              className="bg-mtogo-status-warning-surface text-mtogo-status-warning-text flex items-start gap-2 rounded-lg p-4 text-base"
-            >
-              <ExclamationCircleSolid aria-hidden className="mt-0.5 shrink-0" />
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="font-semibold">{copy.cancelledTitle}</span>
-                <span className="break-words">
-                  {cancelledNotice.restaurant_name}{" "}
-                  <span className="tabular-nums">
-                    #{cancelledNotice.order_reference}
-                  </span>
-                </span>
-                <span className="tabular-nums">
-                  {formatText(copy.cancelledAt, {
-                    time: formatTime(cancelledNotice.ended_at),
-                  })}
-                </span>
-                <span>{copy.completedNext}</span>
-              </span>
-            </div>
+            <EndedNotice
+              delivery={cancelledNotice}
+              canClaimNext
+              copy={copy}
+              formatTime={formatTime}
+            />
           )}
-          {current === undefined ? (
-            message(copy.currentFailed, true)
-          ) : current ? (
+          {current === undefined && (
+            <Message isAlert>{copy.currentFailed}</Message>
+          )}
+          {current === null && <Message>{copy.noCurrent}</Message>}
+          {current && (
             <CurrentDeliveryCard
               delivery={current}
               copy={copy}
@@ -209,8 +152,6 @@ export default async function DeliveryPage({
               formatTime={formatTime}
               mapsApp={phoneMapsApp((await headers()).get("user-agent"))}
             />
-          ) : (
-            message(copy.noCurrent)
           )}
           <Link
             prefetch={false}
@@ -251,70 +192,20 @@ export default async function DeliveryPage({
           </div>
           <AreaFilter areas={agent.areas} selected={selected} copy={copy} />
           <SortControl copy={copy} />
-          {deliveries?.deliveries.length ? (
-            current === null ? (
-              <p
-                id={CLAIM_HINT_ID}
-                className="text-mtogo-text-secondary text-sm"
-              >
-                {copy.claimHint}
-              </p>
-            ) : current ? (
-              <p className="text-mtogo-text-secondary text-sm">{copy.busy}</p>
-            ) : null
-          ) : null}
-          {!deliveries ? (
-            message(copy.loadFailed, true)
-          ) : deliveries.deliveries.length ? (
-            <AvailableList
-              items={deliveries.deliveries.map((item) => ({
-                order_id: item.order_id,
-                node: (
-                  <AvailableCard
-                    delivery={item}
-                    town={towns.get(item.destination_postal_code) ?? null}
-                    serverTime={deliveries.server_time}
-                    copy={copy}
-                    locale={locale}
-                    formatTime={formatTime}
-                    retryIdentity={current === null ? randomUUID() : undefined}
-                  />
-                ),
-              }))}
-            />
-          ) : (
-            message(copy.empty)
-          )}
-          {deliveries && (page > 1 || deliveries.has_more) && (
-            <nav
-              className="flex justify-between gap-4"
-              aria-label={copy.available}
-            >
-              {page > 1 && (
-                <Link
-                  prefetch={false}
-                  href={`/delivery?page=${page - 1}`}
-                  className={PAGER_LINK}
-                >
-                  {copy.previous}
-                </Link>
-              )}
-              {deliveries.has_more && (
-                <Link
-                  prefetch={false}
-                  href={`/delivery?page=${page + 1}`}
-                  className={`${PAGER_LINK} ml-auto`}
-                >
-                  {copy.next}
-                </Link>
-              )}
-            </nav>
-          )}
+          <AvailableDeliveries
+            available={deliveries}
+            current={current}
+            page={page}
+            towns={towns}
+            copy={copy}
+            locale={locale}
+            formatTime={formatTime}
+          />
         </section>
       </LocationSharing>
 
       <footer className="mt-auto flex flex-col items-center gap-3 pt-4">
-        {hasDistances && (
+        {showsDistances(current, available) && (
           <p className="text-mtogo-text-secondary text-center text-xs">
             {copy.distanceAttribution}
           </p>
