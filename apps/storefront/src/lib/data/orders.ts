@@ -11,9 +11,14 @@ import {
   customerCancelErrorCode,
   type ArrivalEstimate,
   type CustomerCancelErrorCode,
-  type CustomerFeedbackErrorCode,
 } from "@dtc/i18n"
 import type { FeedbackRatings } from "@lib/util/feedback-ratings"
+import {
+  settleFailedFeedback,
+  type OrderFeedback,
+  type OrderFeedbackRead,
+  type SubmitFeedbackResult,
+} from "./feedback-submission"
 
 export const retrieveOrder = async (id: string) => {
   const headers = {
@@ -242,24 +247,6 @@ export async function cancelOrder(id: string): Promise<CancelOrderResult> {
   }
 }
 
-/** The owning Customer's Feedback state on an Order (#218). */
-export type OrderFeedback = {
-  feedback: (FeedbackRatings & { submitted_at: string }) | null
-  can_submit: boolean
-  /** When the 168-hour window ends while Feedback can be given; else null. */
-  closes_at: string | null
-}
-
-/**
- * The Feedback read, or `hidden` when the page shows no Feedback section:
- * the Customer may not rate the Order (the backend answers 401 or 404 for
- * a signed-out Customer or another Customer's Order), or it could not be
- * read. Feedback is additional to the Order, so
- * a failure never blocks the page; it is logged.
- */
-export type OrderFeedbackRead =
-  { state: "success"; feedback: OrderFeedback } | { state: "hidden" }
-
 /**
  * The status of a failed Feedback request, logged unless it is one of the
  * expected answers the caller handles itself.
@@ -294,10 +281,6 @@ export async function readOrderFeedback(
   }
 }
 
-export type SubmitFeedbackResult =
-  | { ok: true; feedback: OrderFeedback }
-  | { ok: false; error: CustomerFeedbackErrorCode }
-
 /**
  * Sends the Customer's three ratings once (#218). A repeat, a double click
  * or a retry after a lost response is answered with the recorded ratings,
@@ -324,27 +307,7 @@ export async function submitOrderFeedback(
     return { ok: true, feedback }
   } catch (error) {
     const status = feedbackFailureStatus(error, "POST", [400, 409])
-    // The first submission may have counted, and a refusal is told apart by
-    // the Order's state: read what was recorded.
-    if (
-      status === 400 ||
-      status === 409 ||
-      status === undefined ||
-      status >= 500
-    ) {
-      const read = await readOrderFeedback(id)
-      if (read.state === "success") {
-        if (read.feedback.feedback) return { ok: true, feedback: read.feedback }
-        if (status === 400)
-          return {
-            ok: false,
-            error: read.feedback.can_submit
-              ? "feedback_ratings_invalid"
-              : "feedback_window_closed",
-          }
-      }
-    }
-    return { ok: false, error: "unknown_error" }
+    return settleFailedFeedback(status, () => readOrderFeedback(id))
   }
 }
 

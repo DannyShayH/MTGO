@@ -2,6 +2,7 @@ import { defineConfig } from "eslint/config"
 import medusa from "@medusajs/eslint-plugin"
 import sonarjs from "eslint-plugin-sonarjs"
 import tseslint from "typescript-eslint"
+import { cognitiveComplexity } from "./eslint.complexity.mjs"
 
 export default defineConfig([
   ...medusa.configs.recommended,
@@ -37,5 +38,12 @@ export default defineConfig([
     },
     plugins: { sonarjs },
     rules: sonarjs.configs.recommended.rules,
+  },
+  // The shared packages (#337): of SonarJS only complexity, as in the Next.js apps.
+  {
+    ...cognitiveComplexity,
+    files: ["packages/**/*.{ts,tsx,cjs,mjs}"],
+    ignores: ["**/__tests__/**"],
+    languageOptions: { parser: tseslint.parser },
   },
 ])

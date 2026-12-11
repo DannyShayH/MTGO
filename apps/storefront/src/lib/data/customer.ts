@@ -6,6 +6,11 @@ import { HttpTypes } from "@medusajs/types"
 import { FetchError } from "@medusajs/js-sdk"
 import { httpStatus } from "@dtc/logging"
 import { logUpstreamFailure } from "@lib/logger"
+import {
+  loginStepOf,
+  safeReturnPath,
+  type LoginStep,
+} from "@lib/util/login-result"
 import { getLocale, setLocaleCookie } from "./locale-actions"
 import {
   resolveLocale,
@@ -175,11 +180,10 @@ async function requestVerificationEmail(
   language?: string,
   returnTo?: string,
 ) {
+  const returnPath = safeReturnPath(returnTo)
   const metadata = {
     ...(language ? { preferred_language: language } : {}),
-    ...(returnTo?.startsWith("/") && !returnTo.startsWith("//")
-      ? { return_to: returnTo }
-      : {}),
+    ...(returnPath ? { return_to: returnPath } : {}),
   }
   await sdk.client.fetch("/auth/customer-verification/request", {
     method: "POST",
@@ -275,6 +279,85 @@ export async function login(
   return completeLogin(email, password, String(formData.get("next") ?? ""))
 }
 
+// Sends the verification email and asks the customer to check their inbox.
+async function startEmailVerification(
+  email: string,
+  token: string,
+  next?: string,
+): Promise<CustomerAuthState> {
+  try {
+    await requestVerificationEmail(
+      email,
+      token,
+      (await getLocale()) ?? undefined,
+      next,
+    )
+    return { state: "verification_required", email }
+  } catch {
+    return { state: "verification_required", email, delivery_failed: true }
+  }
+}
+
+// The token may not be tied to a customer record yet — right after
+// registration, or after verifying a brand-new account. Ask the backend:
+// `/store/customers/me` rejects tokens without a registered actor, so a
+// failed retrieve means we still need to create the customer, then log in
+// again to obtain a customer-bound token.
+async function customerBoundToken(
+  email: string,
+  password: string,
+  token: string,
+): Promise<{ token: string } | { error: CustomerAuthCode }> {
+  const customerExists = await sdk.store.customer
+    .retrieve({}, { authorization: `Bearer ${token}` })
+    .then(() => true)
+    .catch(() => false)
+  if (customerExists) return { token }
+
+  try {
+    await sdk.store.customer.create(
+      {
+        email,
+        metadata: {
+          preferred_language: resolveLocale({
+            chosen: (await getLocale()) ?? undefined,
+          }),
+        },
+      },
+      {},
+      { authorization: `Bearer ${token}` },
+    )
+
+    const refreshed = await sdk.auth.login("customer", "customer-emailpass", {
+      email,
+      password,
+    })
+    return typeof refreshed === "string"
+      ? { token: refreshed }
+      : { error: "customer_auth_unavailable" }
+  } catch (error) {
+    return { error: customerAuthCode(error) }
+  }
+}
+
+// Shows the site in the customer's saved language, or saves the current one
+// when none is saved yet.
+async function reconcileLanguage(token: string) {
+  const { customer } = await sdk.store.customer.retrieve(
+    {},
+    { authorization: `Bearer ${token}` },
+  )
+  const saved = customer.metadata?.preferred_language
+  const locale = resolveCustomerLocale(saved, await getLocale())
+  if (!isLocale(saved))
+    await sdk.store.customer.update(
+      { metadata: { preferred_language: locale } },
+      {},
+      { authorization: `Bearer ${token}` },
+    )
+  await setLocaleCookie(locale)
+}
+
 // Logs the customer in and reconciles the customer record. The behavior is
 // driven entirely by the backend's login response, so it works whether or not
 // email verification is enabled.
@@ -283,115 +366,32 @@ async function completeLogin(
   password: string,
   next?: string,
 ): Promise<CustomerAuthState> {
-  let result: Awaited<ReturnType<typeof sdk.auth.login>>
-
+  let login: LoginStep
   try {
-    result = await sdk.auth.login("customer", "customer-emailpass", {
-      email,
-      password,
-    })
+    login = loginStepOf(
+      await sdk.auth.login("customer", "customer-emailpass", {
+        email,
+        password,
+      }),
+    )
   } catch (error) {
     return { state: "error", error: customerAuthCode(error) }
   }
+  if (login.step === "unsupported")
+    return { state: "error", error: "customer_auth_unavailable" }
+  if (login.step === "verify_email")
+    return startEmailVerification(email, login.token, next)
 
-  // A `location` is returned by third-party auth providers, which this flow
-  // doesn't support.
-  if (typeof result === "object" && "location" in result) {
-    return {
-      state: "error",
-      error: "customer_auth_unavailable",
-    }
-  }
-
-  // The backend requires email verification and the customer hasn't verified
-  // yet. Send the verification email and ask them to check their inbox.
-  if (
-    typeof result === "object" &&
-    "verification_required" in result &&
-    result.verification_required
-  ) {
-    try {
-      await requestVerificationEmail(
-        email,
-        result.token,
-        (await getLocale()) ?? undefined,
-        next,
-      )
-      return { state: "verification_required", email }
-    } catch {
-      return {
-        state: "verification_required",
-        email,
-        delivery_failed: true,
-      }
-    }
-  }
-
-  if (typeof result !== "string") {
-    return {
-      state: "error",
-      error: "customer_auth_unavailable",
-    }
-  }
-
-  let token = result
-
-  // The token may not be tied to a customer record yet — right after
-  // registration, or after verifying a brand-new account. Ask the backend:
-  // `/store/customers/me` rejects tokens without a registered actor, so a
-  // failed retrieve means we still need to create the customer, then log in
-  // again to obtain a customer-bound token.
-  const customerExists = await sdk.store.customer
-    .retrieve({}, { authorization: `Bearer ${token}` })
-    .then(() => true)
-    .catch(() => false)
-
-  if (!customerExists) {
-    try {
-      await sdk.store.customer.create(
-        {
-          email,
-          metadata: {
-            preferred_language: resolveLocale({
-              chosen: (await getLocale()) ?? undefined,
-            }),
-          },
-        },
-        {},
-        { authorization: `Bearer ${token}` },
-      )
-
-      const refreshed = await sdk.auth.login("customer", "customer-emailpass", {
-        email,
-        password,
-      })
-      if (typeof refreshed !== "string")
-        return { state: "error", error: "customer_auth_unavailable" }
-      token = refreshed
-    } catch (error) {
-      return { state: "error", error: customerAuthCode(error) }
-    }
-  }
+  const bound = await customerBoundToken(email, password, login.token)
+  if ("error" in bound) return { state: "error", error: bound.error }
 
   try {
-    const { customer } = await sdk.store.customer.retrieve(
-      {},
-      { authorization: `Bearer ${token}` },
-    )
-    const saved = customer.metadata?.preferred_language
-    const locale = resolveCustomerLocale(saved, await getLocale())
-    if (!isLocale(saved))
-      await sdk.store.customer.update(
-        { metadata: { preferred_language: locale } },
-        {},
-        { authorization: `Bearer ${token}` },
-      )
-    await setLocaleCookie(locale)
+    await reconcileLanguage(bound.token)
   } catch {
     return { state: "error", error: "customer_auth_unavailable" }
   }
 
-  await setAuthToken(token)
+  await setAuthToken(bound.token)
 
   const customerCacheTag = await getCacheTag("customers")
   revalidateTag(customerCacheTag, { expire: 0 })
@@ -402,7 +402,8 @@ async function completeLogin(
     return { state: "error", error: "customer_cart_transfer_failed" }
   }
 
-  if (next?.startsWith("/") && !next.startsWith("//")) redirect(next)
+  const returnPath = safeReturnPath(next)
+  if (returnPath) redirect(returnPath)
 
   return { state: "success" }
 }

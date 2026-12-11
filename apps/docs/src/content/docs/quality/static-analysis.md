@@ -89,14 +89,17 @@ run before the merge; see [branch analysis and plans](#branch-analysis-and-plans
 and type-aware `@typescript-eslint/no-floating-promises` to backend TypeScript,
 including Admin TSX. The backend config reuses `eslint.config.ts` at the root;
 its parser uses the backend tsconfig. Medusa's preset keeps generated files,
-tests and fixtures outside production lint. The storefront retains its own
-Next.js lint configuration. This local scope is narrower than the Cloud scan.
+tests and fixtures outside production lint. The storefront and partner app keep
+their own Next.js lint configuration, with one SonarJS rule added:
+[cognitive complexity](#cognitive-complexity). This local scope is narrower than
+the Cloud scan.
 
 `npm run lint` then runs `npm run lint:scripts`, which applies the same SonarJS
 recommended rules to the root `scripts/*.mjs` files, their `*.test.mjs` tests
 included, as the Cloud scan analyses them. `scripts/tsconfig.json` gives the
 parser type information, which rules such as `reduce-initial-value` need. Before
 #325, script findings only showed up on `main` after `gh deliver` (#321, #322).
+Last, `npm run lint:packages` checks the cognitive complexity of `packages/*`.
 
 The `lint` check runs in both `trunk-worthy` (pre-commit and issue-branch CI)
 and `ready-checks`. `trunk-worthy` also runs
@@ -105,12 +108,40 @@ installed by `post-create` and `prep-runner`; in an existing container run
 `gh insitu run install-shellcheck` once. Its optional SC2292 rule catches Bash
 `[ ]` tests and recommends `[[ ]]`.
 
+### Cognitive complexity
+
+A function may have a cognitive complexity of at most 15. `npm run lint`, and so
+`trunk-worthy`, fails on `sonarjs/cognitive-complexity` above it. SonarQube Cloud
+does not check this: its rule S3776 is not active in Sonar way core.
+
+| Code                                                        | Checked by                                                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Backend, Admin UI included, and root `scripts/`             | SonarJS's recommended rules in `eslint.config.ts`                                                 |
+| `.ts` files in `src/` of the storefront and partner app     | `eslint.complexity.mjs`, imported by each app's `eslint.config.mjs` (#337)                        |
+| `packages/*`                                                | `eslint.complexity.mjs`, imported by `eslint.config.ts` and run by `npm run lint:packages` (#337) |
+| React components (`.tsx`) in the storefront and partner app | Not checked yet: five components are above 15 and follow in a separate issue                      |
+
+Tests are left out everywhere except `scripts/`. When a function exceeds the
+limit, extract named helpers; do not disable the rule. In a server action or
+route handler, move the decisions into a pure helper under `src/lib/`, where a
+`node --test` spec can load it. A helper that interprets the API's error
+responses stays in `src/lib/data/` ([coding standard](/MTGO/way-of-working/coding-standard/), 7.2).
+
+The limit is 15, not the cyclomatic complexity of 10 that the course names. It
+is SonarSource's default and what the backend already used. Cyclomatic
+complexity counts every branch alike, so a flat `switch` scores as badly as
+nested conditions; cognitive complexity adds weight for nesting, which is what
+makes a function hard to read. If the team prefers the course's number, the
+plugin also has `sonarjs/cyclomatic-complexity`.
+
+### Findings the local checks cover
+
 Local checks cover these findings from issue #80:
 
 | Cloud rule                        | Local coverage                                               | Fix                                                                      |
 | --------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------ |
 | S2871, missing sort comparator    | `sonarjs/no-alphabetical-sort`, with type information        | Postal-code lists use `localeCompare`                                    |
-| S9383, unhandled promise          | `@typescript-eslint/no-floating-promises`                    | Await navigation and propagate the async saved callback                  |
+| S9383, unhandled promise          | `@typescript-eslint/no-floating-promises`, backend only      | Await navigation and propagate the async saved callback                  |
 | S5145, log injection              | No equivalent taint analysis in this ESLint plugin           | Log only the count, without the external source timestamp                |
 | S6505, on-demand npm installation | ShellCheck does not model npm package resolution             | Use `npm exec --no -- medusa ...` to require installed packages          |
 | S4036, command found through PATH | `sonarjs/no-os-command-from-path` in `scripts/`              | Start `resolveExecutable(name)`, an absolute path (#321)                 |
@@ -135,12 +166,13 @@ scanned. Re-check them when the code around them changes. A hotspot that waits
 for review fails the gate's "security hotspots reviewed" condition, so review
 new ones on the day they appear.
 
-| Rule  | Where                                                                                               | Why the code stays                                                                                                                                                                    |
-| ----- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S7767 | `seeded-random.ts`, `demo-world/plan.ts`, `statement-population-plan.ts`, `demo-statements-plan.ts` | `\| 0` wraps to a 32-bit integer in the mulberry32 generator and the string hashes. `Math.trunc` does not wrap, so every seeded plan would change.                                    |
-| S6845 | Admin statement page (days and entries tables), Restaurant menu section                             | `tabIndex={0}` on a labelled `role="region"` lets keyboard users scroll a table wider than the screen (WCAG 2.1.1). Removing it makes the hidden columns unreachable without a mouse. |
-| S9379 | Storefront location search                                                                          | Focus moves only after the Customer chooses to change location, into the search field that action opens. It never moves on page load.                                                 |
-| S2068 | `@dtc/i18n`: `customer-auth.ts`, `delivery-agent.ts`, `messages.ts` (hotspots, #336)                | `password: "Adgangskode"` is the label of a password field in the Danish text, not a credential. Mark each hotspot **Safe** after the first scan that includes the packages.          |
+| Rule  | Where                                                                                               | Why the code stays                                                                                                                                                                         |
+| ----- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S7767 | `seeded-random.ts`, `demo-world/plan.ts`, `statement-population-plan.ts`, `demo-statements-plan.ts` | `\| 0` wraps to a 32-bit integer in the mulberry32 generator and the string hashes. `Math.trunc` does not wrap, so every seeded plan would change.                                         |
+| S6845 | Admin statement page (days and entries tables), Restaurant menu section                             | `tabIndex={0}` on a labelled `role="region"` lets keyboard users scroll a table wider than the screen (WCAG 2.1.1). Removing it makes the hidden columns unreachable without a mouse.      |
+| S9379 | Storefront location search                                                                          | Focus moves only after the Customer chooses to change location, into the search field that action opens. It never moves on page load.                                                      |
+| S2068 | `@dtc/i18n`: `customer-auth.ts`, `delivery-agent.ts`, `messages.ts` (vulnerabilities, #337)         | `password: "Adgangskode"` is the label of a password field in the Danish text, not a credential. The rule reports vulnerabilities, not hotspots, so each one is marked **False positive**. |
+| S6853 | Storefront requested delivery choice, `requested-delivery/index.tsx` (#337)                         | The label has text: the option's name, in a `<span>` nested deeper than the rule looks. It also wraps its radio button, so the two are associated.                                         |
 
 ## SonarQube for IDE
 
@@ -265,8 +297,13 @@ line coverage. Counting the files no test loads, the estimate for coverage on
 new code is 82–87%, down from 94% for the backend alone. With the `.tsx` files
 included it would be 62–72%, below the gate's 80%. Duplication stays far below
 3%. Running the profile's active SonarJS rules locally found nothing in the
-partner app and three hotspots in `@dtc/i18n`, which are reviewed as
+partner app and three S2068 findings in `@dtc/i18n`, which are reviewed as
 [false positives](#findings-reviewed-as-false-positives).
+
+The first Cloud scan of the wider scope (commit `67909636`) failed the gate on
+those three, which count as vulnerabilities, and on one bug in the partner app:
+S9383, a promise chain in `location-sharing.tsx` whose last step could fail
+unhandled. #337 ends it with a `.catch` that shows the location as unavailable.
 
 ## Service setup
 

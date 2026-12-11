@@ -13,12 +13,8 @@ import {
 } from "@medusajs/ui"
 import { ExclamationCircleSolid, PlusMini, XMark } from "@medusajs/icons"
 import { OPENING_HOURS_TEXT, type Locale } from "@dtc/i18n"
-import {
-  saveOpeningHours,
-  type Period,
-  type Problem,
-  type Week,
-} from "@lib/data/opening-hours"
+import { saveOpeningHours, type Problem } from "@lib/data/opening-hours"
+import type { Period, Week } from "@lib/opening-hours-save-body"
 
 /** The partner app's press and focus treatment (design brief: scale 0.97, 2px focus ring). */
 const PRESS =

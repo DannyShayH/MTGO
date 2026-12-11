@@ -6,7 +6,7 @@ import { CheckMini } from "@medusajs/icons"
 import type { Locale } from "@dtc/i18n"
 import { DISH_TEXT } from "@dtc/i18n"
 import type { FoodCatalogue } from "@lib/data/food-catalogue"
-import type { AllergenDeclaration } from "@lib/data/menu-dishes"
+import type { AllergenDeclaration } from "@lib/data/dish-request"
 import { FoodSymbol } from "./food-symbol"
 
 type Selection = "contains" | "may_contain"

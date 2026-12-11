@@ -153,6 +153,61 @@ export type CustomerAddressProblem = {
   field: keyof CustomerAddressInput
 }
 
+const problem = (
+  code: CustomerAddressError,
+  field: keyof CustomerAddressInput,
+): CustomerAddressProblem => ({ code, field })
+
+const findNameProblem = (
+  address: CustomerAddressInput,
+): CustomerAddressProblem | null => {
+  for (const field of ["first_name", "last_name"] as const) {
+    const name = address[field].trim()
+    if (!name) return problem("customer_address_name_required", field)
+    if (!isNameLike(name))
+      return problem("customer_address_name_invalid", field)
+  }
+  return null
+}
+
+/** A street name followed by a house number, such as "Testvej 12A". */
+const isStreetWithHouseNumber = (street: string): boolean => {
+  const normalizedStreet = street.trim().replace(/\s+/g, " ")
+  const houseNumberIndex = normalizedStreet.search(/ \d/)
+  if (houseNumberIndex === -1) return false
+  const streetName = normalizedStreet.slice(0, houseNumberIndex)
+  const houseNumber = normalizedStreet.slice(houseNumberIndex + 1)
+  return (
+    normalizedStreet.length <= ADDRESS_STREET_MAX_LENGTH &&
+    !UNSAFE_TEXT.test(street) &&
+    /^[A-Za-zÆØÅæøå]/.test(streetName) &&
+    streetName.replace(/[^A-Za-zÆØÅæøå]/g, "").length >= NAME_MIN_LENGTH &&
+    /^\d+[A-Za-z]?([-/]\d+[A-Za-z]?)?$/.test(houseNumber)
+  )
+}
+
+const findDetailsProblem = (
+  address: CustomerAddressInput,
+): CustomerAddressProblem | null => {
+  const field = (["address_2", "company", "province"] as const).find((name) => {
+    const value = address[name] ?? ""
+    return (
+      value.trim().length > ADDRESS_TEXT_MAX_LENGTH || UNSAFE_TEXT.test(value)
+    )
+  })
+  return field ? problem("customer_address_details_invalid", field) : null
+}
+
+const findCityProblem = (
+  address: CustomerAddressInput,
+): CustomerAddressProblem | null => {
+  const city = address.city.trim()
+  if (!city) return problem("customer_address_city_required", "city")
+  return isNameLike(city)
+    ? null
+    : problem("customer_address_city_invalid", "city")
+}
+
 /**
  * The first problem with an address and the field it belongs to, or null.
  * Rendering escapes every value; these rules keep stored addresses plain,
@@ -161,47 +216,16 @@ export type CustomerAddressProblem = {
 export const findCustomerAddressProblem = (
   address: CustomerAddressInput,
 ): CustomerAddressProblem | null => {
-  const problem = (
-    code: CustomerAddressError,
-    field: keyof CustomerAddressInput,
-  ) => ({ code, field })
-  for (const field of ["first_name", "last_name"] as const) {
-    const name = address[field].trim()
-    if (!name) return problem("customer_address_name_required", field)
-    if (!isNameLike(name))
-      return problem("customer_address_name_invalid", field)
-  }
-
-  const normalizedStreet = address.address_1.trim().replace(/\s+/g, " ")
-  const houseNumberIndex = normalizedStreet.search(/ \d/)
-  const streetName =
-    houseNumberIndex === -1 ? "" : normalizedStreet.slice(0, houseNumberIndex)
-  const houseNumber =
-    houseNumberIndex === -1 ? "" : normalizedStreet.slice(houseNumberIndex + 1)
-  if (
-    normalizedStreet.length > ADDRESS_STREET_MAX_LENGTH ||
-    UNSAFE_TEXT.test(address.address_1) ||
-    !/^[A-Za-zÆØÅæøå]/.test(streetName) ||
-    streetName.replace(/[^A-Za-zÆØÅæøå]/g, "").length < NAME_MIN_LENGTH ||
-    !/[A-Za-zÆØÅæøå.'-]/.test(streetName) ||
-    !/^\d+[A-Za-z]?([-/]\d+[A-Za-z]?)?$/.test(houseNumber)
-  )
+  const nameProblem = findNameProblem(address)
+  if (nameProblem) return nameProblem
+  if (!isStreetWithHouseNumber(address.address_1))
     return problem("customer_address_street_required", "address_1")
-
-  for (const field of ["address_2", "company", "province"] as const) {
-    const value = address[field] ?? ""
-    if (
-      value.trim().length > ADDRESS_TEXT_MAX_LENGTH ||
-      UNSAFE_TEXT.test(value)
-    )
-      return problem("customer_address_details_invalid", field)
-  }
-
+  const detailsProblem = findDetailsProblem(address)
+  if (detailsProblem) return detailsProblem
   if (!/^\d{4}$/.test(address.postal_code.trim()))
     return problem("customer_address_postal_code_invalid", "postal_code")
-  const city = address.city.trim()
-  if (!city) return problem("customer_address_city_required", "city")
-  if (!isNameLike(city)) return problem("customer_address_city_invalid", "city")
+  const cityProblem = findCityProblem(address)
+  if (cityProblem) return cityProblem
   if (address.country_code.toLowerCase() !== "dk")
     return problem("customer_address_country_invalid", "country_code")
   if (validateCustomerPhone(address.phone))

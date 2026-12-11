@@ -4,7 +4,7 @@ import { clx } from "@medusajs/ui"
 import { CheckMini } from "@medusajs/icons"
 import { DISH_TEXT, type Locale } from "@dtc/i18n"
 import type { FoodCatalogue } from "@lib/data/food-catalogue"
-import type { FoodLabelDeclaration } from "@lib/data/menu-dishes"
+import type { FoodLabelDeclaration } from "@lib/data/dish-request"
 import { FoodSymbol } from "./food-symbol"
 
 export function FoodLabelSelector({

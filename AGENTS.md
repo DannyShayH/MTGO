@@ -74,6 +74,7 @@ Medusa DTC Starter — a Turborepo workspace monorepo containing a Medusa backen
 │   └── ui/                       # @dtc/ui: MTOGO design tokens as a Tailwind preset on Medusa UI
 ├── deploy/staging/               # Staging release: Dockerfile, Compose stack, Droplet deploy script (quality/staging-deployment.md)
 ├── eslint.config.ts              # Root ESLint: @medusajs/eslint-plugin recommended
+├── eslint.complexity.mjs         # Cognitive complexity limit (15) for the Next.js apps and packages
 └── turbo.json                    # Task graph: build, dev, start, lint, test, seed
 ```
 
@@ -118,7 +119,7 @@ Run from the repo root unless noted. Turbo skips missing apps automatically.
 ### Lint
 
 ```bash
-<pm> run lint                          # all apps via turbo, then root scripts/*.mjs (lint:scripts)
+<pm> run lint                          # all apps via turbo, then root scripts/*.mjs (lint:scripts) and packages/* (lint:packages)
 cd apps/backend && <pm> run lint       # medusa lint
 cd apps/storefront && <pm> run lint    # eslint (flat config)
 cd apps/partner && <pm> run lint       # eslint (flat config)
@@ -150,7 +151,7 @@ In Markdown pages, write internal links as absolute links with the base (`/MTGO/
 <pm> run arch:graph    # backend dependency graph as Mermaid, one node per src/ folder
 ```
 
-The rules enforce: no circular dependencies, apps may import packages but never each other, packages never import apps, custom modules never import each other (use module links and workflows), and the layering Module → Workflow → API route. A violation means the design is wrong: fix the code, never loosen or delete a rule to make it pass.
+The rules enforce: no circular dependencies, apps may import packages but never each other, packages never import apps, custom modules never import each other (use module links and workflows), and the layering Module → Workflow → API route. `arch` then checks the storefront and the partner app once more with their own `tsconfig.json` (`arch:storefront`, `arch:partner`): each defines `@lib/*` and `@modules/*` for itself, so one run cannot follow both. A violation means the design is wrong: fix the code, never loosen or delete a rule to make it pass.
 
 ### Tests and browser verification
 

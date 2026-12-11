@@ -8,7 +8,7 @@ import { isMenuArrangementError, type MenuArrangementError } from "@dtc/i18n"
 import { BACKEND_URL, PARTNER_TOKEN_COOKIE } from "@lib/config"
 import { log } from "@lib/logger"
 import { requireCurrentStaff } from "./staff"
-import type { StaffDish } from "./menu-dishes"
+import type { StaffDish } from "./dish-request"
 import type { MenuCategory } from "./menu-categories"
 
 export type MenuArrangement = {

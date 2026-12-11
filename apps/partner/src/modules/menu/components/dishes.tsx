@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { Button, Container, Input, Label, Text } from "@medusajs/ui"
 import { DISH_TEXT, type DishErrorCode, type Locale } from "@dtc/i18n"
-import { dishRequest, type CreateDish } from "@lib/data/menu-dishes"
+import type { CreateDish } from "@lib/data/dish-request"
+import { dishRequest } from "@lib/data/menu-dishes"
 import {
   retrieveMenuCategories,
   type MenuCategory,

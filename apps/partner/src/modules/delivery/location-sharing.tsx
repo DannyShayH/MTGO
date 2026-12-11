@@ -178,6 +178,9 @@ export function LocationSharing({
           setDistances(result.status === "measured" ? result.distances : {})
           setStatus("on")
         })
+        .catch(() => {
+          if (active) setStatus("unavailable")
+        })
     }
     const onPosition = ({ coords, timestamp }: GeolocationPosition) => {
       if (!active) return

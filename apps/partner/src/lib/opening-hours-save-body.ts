@@ -1,4 +1,5 @@
-import type { Week } from "./data/opening-hours.ts"
+export type Period = { weekday: number; opens_at: number; closes_at: number }
+export type Week = { revision: number; periods: Period[] }
 
 /**
  * The body of a save of opening hours (#297). The read also returns the

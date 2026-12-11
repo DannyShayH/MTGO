@@ -10,12 +10,6 @@ import Login from "@modules/account/components/login"
 import RequestPasswordReset from "@modules/account/components/request-password-reset"
 import ChevronDown from "@modules/common/icons/chevron-down"
 
-export enum LOGIN_VIEW {
-  SIGN_IN = "sign-in",
-  REGISTER = "register",
-  RESET = "reset",
-}
-
 const LoginTemplate = ({
   initialLocale = "da",
   next,

@@ -24,15 +24,8 @@ import { getLocale } from "./locale-actions"
 import { retrieveCustomer } from "./current-customer"
 import { retrieveBasketDishes } from "./basket-dishes"
 import { basketVariantIds, restaurantIdOfCart } from "@lib/util/basket"
-import {
-  CHECKOUT_REVIEW_METADATA_KEY,
-  createReviewedCheckout,
-  isLocale,
-  reviewedCheckoutIsComplete,
-  validateCustomerAddress,
-  type ReviewedCheckoutAddress,
-  normalizeCustomerPhone,
-} from "@dtc/i18n"
+import { reviewCheckoutForm } from "@lib/util/checkout-address-form"
+import { CHECKOUT_REVIEW_METADATA_KEY } from "@dtc/i18n"
 
 /**
  * Retrieves a cart by its ID. If no ID is provided, it will use the cart ID from the cookies.
@@ -343,12 +336,12 @@ export type UnservedDestination = {
  * The basket Restaurant's name, read only after a refusal, so a served
  * address costs no extra request.
  */
-async function basketRestaurantName(cart: HttpTypes.StoreCart) {
+async function basketRestaurantName(cart: HttpTypes.StoreCart | null) {
   const restaurantId = restaurantIdOfCart(cart)
   if (!restaurantId) return null
   const dishes = await retrieveBasketDishes(
     restaurantId,
-    basketVariantIds(cart.items),
+    basketVariantIds(cart?.items),
   )
   return dishes?.restaurant.name ?? null
 }
@@ -364,9 +357,6 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
       throw new Error("No existing cart found when setting addresses")
     }
 
-    // The form only holds text inputs, so every entry is a string
-    const field = (name: string) => String(formData.get(name) ?? "").trim()
-
     // Independent reads, asked together: the address step waited on each
     // backend round trip in turn (#253).
     const [customer, cart] = await Promise.all([
@@ -375,73 +365,15 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
     ])
     if (!customer) throw new Error("checkout_customer_required")
 
-    const orderLanguage = field("order_language")
-    if (!isLocale(orderLanguage)) throw new Error("customer_language_invalid")
+    const checked = reviewCheckoutForm({
+      formData,
+      customerId: customer.id,
+      cartCustomerId: cart?.customer_id,
+      reviewedAt: new Date().toISOString(),
+    })
+    if ("error" in checked) return checked.error
+    const { addresses, orderLanguage, review } = checked
 
-    const data: HttpTypes.StoreUpdateCart = {
-      shipping_address: {
-        first_name: field("shipping_address.first_name"),
-        last_name: field("shipping_address.last_name"),
-        address_1: field("shipping_address.address_1"),
-        address_2: field("shipping_address.address_2"),
-        company: field("shipping_address.company"),
-        postal_code: field("shipping_address.postal_code"),
-        city: field("shipping_address.city"),
-        country_code: field("shipping_address.country_code"),
-        province: field("shipping_address.province"),
-        // A Danish number is typed after a fixed "+45"; it is stored in full.
-        phone: normalizeCustomerPhone(field("shipping_address.phone")),
-      },
-      email: field("email"),
-    }
-
-    const address = data.shipping_address as ReviewedCheckoutAddress
-    const addressError = validateCustomerAddress(address)
-    if (addressError) throw new Error(addressError)
-
-    if (!cart || cart.customer_id !== customer.id) {
-      throw new Error("checkout_cart_not_owned")
-    }
-
-    const review = createReviewedCheckout(
-      {
-        customer_id: customer.id,
-        destination: address,
-        contact: {
-          first_name: address.first_name,
-          last_name: address.last_name,
-          phone: address.phone,
-          email: field("email"),
-        },
-        order_language: orderLanguage,
-        requested_delivery_at: field("requested_delivery_at") || null,
-      },
-      new Date().toISOString(),
-    )
-    if (!reviewedCheckoutIsComplete(review)) {
-      throw new Error("checkout_review_incomplete")
-    }
-
-    const sameAsBilling = formData.get("same_as_billing")
-    if (sameAsBilling === "on") data.billing_address = data.shipping_address
-
-    if (sameAsBilling !== "on")
-      data.billing_address = {
-        first_name: field("billing_address.first_name"),
-        last_name: field("billing_address.last_name"),
-        address_1: field("billing_address.address_1"),
-        address_2: "",
-        company: field("billing_address.company"),
-        postal_code: field("billing_address.postal_code"),
-        city: field("billing_address.city"),
-        country_code: field("billing_address.country_code"),
-        province: field("billing_address.province"),
-        phone: normalizeCustomerPhone(field("billing_address.phone")),
-      }
-    const billingError = validateCustomerAddress(
-      data.billing_address as ReviewedCheckoutAddress,
-    )
-    if (billingError) throw new Error(billingError)
     // The address and the included delivery are saved in one call (#285).
     let saved: { delivery_included: boolean }
     try {
@@ -450,10 +382,10 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
         {
           method: "POST",
           body: {
-            ...data,
+            ...addresses,
             locale: orderLanguage,
             metadata: {
-              ...(cart.metadata ?? {}),
+              ...cart?.metadata,
               [CHECKOUT_REVIEW_METADATA_KEY]: review,
             },
           },
@@ -468,7 +400,7 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
         logUpstreamFailure({ status: httpStatus(error) })
         return {
           code: "basket_destination_not_served",
-          postal_code: address.postal_code,
+          postal_code: addresses.shipping_address.postal_code,
           restaurant_name: await basketRestaurantName(cart),
         } satisfies UnservedDestination
       }

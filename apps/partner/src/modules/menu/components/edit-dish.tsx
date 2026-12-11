@@ -9,11 +9,8 @@ import {
   type DishErrorCode,
   type Locale,
 } from "@dtc/i18n"
-import {
-  dishRequest,
-  type EditDish,
-  type StaffDish,
-} from "@lib/data/menu-dishes"
+import type { EditDish, StaffDish } from "@lib/data/dish-request"
+import { dishRequest } from "@lib/data/menu-dishes"
 import { useUnsavedChanges } from "@modules/common/components/unsaved-changes"
 import { AllergenSelector } from "./allergen-selector"
 import type { FoodCatalogue } from "@lib/data/food-catalogue"

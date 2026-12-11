@@ -386,6 +386,74 @@ const REACHED_BY_STATE = {
   ready: 3,
 } as const
 
+type MilestoneTimes = Record<FoodStepKey, string | null>
+type DeliveryFacts = NonNullable<FoodProgressFacts["delivery"]>
+
+/** A milestone as a completed step, or no step when it was never recorded. */
+const recordedStep = (
+  key: FoodStep["key"],
+  at: string | null | undefined,
+): FoodStep[] => (at ? [{ key, status: "completed", at }] : [])
+
+/** A delivery milestone still ahead of the Order, or completed. */
+const deliveryStep = (key: FoodStep["key"], at: string | null): FoodStep => ({
+  key,
+  status: at ? "completed" : "upcoming",
+  at,
+})
+
+/** The step that ends the timeline of an Order that goes no further. */
+const endingStepKey = (facts: FoodProgressFacts) => {
+  const outcome = facts.delivery?.outcome
+  if (facts.state === "cancelled" || outcome === "cancelled") return "cancelled"
+  return outcome === "delivered" ? "delivered" : "failed"
+}
+
+/** An ended Order: the milestones it reached, then how it ended. */
+const endedSteps = (
+  facts: FoodProgressFacts,
+  times: MilestoneTimes,
+): FoodStep[] => {
+  // Placement is a fact of every Order; later stages only when recorded.
+  const reachedStages = FOOD_STEPS.filter(
+    (key, index) => index === 0 || times[key] !== null,
+  )
+  // The ending is over, so it is done; no stage is still current.
+  return [
+    ...reachedStages.map((key) => ({
+      key,
+      status: "completed" as const,
+      at: times[key],
+    })),
+    ...recordedStep("assigned", facts.delivery?.assigned_at),
+    ...recordedStep("picked_up", facts.delivery?.picked_up_at),
+    {
+      key: endingStepKey(facts),
+      status: "completed",
+      at: facts.cancellation?.effective_at ?? facts.delivery?.ended_at ?? null,
+    },
+  ]
+}
+
+/** Food that was picked up has no step left in progress. */
+const foodStepStatus = (
+  index: number,
+  reached: number,
+  isPickedUp: boolean,
+): FoodStep["status"] => {
+  if (index > reached) return "upcoming"
+  return index < reached || isPickedUp ? "completed" : "current"
+}
+
+/** The delivery's steps while it is still under way. */
+const deliverySteps = (delivery: DeliveryFacts): FoodStep[] => [
+  delivery.assigned_at
+    ? deliveryStep("assigned", delivery.assigned_at)
+    : { key: "finding_agent", status: "current", at: null },
+  deliveryStep("picked_up", delivery.picked_up_at),
+  deliveryStep("delivered", delivery.delivered_at),
+]
+
 /**
  * The Order timeline's food steps from recorded facts only (#147). The step
  * the Order has reached is current, earlier ones completed and later ones
@@ -394,85 +462,21 @@ const REACHED_BY_STATE = {
  * are left out instead of being shown as still to come or falsely completed.
  */
 export const foodProgressSteps = (facts: FoodProgressFacts): FoodStep[] => {
-  const times: Record<FoodStepKey, string | null> = {
+  const times: MilestoneTimes = {
     placed: facts.placed_at,
     accepted: facts.accepted_at,
     preparing: facts.preparation_started_at,
     ready: facts.ready_at,
   }
-  if (facts.state === "cancelled" || facts.delivery?.outcome) {
-    // Placement is a fact of every Order; later stages only when recorded.
-    const reachedStages = FOOD_STEPS.filter(
-      (key, index) => index === 0 || times[key] !== null,
-    )
-    // The cancellation is over, so it is done; no stage is still current.
-    return [
-      ...reachedStages.map((key) => ({
-        key,
-        status: "completed" as const,
-        at: times[key],
-      })),
-      ...(facts.delivery?.assigned_at
-        ? [
-            {
-              key: "assigned" as const,
-              status: "completed" as const,
-              at: facts.delivery.assigned_at,
-            },
-          ]
-        : []),
-      ...(facts.delivery?.picked_up_at
-        ? [
-            {
-              key: "picked_up" as const,
-              status: "completed" as const,
-              at: facts.delivery.picked_up_at,
-            },
-          ]
-        : []),
-      {
-        key:
-          facts.state === "cancelled" || facts.delivery?.outcome === "cancelled"
-            ? "cancelled"
-            : facts.delivery?.outcome === "delivered"
-              ? "delivered"
-              : "failed",
-        status: "completed",
-        at:
-          facts.cancellation?.effective_at ?? facts.delivery?.ended_at ?? null,
-      },
-    ]
-  }
+  if (facts.state === "cancelled" || facts.delivery?.outcome)
+    return endedSteps(facts, times)
+
   const reached = REACHED_BY_STATE[facts.state]
-  const food: FoodStep[] = FOOD_STEPS.map((key, index) => ({
+  const isPickedUp = Boolean(facts.delivery?.picked_up_at)
+  const food = FOOD_STEPS.map((key, index) => ({
     key,
-    status:
-      index < reached
-        ? "completed"
-        : index === reached
-          ? "current"
-          : "upcoming",
+    status: foodStepStatus(index, reached, isPickedUp),
     at: index <= reached ? times[key] : null,
   }))
-  if (!facts.delivery) return food
-  const { assigned_at, picked_up_at, delivered_at, outcome } = facts.delivery
-  if (outcome === "delivered" || picked_up_at)
-    for (const step of food)
-      if (step.status === "current") step.status = "completed"
-  return [
-    ...food,
-    assigned_at
-      ? { key: "assigned", status: "completed", at: assigned_at }
-      : { key: "finding_agent", status: "current", at: null },
-    {
-      key: "picked_up",
-      status: picked_up_at ? "completed" : "upcoming",
-      at: picked_up_at,
-    },
-    {
-      key: "delivered",
-      status: delivered_at ? "completed" : "upcoming",
-      at: delivered_at,
-    },
-  ]
+  return facts.delivery ? [...food, ...deliverySteps(facts.delivery)] : food
 }

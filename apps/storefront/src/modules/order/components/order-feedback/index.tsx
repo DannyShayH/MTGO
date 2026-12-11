@@ -7,7 +7,8 @@ import {
   type CustomerFeedbackErrorCode,
   type Locale,
 } from "@dtc/i18n"
-import { submitOrderFeedback, type OrderFeedback } from "@lib/data/orders"
+import type { OrderFeedback } from "@lib/data/feedback-submission"
+import { submitOrderFeedback } from "@lib/data/orders"
 import {
   FEEDBACK_SUBJECTS,
   RATING_VALUES,

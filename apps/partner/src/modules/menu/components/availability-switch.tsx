@@ -3,12 +3,8 @@
 import { useRef, useState, useTransition } from "react"
 import { Text, clx, toast } from "@medusajs/ui"
 import { DISH_TEXT, type DishErrorCode, type Locale } from "@dtc/i18n"
-import {
-  availabilityRequest,
-  dishRequest,
-  type DishAvailability,
-  type StaffDish,
-} from "@lib/data/menu-dishes"
+import type { DishAvailability, StaffDish } from "@lib/data/dish-request"
+import { availabilityRequest, dishRequest } from "@lib/data/menu-dishes"
 
 export function AvailabilitySwitch({
   dish,

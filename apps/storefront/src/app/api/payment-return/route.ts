@@ -1,61 +1,76 @@
 import { sdk } from "@lib/config"
 import { submitAdyenPayment } from "@lib/data/adyen"
 import { placeOrder } from "@lib/data/cart"
+import type { CartRefusal } from "@lib/data/cart-refusal"
 import { getAuthHeaders, setCartId } from "@lib/data/cookies"
-import { type CheckoutStep, recoveryStepOf } from "@lib/util/checkout-step"
+import { recoveryStepOf } from "@lib/util/checkout-step"
+import {
+  hasPaymentSession,
+  paymentRetryParams,
+  paymentReturnPaths,
+  readPaymentReturn,
+  type PaymentReturn,
+} from "@lib/util/payment-return"
 import { HttpTypes } from "@medusajs/types"
 import { unstable_rethrow } from "next/navigation"
 import { NextRequest, NextResponse } from "next/server"
 
+type ReturnPaths = ReturnType<typeof paymentReturnPaths>
+type ReturnOf<Kind extends PaymentReturn["kind"]> = Extract<
+  PaymentReturn,
+  { kind: Kind }
+>
+
 export async function GET(req: NextRequest) {
   const { origin, searchParams } = req.nextUrl
+  const paths = paymentReturnPaths(searchParams.get("country_code"))
+  const paymentReturn = readPaymentReturn(searchParams)
 
-  const cartId = searchParams.get("cart_id")
-  const countryCode = searchParams.get("country_code")
-  const paymentIntent = searchParams.get("payment_intent")
-  const paymentIntentClientSecret = searchParams.get(
-    "payment_intent_client_secret",
-  )
-  const redirectStatus = searchParams.get("redirect_status")
+  let path = paths.paymentFailed
+  if (paymentReturn.kind === "adyen")
+    path = await settleAdyenReturn(paymentReturn, paths)
+  if (paymentReturn.kind === "stripe")
+    path = await settleStripeReturn(paymentReturn, paths, searchParams)
 
-  // Without a country code the middleware resolves the customer's region and
-  // prefixes it; either way every redirect below stays on this origin.
-  const prefix = countryCode ? `/${countryCode}` : ""
-  const rejected = () =>
-    NextResponse.redirect(`${origin}${prefix}/cart?error=payment_failed`)
-  const recoveryRedirect = (step: CheckoutStep) =>
-    NextResponse.redirect(
-      `${origin}${prefix}/checkout?${new URLSearchParams({ step })}`,
-    )
+  return NextResponse.redirect(`${origin}${path}`)
+}
 
-  // Adyen returns the shopper here after a redirect, for example to their bank's
-  // authentication page, with the result to submit to the payment session.
-  const redirectResult = searchParams.get("redirectResult")
+/**
+ * The checkout step a refusal sends the Customer back to, if any. A refused
+ * requested delivery time is chosen anew in the delivery details, which name
+ * the refused time (#301).
+ */
+function recoveryPathOf(refusal: CartRefusal | undefined, paths: ReturnPaths) {
+  const step = refusal && recoveryStepOf(refusal.error.code)
+  return step ? paths.checkout(new URLSearchParams({ step })) : undefined
+}
 
-  if (cartId && redirectResult) {
-    await setCartId(cartId)
+/** Where to go after Adyen's result was submitted without a placed Order. */
+async function settleAdyenReturn(
+  { cartId, redirectResult }: ReturnOf<"adyen">,
+  paths: ReturnPaths,
+): Promise<string> {
+  await setCartId(cartId)
 
-    let result: Awaited<ReturnType<typeof submitAdyenPayment>> | undefined
-    try {
-      // Redirects to the order confirmation once the payment is authorized.
-      result = await submitAdyenPayment({ details: { redirectResult } }, cartId)
-    } catch (error) {
-      unstable_rethrow(error)
-    }
-
-    // A refused requested delivery time is chosen anew in the delivery
-    // details, which name the refused time (#301).
-    const recovery =
-      result && "refusal" in result && recoveryStepOf(result.refusal.error.code)
-    if (recovery) return recoveryRedirect(recovery)
-
-    return rejected()
+  let result: Awaited<ReturnType<typeof submitAdyenPayment>> | undefined
+  try {
+    // Redirects to the order confirmation once the payment is authorized.
+    result = await submitAdyenPayment({ details: { redirectResult } }, cartId)
+  } catch (error) {
+    unstable_rethrow(error)
   }
 
-  if (!cartId || !paymentIntent || !paymentIntentClientSecret) {
-    return rejected()
-  }
+  const refusal = result && "refusal" in result ? result.refusal : undefined
+  return recoveryPathOf(refusal, paths) ?? paths.paymentFailed
+}
 
+/** Where to go after a Stripe return that did not place the Order. */
+async function settleStripeReturn(
+  paymentReturn: ReturnOf<"stripe">,
+  paths: ReturnPaths,
+  searchParams: URLSearchParams,
+): Promise<string> {
+  const { cartId, hasFailed } = paymentReturn
   const cart = await sdk.client
     .fetch<HttpTypes.StoreCartResponse>(`/store/carts/${cartId}`, {
       method: "GET",
@@ -66,57 +81,25 @@ export async function GET(req: NextRequest) {
     .then(({ cart }) => cart)
     .catch(() => null)
 
-  const paymentSession = cart?.payment_collection?.payment_sessions?.find(
-    (session) => session.data?.id === paymentIntent,
-  )
-
-  if (
-    !paymentSession ||
-    paymentSession.data?.client_secret !== paymentIntentClientSecret
-  ) {
-    return rejected()
-  }
+  const sessions = cart?.payment_collection?.payment_sessions
+  if (!hasPaymentSession(sessions, paymentReturn)) return paths.paymentFailed
 
   await setCartId(cartId)
 
   // The customer backed out or the bank declined. Stripe puts the PaymentIntent
   // back into `requires_payment_method`, so the Payment Element can mount
   // against it again — return to the payment step and let them retry.
-  if (redirectStatus === "failed") {
-    const params = new URLSearchParams({ step: "payment" })
+  if (hasFailed) return paths.checkout(paymentRetryParams(searchParams))
 
-    // Forward Stripe's own return parameters so the checkout step can tell how
-    // the off-site authorization ended.
-    for (const key of [
-      "payment_intent",
-      "payment_intent_client_secret",
-      "redirect_status",
-    ]) {
-      const value = searchParams.get(key)
-
-      if (value) {
-        params.set(key, value)
-      }
-    }
-
-    return NextResponse.redirect(`${origin}${prefix}/checkout?${params}`)
-  }
-
-  let refusal: Awaited<ReturnType<typeof placeOrder>>
+  let refusal: CartRefusal | undefined
   try {
     // A refusal is returned; only a placed Order redirects from inside.
     refusal = await placeOrder(cartId)
   } catch (error) {
     unstable_rethrow(error)
-
-    return NextResponse.redirect(`${origin}${prefix}/cart?error=order_failed`)
+    return paths.orderFailed
   }
 
-  // A refused requested delivery time is chosen anew in the delivery details,
-  // which name the refused time (#301).
-  const recovery = refusal && recoveryStepOf(refusal.error.code)
-  if (recovery) return recoveryRedirect(recovery)
-
-  // Only reached when the cart did not convert into an order.
-  return NextResponse.redirect(`${origin}${prefix}/cart?error=order_failed`)
+  // Without a step to recover in, the cart just did not become an Order.
+  return recoveryPathOf(refusal, paths) ?? paths.orderFailed
 }

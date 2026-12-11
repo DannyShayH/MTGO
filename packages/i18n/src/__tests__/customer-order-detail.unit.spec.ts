@@ -208,6 +208,58 @@ test("handover preserves recorded delivery times", () => {
   )
 })
 
+test("a picked-up Order has no current food step left", () => {
+  const steps = foodProgressSteps({
+    ...awaiting,
+    state: "ready",
+    accepted_at: accepted,
+    preparation_started_at: started,
+    ready_at: ready,
+    delivery: {
+      assigned_at: accepted,
+      picked_up_at: cancelledAt,
+      delivered_at: null,
+      ended_at: null,
+      outcome: null,
+    },
+  })
+  assert.deepEqual(
+    steps.map(({ key, status, at }) => [key, status, at]),
+    [
+      ["placed", "completed", placed],
+      ["accepted", "completed", accepted],
+      ["preparing", "completed", started],
+      ["ready", "completed", ready],
+      ["assigned", "completed", accepted],
+      ["picked_up", "completed", cancelledAt],
+      ["delivered", "upcoming", null],
+    ],
+  )
+})
+
+test("a pickup recorded before readiness leaves readiness upcoming", () => {
+  const steps = foodProgressSteps({
+    ...awaiting,
+    state: "preparing",
+    accepted_at: accepted,
+    preparation_started_at: started,
+    delivery: {
+      assigned_at: accepted,
+      picked_up_at: ready,
+      delivered_at: null,
+      ended_at: null,
+      outcome: null,
+    },
+  })
+  assert.deepEqual(
+    steps.slice(2, 4).map(({ key, status, at }) => [key, status, at]),
+    [
+      ["preparing", "completed", started],
+      ["ready", "upcoming", null],
+    ],
+  )
+})
+
 test("delivery outcome decisions retain only recorded milestones", () => {
   const cases = [
     {
