@@ -22,7 +22,7 @@ Several sources work together. Where they overlap, all of them must hold.
 | `GLOSSARY.md` and the ADRs                                     | Which domain words we use and which decisions we made |
 | `AGENTS.md`                                                    | The same rules, written for AI agents                 |
 
-The guiding idea is that good design reduces complexity. If a rule here makes the code more complicated instead of simpler, raise it at the weekly flow review.
+The guiding idea is that good design reduces complexity. If a rule here makes the code more complicated instead of simpler, raise it at the daily meeting.
 
 **Changing this standard:** create an issue, agree on the change in the team, update this page in the same work item and bump the version and date. If the change affects agents, update `AGENTS.md` in the same work item.
 

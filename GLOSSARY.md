@@ -257,7 +257,7 @@ A fact about a work item or Feature that prevents a metric from being calculated
 _Avoid_: Bad data, error
 
 **Flow review**:
-The team's weekly meeting, and the page it produces, where the team reads the flow metrics, names old or blocked work items, and agrees on one improvement experiment.
+The weekly page that sums up a week's flow metrics, the work items that were old or blocked, and the issues that changed how the team worked. The decisions themselves were made at the daily meeting and recorded as issues.
 _Avoid_: Retro, status meeting
 
 **Improvement experiment**:

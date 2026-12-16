@@ -1,6 +1,6 @@
 ---
 title: Flow reviews
-description: One page per weekly flow review, written by the team.
+description: One page per week of the project, with its numbers and what we changed.
 sidebar:
   label: Overview
   order: -999999
@@ -9,10 +9,14 @@ tableOfContents: false
 
 import SectionLinks from "../../../components/section-links.astro"
 
-Every week the team holds a short flow review. The PL facilitates. The team reads the flow metrics, names old or blocked work items, and agrees on one improvement experiment for the next week.
+We talked every working day, and when something slowed us down it became an issue on the board. These pages sum up each week of the project, from week 45 to week 49: the numbers from the [flow metrics](/MTGO/flow-metrics/), the work items that took more than a day, and the issues that changed how we worked. The whole team also held two longer Kaizen meetings, in weeks 46 and 47, and those pages say what we talked about.
+
+We wrote most pages after the week they describe, from the board, GitHub Actions and the issues, and rewrote them on 16 December with the final numbers for week 49. Before and after figures for a change are medians of the ten successful ready runs on each side. Every week is counted with the WIP limits we ended with: Ready 10, In Progress 5 and Delivery Initiated 2 ([when they changed](/MTGO/way-of-working/how-we-work/#2-the-board)).
+
+The project ended with week 49, so there is no page for week 50. That week we still finished work that was already under way: [#309](https://github.com/DannyShayH/MTGO/issues/309), [#310](https://github.com/DannyShayH/MTGO/issues/310) and [#335](https://github.com/DannyShayH/MTGO/issues/335) on 7 December, and [#336](https://github.com/DannyShayH/MTGO/issues/336), [#337](https://github.com/DannyShayH/MTGO/issues/337) and [#338](https://github.com/DannyShayH/MTGO/issues/338) on 10 and 11 December. Features [#49](https://github.com/DannyShayH/MTGO/issues/49), [#56](https://github.com/DannyShayH/MTGO/issues/56) and [#189](https://github.com/DannyShayH/MTGO/issues/189) were accepted on 7 December, and the ready flow ran seven times without a failure.
 
 <SectionLinks
-  label="Weekly flow reviews"
+  label="Weeks 45 to 49"
   links={[
     {
       title: "What we improved",
@@ -24,7 +28,7 @@ Every week the team holds a short flow review. The PL facilitates. The team read
       title: "2026-w49",
       href: "/MTGO/flow-reviews/2026-w49/",
       description:
-        "Fewest failed deliveries so far, but main was red more often.",
+        "The last week: fewer stopped deliveries, but main was red more often.",
     },
     {
       title: "2026-w48",
@@ -35,13 +39,12 @@ Every week the team holds a short flow review. The PL facilitates. The team read
       title: "2026-w47",
       href: "/MTGO/flow-reviews/2026-w47/",
       description:
-        "58 completions, four Features accepted, four open issues left in Done.",
+        "Four Features accepted, and the product owner asks for Feature flags.",
     },
     {
       title: "2026-w46",
       href: "/MTGO/flow-reviews/2026-w46/",
-      description:
-        "67 completions, a Ready limit breach and the first two Features done.",
+      description: "Throughput from 15 to 67 and the first two Features.",
     },
     {
       title: "2026-w45",
@@ -50,10 +53,3 @@ Every week the team holds a short flow review. The PL facilitates. The team read
     },
   ]}
 />
-
-<details>
-<summary>Write the next flow review</summary>
-
-Each review gets its own page here, named by year and ISO week, newest first. Copy the [flow review template](https://github.com/DannyShayH/MTGO/blob/main/apps/docs/templates/flow-review.md) into this section, replace its placeholders, and use a negative `sidebar.order` based on the year and week. For example, `2026-w47` uses `-202647` and appears before `2026-w46`.
-
-</details>
